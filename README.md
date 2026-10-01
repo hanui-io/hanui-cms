@@ -24,7 +24,7 @@ pnpm install
 
 # 3) mock API + 공개 사이트
 pnpm mock          # http://localhost:4010
-pnpm dev:public    # http://localhost:3000
+pnpm dev:public    # http://localhost:3300 (3000은 다른 프로젝트가 사용)
 ```
 
 > 백엔드(전자정부 표준프레임워크 v5)가 붙기 전까지 데이터는 mock이다. mock 상태의 화면은 납품 완료로 보지 않는다.

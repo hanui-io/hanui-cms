@@ -15,7 +15,7 @@ export default defineNuxtConfig({
     public: {
       // 서버·브라우저 모두에서 쓰는 API 주소. 운영에서는 NUXT_PUBLIC_API_BASE로 바꾼다
       apiBase: 'http://localhost:4010',
-      siteUrl: 'http://localhost:3000',
+      siteUrl: 'http://localhost:3300',
     },
   },
   vite: {
