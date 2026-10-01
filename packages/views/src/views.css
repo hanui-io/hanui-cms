@@ -1,0 +1,113 @@
+/*
+ * 공개 화면 본문 레이아웃 — KRDS 컴포넌트 킷에 없는 페이지 단위 배치만 둔다.
+ * 값은 KRDS 토큰만 쓴다. 공개 앱과 관리자 미리보기가 함께 불러온다.
+ */
+.cms-page-title {
+  font-size: var(--krds-pc-font-size-heading-large);
+  font-weight: var(--krds-font-weight-bold);
+  margin-bottom: var(--krds-pc-gap-layout-h1-h2);
+}
+
+.cms-board-search {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--krds-gap-3);
+  margin-bottom: var(--krds-pc-gap-layout-text-text-large);
+}
+.cms-board-search-field {
+  flex: 1;
+  max-width: 48rem;
+}
+.cms-board-total {
+  margin-bottom: var(--krds-gap-5);
+}
+.cms-board-total strong {
+  color: var(--krds-light-color-text-primary);
+}
+.cms-board-attach {
+  margin-left: var(--krds-gap-2);
+  font-size: var(--krds-pc-font-size-body-small);
+  color: var(--krds-light-color-text-subtle);
+}
+.cms-board-attach::before {
+  content: '·';
+  margin-right: var(--krds-gap-2);
+}
+
+.cms-post-header {
+  padding-bottom: var(--krds-gap-5);
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray);
+}
+.cms-post-header .cms-page-title {
+  margin-bottom: var(--krds-gap-3);
+}
+.cms-post-meta {
+  color: var(--krds-light-color-text-subtle);
+}
+.cms-post-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--krds-pc-gap-layout-text-text-medium);
+  padding: var(--krds-pc-gap-layout-h2-h3) 0;
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray);
+}
+.cms-post-body h2 {
+  font-size: var(--krds-pc-font-size-heading-medium);
+  font-weight: var(--krds-font-weight-bold);
+}
+.cms-post-body h3 {
+  font-size: var(--krds-pc-font-size-heading-small);
+  font-weight: var(--krds-font-weight-bold);
+}
+.cms-post-body ul {
+  list-style: disc;
+  padding-left: var(--krds-gap-7);
+}
+.cms-post-files {
+  padding: var(--krds-gap-7) 0;
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray);
+}
+.cms-post-files-title {
+  font-size: var(--krds-pc-font-size-heading-xsmall);
+  font-weight: var(--krds-font-weight-bold);
+  margin-bottom: var(--krds-gap-3);
+}
+.cms-post-files li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--krds-gap-3);
+}
+.cms-post-file-meta {
+  font-size: var(--krds-pc-font-size-body-small);
+  color: var(--krds-light-color-text-subtle);
+}
+.cms-post-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--krds-gap-7);
+}
+
+[data-krds-mode='high-contrast'] .cms-board-total strong {
+  color: var(--krds-high-contrast-color-text-primary);
+}
+[data-krds-mode='high-contrast'] .cms-board-attach,
+[data-krds-mode='high-contrast'] .cms-post-meta,
+[data-krds-mode='high-contrast'] .cms-post-file-meta {
+  color: var(--krds-high-contrast-color-text-subtle);
+}
+[data-krds-mode='high-contrast'] .cms-post-header,
+[data-krds-mode='high-contrast'] .cms-post-body,
+[data-krds-mode='high-contrast'] .cms-post-files {
+  border-color: var(--krds-high-contrast-color-divider-gray);
+}
+
+@media (max-width: 767px) {
+  .cms-page-title {
+    font-size: var(--krds-mobile-font-size-heading-large);
+    margin-bottom: var(--krds-mobile-gap-layout-h1-h2);
+  }
+  .cms-board-search-field {
+    max-width: none;
+  }
+}

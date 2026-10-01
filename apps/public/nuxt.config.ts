@@ -1,0 +1,27 @@
+// 공개 홈페이지 — Nuxt SSR. 구성 근거: docs/project-notes/decisions.md (2026-09-30 · Vue CMS 구성·배포 방식)
+import { fileURLToPath } from 'node:url';
+export default defineNuxtConfig({
+  compatibilityDate: '2026-09-30',
+  devtools: { enabled: false },
+  ssr: true,
+  css: ['@hanui/vue/styles.css', '@hanui-cms/views/views.css', '~/assets/layout.css'],
+  app: {
+    head: {
+      htmlAttrs: { lang: 'ko' },
+      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+    },
+  },
+  runtimeConfig: {
+    public: {
+      // 서버·브라우저 모두에서 쓰는 API 주소. 운영에서는 NUXT_PUBLIC_API_BASE로 바꾼다
+      apiBase: 'http://localhost:4010',
+      siteUrl: 'http://localhost:3000',
+    },
+  },
+  vite: {
+    // 워크스페이스 링크 패키지가 Vue를 따로 들고 오지 않도록 한 벌만 쓴다
+    resolve: { dedupe: ['vue', 'vue-router'] },
+    // 개발 중 link:로 연결한 컴포넌트 라이브러리(저장소 밖)의 파일을 dev 서버가 제공하도록 허용
+    server: { fs: { allow: [fileURLToPath(new URL('../../../hanui/packages/vue', import.meta.url))] } },
+  },
+});

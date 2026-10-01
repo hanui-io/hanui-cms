@@ -1,0 +1,29 @@
+/*
+ * 공개 사이트 페이지 배치 — KRDS 컴포넌트 킷에 없는 2단(사이드 메뉴 + 본문) 배치만 둔다.
+ * 값은 KRDS 토큰만 쓴다.
+ */
+#container {
+  padding-bottom: var(--krds-pc-gap-layout-contents-footer);
+}
+.cms-layout.has-side {
+  display: grid;
+  grid-template-columns: 28rem minmax(0, 1fr);
+  gap: var(--krds-pc-gap-layout-left-contents);
+  align-items: start;
+}
+.cms-layout-main {
+  min-width: 0;
+}
+
+/* 태블릿·모바일: 사이드 메뉴는 KRDS처럼 숨기고 전체메뉴로 이동한다 */
+@media (max-width: 1023px) {
+  .cms-layout.has-side {
+    display: block;
+  }
+  .cms-layout-side {
+    display: none;
+  }
+  #container {
+    padding-bottom: var(--krds-mobile-gap-layout-contents-footer);
+  }
+}

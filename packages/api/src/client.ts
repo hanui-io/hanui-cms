@@ -1,0 +1,42 @@
+import type { BoardKey, PageResult, PostListQuery, PublicPostDetail, PublicPostSummary } from './types';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** 공개 API 클라이언트. baseUrl은 mock(http://localhost:4010) 또는 백엔드 주소 */
+export const createPublicApi = (baseUrl: string, fetchImpl: FetchLike = fetch) => {
+  const request = async <T>(path: string): Promise<T> => {
+    const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}${path}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new ApiError(res.status, `요청 실패 (${res.status}): ${path}`);
+    return (await res.json()) as T;
+  };
+
+  return {
+    listPosts(board: BoardKey, query: PostListQuery = {}) {
+      const params = new URLSearchParams();
+      if (query.q) params.set('q', query.q);
+      if (query.page) params.set('page', String(query.page));
+      if (query.size) params.set('size', String(query.size));
+      const qs = params.toString();
+      return request<PageResult<PublicPostSummary>>(
+        `/api/public/boards/${board}/posts${qs ? `?${qs}` : ''}`
+      );
+    },
+    getPost(board: BoardKey, id: number) {
+      return request<PublicPostDetail>(`/api/public/boards/${board}/posts/${id}`);
+    },
+  };
+};
+
+export type PublicApi = ReturnType<typeof createPublicApi>;

@@ -1,0 +1,47 @@
+<script setup lang="ts">
+/** P05 공지 목록·검색 / P07 자료실 목록 — 본문은 @hanui-cms/views NoticeListView (관리자 미리보기와 공유) */
+import { NoticeListView } from '@hanui-cms/views';
+
+const board = useBoard();
+const route = useRoute();
+const api = usePublicApi();
+
+const q = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''));
+const page = computed(() => Math.max(1, Number(route.query.page) || 1));
+
+setPageTitle(board.name);
+
+const { data, error } = await useAsyncData(
+  () => `board-${board.key}-${q.value}-${page.value}`,
+  () => api.listPosts(board.key, { q: q.value || undefined, page: page.value, size: 10 }),
+  { watch: [q, page] }
+);
+
+const withQuery = (extra: Record<string, string | number>) => {
+  const params = new URLSearchParams();
+  if (q.value) params.set('q', q.value);
+  Object.entries(extra).forEach(([k, v]) => params.set(k, String(v)));
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+};
+
+// 상세에서 목록으로 돌아올 때 검색어·페이지를 유지하도록 상세 링크에 담아 보낸다
+const detailHref = (id: number) =>
+  `${board.basePath}/${id}${withQuery(page.value > 1 ? { page: page.value } : {})}`;
+const pageHref = (p: number) => `${board.basePath}${withQuery(p > 1 ? { page: p } : {})}`;
+</script>
+
+<template>
+  <div>
+    <p v-if="error" role="alert">게시글 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+    <NoticeListView
+      v-else-if="data"
+      :title="board.name"
+      :result="data"
+      :query="q"
+      :search-action="board.basePath"
+      :detail-href="detailHref"
+      :page-href="pageHref"
+    />
+  </div>
+</template>
