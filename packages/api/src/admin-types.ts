@@ -59,3 +59,56 @@ export interface ValidationErrorBody {
   message: string;
   fieldErrors?: Record<string, string>;
 }
+
+// ------------------------------------------------------------------ 게시글 (M03·M04·M06)
+// 콘텐츠 상태 규칙: docs/project-notes/first-delivery.md §3, sitemap-and-permissions.md §4
+// 편집본(draft 필드)과 공개본(published)을 분리한다 — 수정 초안 저장만으로 공개 글이 바뀌지 않는다.
+
+export type PostStatus = 'draft' | 'published' | 'unpublished' | 'trashed';
+
+/** 편집 가능한 필드 (편집본) */
+export interface PostContent {
+  title: string;
+  category?: string;
+  /** 공지 상단고정 */
+  pinned: boolean;
+  /** 편집기 문서 (Tiptap JSON). 서버는 허용 노드·마크만 남겨 저장한다 */
+  bodyJson: unknown;
+  /** 문서에서 만든 HTML. 실제 백엔드는 bodyJson에서 직접 만들고 허용 태그만 남긴다 */
+  bodyHtml: string;
+}
+
+export interface AdminPost extends PostContent {
+  id: number;
+  boardKey: string;
+  status: PostStatus;
+  /** 게시 중인데 편집본이 공개본과 다를 때 */
+  hasUnpublishedChanges: boolean;
+  /** 낙관적 잠금 — 저장 때 그대로 보내고, 서버 버전과 다르면 409 */
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  publishedAt?: string;
+}
+
+export type AdminPostSummary = Pick<
+  AdminPost,
+  'id' | 'boardKey' | 'title' | 'category' | 'pinned' | 'status' | 'hasUnpublishedChanges' | 'updatedAt' | 'updatedBy'
+>;
+
+export interface AdminPostQuery {
+  board?: string;
+  /** 비우면 휴지통을 뺀 전체 */
+  status?: PostStatus;
+  q?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface PostSaveInput extends PostContent {
+  version: number;
+}
+
+export interface PostCreateInput extends PostContent {
+  boardKey: string;
+}

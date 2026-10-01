@@ -14,7 +14,11 @@
   "dependencies": {
     "@hanui-cms/api": "workspace:*",
     "@hanui-cms/site-config": "workspace:*",
+    "@hanui-cms/views": "workspace:*",
     "@hanui/vue": "link:../../../hanui/packages/vue",
+    "@tiptap/pm": "^3.31.4",
+    "@tiptap/starter-kit": "^3.31.4",
+    "@tiptap/vue-3": "^3.31.4",
     "vue": "^3.5.13",
     "vue-router": "^5.2.0"
   },

@@ -16,9 +16,16 @@ export interface NoticeDetailViewProps {
   post: PublicPostDetail;
   /** 목록으로 돌아갈 주소 (검색어·페이지 유지) */
   listHref: string;
+  /** 목록 복귀 버튼 문구 */
+  listLabel?: string;
+  /** 제목 태그 — 관리자 미리보기처럼 페이지에 다른 h1이 있으면 'h2' */
+  titleTag?: 'h1' | 'h2';
 }
 
-const props = defineProps<NoticeDetailViewProps>();
+const props = withDefaults(defineProps<NoticeDetailViewProps>(), {
+  listLabel: '목록으로',
+  titleTag: 'h1',
+});
 
 const body = computed(() => toKrdsBody(props.post.bodyHtml));
 </script>
@@ -26,7 +33,7 @@ const body = computed(() => toKrdsBody(props.post.bodyHtml));
 <template>
   <article class="cms-post">
     <header class="cms-post-header">
-      <h1 class="cms-page-title">{{ post.title }}</h1>
+      <component :is="titleTag" class="cms-page-title">{{ post.title }}</component>
       <p class="cms-post-meta">
         <span v-if="post.category" class="cms-post-category">분류 {{ post.category }}</span>
         등록일 <time :datetime="post.publishedAt">{{ formatDate(post.publishedAt) }}</time>
@@ -54,7 +61,7 @@ const body = computed(() => toKrdsBody(props.post.bodyHtml));
     </section>
 
     <div class="cms-post-actions">
-      <Button :href="listHref" variant="secondary" size="medium">목록으로</Button>
+      <Button :href="listHref" variant="secondary" size="medium">{{ listLabel }}</Button>
     </div>
   </article>
 </template>

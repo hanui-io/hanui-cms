@@ -20,7 +20,13 @@ export const adminMenu: AdminMenuItem[] = [
       { label: '게시판 추가', path: '/boards/new', roles: ['admin'] },
     ],
   },
-  { label: '게시글관리', path: '/posts' },
+  {
+    label: '게시글관리',
+    children: [
+      { label: '게시글 목록', path: '/posts' },
+      { label: '글 작성', path: '/posts/new' },
+    ],
+  },
   { label: '내용관리', path: '/pages' },
   { label: '메뉴설정', path: '/menus', roles: ['admin'] },
   { label: '환경설정', path: '/settings', roles: ['admin'] },

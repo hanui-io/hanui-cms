@@ -38,6 +38,8 @@ export interface PublicPostSummary {
   hasAttachment: boolean;
   /** 분류 (분류를 쓰는 게시판만) */
   category?: string;
+  /** 상단고정 글. 첫 페이지 맨 위에 따로 오며 number는 0 */
+  pinned?: boolean;
 }
 
 /** 상세 (P06) */

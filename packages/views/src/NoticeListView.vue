@@ -7,7 +7,7 @@
  * 기준: docs/project-notes/notice-wireframes.md §3
  */
 import { computed } from 'vue';
-import { Button, FormField, Input, Pagination, Select, Table } from '@hanui/vue';
+import { Badge, Button, FormField, Input, Pagination, Select, Table } from '@hanui/vue';
 import type { TableColumn, TableRow } from '@hanui/vue';
 import type { PageResult, PublicPostSummary } from '@hanui-cms/api';
 import { formatDate } from './format';
@@ -87,7 +87,18 @@ const emptyText = computed(() =>
       <strong>{{ result.total }}</strong>건
     </p>
 
-    <Table :caption="caption" :columns="columns" :rows="rows" row-key="id" :empty-text="emptyText">
+    <!-- 상단고정 글은 맨 위와 원래 자리에 두 번 나오므로 번호와 함께 key를 만든다 -->
+    <Table
+      :caption="caption"
+      :columns="columns"
+      :rows="rows"
+      :row-key="(row) => `${row.number}-${row.id}`"
+      :empty-text="emptyText"
+    >
+      <template #cell-number="{ row }">
+        <Badge v-if="row.pinned && row.number === 0" variant="bg" color="primary" size="small">공지</Badge>
+        <template v-else>{{ row.number }}</template>
+      </template>
       <template #cell-title="{ row }">
         <a :href="detailHref(row.id as number)">{{ row.title }}</a>
         <span v-if="row.hasAttachment" class="cms-board-attach">첨부파일 있음</span>

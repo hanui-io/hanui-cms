@@ -1,5 +1,11 @@
 import { ApiError } from './client';
+import type { PageResult, PublicPostDetail } from './types';
 import type {
+  AdminPost,
+  AdminPostQuery,
+  AdminPostSummary,
+  PostCreateInput,
+  PostSaveInput,
   AdminBoard,
   AdminBoardInput,
   AdminRecentPost,
@@ -64,6 +70,30 @@ export const createAdminApi = (
     updateBoard: (key: string, input: Omit<AdminBoardInput, 'key'>) =>
       request<AdminBoard>('PUT', `/api/admin/boards/${encodeURIComponent(key)}`, input),
     recentPosts: () => request<AdminRecentPost[]>('GET', '/api/admin/posts/recent'),
+
+    listPosts(query: AdminPostQuery = {}) {
+      const params = new URLSearchParams();
+      Object.entries(query).forEach(([k, v]) => {
+        if (v !== undefined && v !== '') params.set(k, String(v));
+      });
+      const qs = params.toString();
+      return request<PageResult<AdminPostSummary>>('GET', `/api/admin/posts${qs ? `?${qs}` : ''}`);
+    },
+    getPost: (id: number) => request<AdminPost>('GET', `/api/admin/posts/${id}`),
+    createPost: (input: PostCreateInput) => request<AdminPost>('POST', '/api/admin/posts', input),
+    /** 편집본 저장 (공개본은 바뀌지 않는다). 버전이 다르면 409 */
+    savePost: (id: number, input: PostSaveInput) => request<AdminPost>('PUT', `/api/admin/posts/${id}`, input),
+    /** 편집본을 검증해 공개본으로 교체 */
+    publishPost: (id: number, version: number) =>
+      request<AdminPost>('POST', `/api/admin/posts/${id}/publish`, { version }),
+    unpublishPost: (id: number, version: number) =>
+      request<AdminPost>('POST', `/api/admin/posts/${id}/unpublish`, { version }),
+    trashPost: (id: number, version: number) => request<AdminPost>('POST', `/api/admin/posts/${id}/trash`, { version }),
+    /** 휴지통에서 복원 — 초안으로 돌아가며 자동 재게시하지 않는다 */
+    restorePost: (id: number, version: number) =>
+      request<AdminPost>('POST', `/api/admin/posts/${id}/restore`, { version }),
+    /** 편집본 미리보기 — 공개 상세와 같은 모양 (로그인한 편집 권한자만) */
+    previewPost: (id: number) => request<PublicPostDetail>('GET', `/api/admin/posts/${id}/preview`),
   };
 };
 

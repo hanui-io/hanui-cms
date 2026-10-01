@@ -7,20 +7,41 @@
  * 개발용 계정 (mock 전용 — 실제 계정이 아니다)
  *   admin  / admin1234!   기관 관리자
  *   editor / editor1234!  콘텐츠 담당자
+ *
+ * 게시글은 편집본(draft)과 공개본(published)을 따로 둔다 — 공개 API는 공개본만, 관리자 API는 편집본을 다룬다.
+ * 보안 주의: 실제 백엔드는 bodyJson에서 HTML을 직접 만들고 허용 태그만 남긴다. mock은 받은 bodyHtml을 그대로 쓴다.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Attachment, PageResult, PublicPostDetail, PublicPostSummary } from '../types.ts';
-import type { AdminBoard, AdminBoardInput, AdminRecentPost, AdminUser } from '../admin-types.ts';
+import type {
+  AdminBoard,
+  AdminBoardInput,
+  AdminPost,
+  AdminPostSummary,
+  AdminRecentPost,
+  AdminUser,
+  PostContent,
+  PostStatus,
+} from '../admin-types.ts';
 import { validateBoardInput } from '../board-validation.ts';
+import { validatePost } from '../post-validation.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
 
 // ---------------------------------------------------------------- 데이터
 
-interface MockPost extends PublicPostDetail {
+interface MockPost {
+  id: number;
   board: string;
-  status: AdminRecentPost['status'];
+  status: PostStatus;
+  /** 편집본 */
+  draft: PostContent;
+  /** 공개본 (한 번도 게시하지 않았으면 null) */
+  published: (PostContent & { publishedAt: string }) | null;
+  attachments: Attachment[];
+  version: number;
   updatedAt: string;
+  updatedBy: string;
 }
 
 const users: (AdminUser & { password: string })[] = [
@@ -55,15 +76,10 @@ const makeAttachments = (id: number): Attachment[] =>
       ]
     : [];
 
-const bodyHtml = (title: string) => `
-<h2>안내 개요</h2>
-<p>${title}에 관한 내용을 알려드립니다. 자세한 사항은 아래를 확인해 주시기 바랍니다.</p>
-<ul><li>대상: 기관 누리집 이용자</li><li>기간: 2026년 10월 1일 ~ 10월 31일</li></ul>
-<h2>문의</h2>
-<p>담당 부서로 연락해 주시기 바랍니다.</p>
-<table><caption>문의처 안내 표로 부서와 전화번호로 구성되어 있다.</caption>
-<thead><tr><th scope="col">부서</th><th scope="col">전화번호</th></tr></thead>
-<tbody><tr><td>기획팀</td><td>000-0000-0000</td></tr></tbody></table>`;
+const sampleHtml = (title: string) =>
+  `<h2>안내 개요</h2><p>${title}에 관한 내용을 알려드립니다. 자세한 사항은 아래를 확인해 주시기 바랍니다.</p>` +
+  `<ul><li><p>대상: 기관 누리집 이용자</p></li><li><p>기간: 2026년 10월 1일 ~ 10월 31일</p></li></ul>` +
+  `<h2>문의</h2><p>담당 부서로 연락해 주시기 바랍니다.</p>`;
 
 const posts: MockPost[] = [];
 let seq = 1;
@@ -71,19 +87,25 @@ for (const board of Object.keys(titles)) {
   const count = board === 'notices' ? 24 : 6;
   for (let i = 0; i < count; i++) {
     const list = titles[board]!;
-    const title = list[i % list.length]!;
+    const base = list[i % list.length]!;
     const date = new Date(Date.UTC(2026, 8, 28 - i, 1)).toISOString();
+    const content: PostContent = {
+      title: i < list.length ? base : `${base} (${Math.floor(i / list.length) + 1})`,
+      category: board === 'notices' ? ['일반', '채용', '입찰'][i % 3] : undefined,
+      pinned: board === 'notices' && i === 4, // "2026 사업 안내"를 상단고정 예시로
+      bodyJson: null,
+      bodyHtml: sampleHtml(base),
+    };
     posts.push({
       id: seq,
       board,
-      title: i < list.length ? title : `${title} (${Math.floor(i / list.length) + 1})`,
-      publishedAt: date,
-      updatedAt: date,
       status: 'published',
-      bodyHtml: bodyHtml(title),
+      draft: { ...content },
+      published: { ...content, publishedAt: date },
       attachments: makeAttachments(seq),
-      // 분류를 쓰는 게시판은 순서대로 분류를 붙인다 (공지사항: 일반·채용·입찰)
-      category: board === 'notices' ? ['일반', '채용', '입찰'][i % 3] : undefined,
+      version: 1,
+      updatedAt: date,
+      updatedBy: '이담당',
     });
     seq++;
   }
@@ -91,8 +113,28 @@ for (const board of Object.keys(titles)) {
 
 const withCount = (b: Omit<AdminBoard, 'postCount'>): AdminBoard => ({
   ...b,
-  postCount: posts.filter((p) => p.board === b.key).length,
+  postCount: posts.filter((p) => p.board === b.key && p.status !== 'trashed').length,
 });
+
+const sameContent = (a: PostContent, b: PostContent) =>
+  a.title === b.title && a.category === b.category && a.pinned === b.pinned && a.bodyHtml === b.bodyHtml;
+
+const toAdminPost = (p: MockPost): AdminPost => ({
+  id: p.id,
+  boardKey: p.board,
+  ...p.draft,
+  status: p.status,
+  hasUnpublishedChanges: p.status === 'published' && !!p.published && !sameContent(p.draft, p.published),
+  version: p.version,
+  updatedAt: p.updatedAt,
+  updatedBy: p.updatedBy,
+  publishedAt: p.published?.publishedAt,
+});
+
+const toSummary = (p: MockPost): AdminPostSummary => {
+  const { id, boardKey, title, category, pinned, status, hasUnpublishedChanges, updatedAt, updatedBy } = toAdminPost(p);
+  return { id, boardKey, title, category, pinned, status, hasUnpublishedChanges, updatedAt, updatedBy };
+};
 
 // ---------------------------------------------------------------- 공통
 
@@ -134,6 +176,23 @@ const toBoardInput = (body: Record<string, unknown>): AdminBoardInput => ({
   categories: Array.isArray(body.categories) ? body.categories.map((c) => String(c).trim()).filter(Boolean) : [],
 });
 
+const toContent = (body: Record<string, unknown>): PostContent => ({
+  title: String(body.title ?? '').trim(),
+  category: body.category ? String(body.category) : undefined,
+  pinned: body.pinned === true,
+  bodyJson: body.bodyJson ?? null,
+  bodyHtml: String(body.bodyHtml ?? ''),
+});
+
+const publicDetail = (p: MockPost, content: PostContent, publishedAt: string): PublicPostDetail => ({
+  id: p.id,
+  title: content.title,
+  category: content.category,
+  publishedAt,
+  bodyHtml: content.bodyHtml,
+  attachments: p.attachments,
+});
+
 // ---------------------------------------------------------------- 라우팅
 
 const server = createServer(async (req, res) => {
@@ -142,7 +201,7 @@ const server = createServer(async (req, res) => {
   const method = req.method ?? 'GET';
   if (method === 'OPTIONS') return send(res, 204);
 
-  // ---------- 공개 API (게시본만)
+  // ---------- 공개 API (공개본만)
   const pubList = path.match(/^\/api\/public\/boards\/([\w-]+)\/posts$/);
   const pubDetail = path.match(/^\/api\/public\/boards\/([\w-]+)\/posts\/(\d+)$/);
 
@@ -157,33 +216,34 @@ const server = createServer(async (req, res) => {
     const category = (url.searchParams.get('category') ?? '').trim();
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size') ?? board.listSize) || board.listSize));
-    const matched = posts
-      .filter(
-        (p) =>
-          p.board === board.key &&
-          p.status === 'published' &&
-          (!q || p.title.includes(q)) &&
-          (!category || p.category === category)
-      )
-      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    const visible = posts.filter((p) => p.board === board.key && p.status === 'published' && p.published);
+    const matched = visible
+      .filter((p) => (!q || p.published!.title.includes(q)) && (!category || p.published!.category === category))
+      .sort((a, b) => b.published!.publishedAt.localeCompare(a.published!.publishedAt));
+    // 상단고정 글은 검색·분류 조건이 없을 때 첫 페이지 맨 위에 따로 보인다 (그누보드 공지)
+    const pinned = !q && !category && page === 1 ? matched.filter((p) => p.published!.pinned) : [];
     const total = matched.length;
-    const items: PublicPostSummary[] = matched.slice((page - 1) * size, page * size).map((p, i) => ({
+    const toRow = (p: MockPost, number: number): PublicPostSummary => ({
       id: p.id,
-      number: total - (page - 1) * size - i,
-      title: p.title,
-      publishedAt: p.publishedAt,
+      number,
+      title: p.published!.title,
+      publishedAt: p.published!.publishedAt,
       hasAttachment: p.attachments.length > 0,
-      category: p.category,
-    }));
+      category: p.published!.category,
+      pinned: p.published!.pinned,
+    });
+    const items = [
+      ...pinned.map((p) => toRow(p, 0)),
+      ...matched.slice((page - 1) * size, page * size).map((p, i) => toRow(p, total - (page - 1) * size - i)),
+    ];
     const body: PageResult<PublicPostSummary> = { items, page, size, total, totalPages: Math.max(1, Math.ceil(total / size)) };
     return send(res, 200, body);
   }
 
   if (method === 'GET' && pubDetail) {
-    const post = posts.find((p) => p.board === pubDetail[1] && p.id === Number(pubDetail[2]) && p.status === 'published');
-    if (!post) return send(res, 404, { message: '게시글을 찾을 수 없습니다.' });
-    const { board: _b, status: _s, updatedAt: _u, ...publicPost } = post;
-    return send(res, 200, publicPost);
+    const post = posts.find((p) => p.board === pubDetail[1] && p.id === Number(pubDetail[2]));
+    if (!post || post.status !== 'published' || !post.published) return send(res, 404, { message: '게시글을 찾을 수 없습니다.' });
+    return send(res, 200, publicDetail(post, post.published, post.published.publishedAt));
   }
 
   if (method === 'GET' && /^\/files\/[\w-]+$/.test(path)) {
@@ -200,54 +260,162 @@ const server = createServer(async (req, res) => {
     return send(res, 200, { user: publicUser, token: `mock-${user.id}` });
   }
 
-  if (path.startsWith('/api/admin/')) {
-    const user = authUser(req);
-    if (!user) return send(res, 401, { message: '로그인이 필요합니다.' });
+  if (!path.startsWith('/api/admin/')) return send(res, 404, { message: 'Not Found' });
 
-    if (method === 'GET' && path === '/api/admin/auth/me') return send(res, 200, user);
+  const user = authUser(req);
+  if (!user) return send(res, 401, { message: '로그인이 필요합니다.' });
 
-    if (method === 'GET' && path === '/api/admin/posts/recent') {
-      const recent: AdminRecentPost[] = [...posts]
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, 5)
-        .map((p) => ({
-          id: p.id,
-          boardKey: p.board,
-          boardName: boards.find((b) => b.key === p.board)?.name ?? p.board,
-          title: p.title,
-          status: p.status,
-          updatedAt: p.updatedAt,
-        }));
-      return send(res, 200, recent);
-    }
+  if (method === 'GET' && path === '/api/admin/auth/me') return send(res, 200, user);
 
-    if (method === 'GET' && path === '/api/admin/boards') return send(res, 200, boards.map(withCount));
+  if (method === 'GET' && path === '/api/admin/posts/recent') {
+    const recent: AdminRecentPost[] = posts
+      .filter((p) => p.status !== 'trashed')
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 5)
+      .map((p) => ({
+        id: p.id,
+        boardKey: p.board,
+        boardName: boards.find((b) => b.key === p.board)?.name ?? p.board,
+        title: p.draft.title,
+        status: p.status === 'trashed' ? 'unpublished' : p.status,
+        updatedAt: p.updatedAt,
+      }));
+    return send(res, 200, recent);
+  }
 
-    const boardPath = path.match(/^\/api\/admin\/boards\/([\w-]+)$/);
-    if (method === 'GET' && boardPath) {
-      const board = boards.find((b) => b.key === boardPath[1]);
-      return board ? send(res, 200, withCount(board)) : send(res, 404, { message: '게시판을 찾을 수 없습니다.' });
-    }
+  // ---- 게시판
+  if (method === 'GET' && path === '/api/admin/boards') return send(res, 200, boards.map(withCount));
 
-    // 게시판 생성·수정은 기관 관리자만 (게시판 유형 추가는 사이트 구조 변경)
-    if ((method === 'POST' && path === '/api/admin/boards') || (method === 'PUT' && boardPath)) {
-      if (user.role !== 'admin') return send(res, 403, { message: '게시판 설정 권한이 없습니다.' });
-      const input = toBoardInput(await readJson(req));
-      if (method === 'POST') {
-        const fieldErrors = validateBoardInput(input);
-        if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
-        if (boards.some((b) => b.key === input.key))
-          return send(res, 409, { message: '이미 사용 중인 게시판 주소입니다.', fieldErrors: { key: '이미 사용 중인 게시판 주소입니다.' } });
-        const created = { ...input, createdAt: new Date().toISOString() };
-        boards.push(created);
-        return send(res, 201, withCount(created));
-      }
-      const board = boards.find((b) => b.key === boardPath![1]);
-      if (!board) return send(res, 404, { message: '게시판을 찾을 수 없습니다.' });
-      const fieldErrors = validateBoardInput(input, { checkKey: false });
+  const boardPath = path.match(/^\/api\/admin\/boards\/([\w-]+)$/);
+  if (method === 'GET' && boardPath) {
+    const board = boards.find((b) => b.key === boardPath[1]);
+    return board ? send(res, 200, withCount(board)) : send(res, 404, { message: '게시판을 찾을 수 없습니다.' });
+  }
+
+  // 게시판 생성·수정은 기관 관리자만 (게시판 유형 추가는 사이트 구조 변경)
+  if ((method === 'POST' && path === '/api/admin/boards') || (method === 'PUT' && boardPath)) {
+    if (user.role !== 'admin') return send(res, 403, { message: '게시판 설정 권한이 없습니다.' });
+    const input = toBoardInput(await readJson(req));
+    if (method === 'POST') {
+      const fieldErrors = validateBoardInput(input);
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
-      Object.assign(board, { name: input.name, listSize: input.listSize, categories: input.categories });
-      return send(res, 200, withCount(board));
+      if (boards.some((b) => b.key === input.key))
+        return send(res, 409, { message: '이미 사용 중인 게시판 주소입니다.', fieldErrors: { key: '이미 사용 중인 게시판 주소입니다.' } });
+      const created = { ...input, createdAt: new Date().toISOString() };
+      boards.push(created);
+      return send(res, 201, withCount(created));
+    }
+    const board = boards.find((b) => b.key === boardPath![1]);
+    if (!board) return send(res, 404, { message: '게시판을 찾을 수 없습니다.' });
+    const fieldErrors = validateBoardInput(input, { checkKey: false });
+    if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+    Object.assign(board, { name: input.name, listSize: input.listSize, categories: input.categories });
+    return send(res, 200, withCount(board));
+  }
+
+  // ---- 게시글 (콘텐츠 담당자·기관 관리자 모두 가능)
+  if (method === 'GET' && path === '/api/admin/posts') {
+    const board = url.searchParams.get('board') ?? '';
+    const status = (url.searchParams.get('status') ?? '') as PostStatus | '';
+    const q = (url.searchParams.get('q') ?? '').trim();
+    const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+    const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size') ?? 20) || 20));
+    const matched = posts
+      .filter(
+        (p) =>
+          (!board || p.board === board) &&
+          (status ? p.status === status : p.status !== 'trashed') &&
+          (!q || p.draft.title.includes(q))
+      )
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const body: PageResult<AdminPostSummary> = {
+      items: matched.slice((page - 1) * size, page * size).map(toSummary),
+      page,
+      size,
+      total: matched.length,
+      totalPages: Math.max(1, Math.ceil(matched.length / size)),
+    };
+    return send(res, 200, body);
+  }
+
+  if (method === 'POST' && path === '/api/admin/posts') {
+    const body = await readJson(req);
+    const board = boards.find((b) => b.key === body.boardKey);
+    if (!board) return send(res, 400, { message: '게시판을 선택하세요.', fieldErrors: { boardKey: '게시판을 선택하세요.' } });
+    const content = toContent(body);
+    const fieldErrors = validatePost(content, 'draft', board.categories);
+    if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+    const post: MockPost = {
+      id: seq++,
+      board: board.key,
+      status: 'draft',
+      draft: content,
+      published: null,
+      attachments: [],
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      updatedBy: user.name,
+    };
+    posts.push(post);
+    return send(res, 201, toAdminPost(post));
+  }
+
+  const postPath = path.match(/^\/api\/admin\/posts\/(\d+)(?:\/(publish|unpublish|trash|restore|preview))?$/);
+  if (postPath) {
+    const post = posts.find((p) => p.id === Number(postPath[1]));
+    if (!post) return send(res, 404, { message: '게시글을 찾을 수 없습니다.' });
+    const action = postPath[2];
+    const board = boards.find((b) => b.key === post.board);
+
+    if (method === 'GET' && !action) return send(res, 200, toAdminPost(post));
+    if (method === 'GET' && action === 'preview') {
+      return send(res, 200, publicDetail(post, post.draft, post.published?.publishedAt ?? post.updatedAt));
+    }
+
+    const body = await readJson(req);
+    // 낙관적 잠금: 다른 사람이 먼저 저장했으면 덮어쓰지 않는다
+    if (Number(body.version) !== post.version) {
+      return send(res, 409, {
+        message: '다른 사용자가 먼저 이 글을 저장했습니다. 내 입력은 그대로 두었으니 최신 내용을 확인한 뒤 다시 저장하세요.',
+      });
+    }
+    const touch = () => {
+      post.version += 1;
+      post.updatedAt = new Date().toISOString();
+      post.updatedBy = user.name;
+      return send(res, 200, toAdminPost(post));
+    };
+
+    if (method === 'PUT' && !action) {
+      if (post.status === 'trashed') return send(res, 409, { message: '휴지통의 글은 복원한 뒤 수정할 수 있습니다.' });
+      const content = toContent(body);
+      const fieldErrors = validatePost(content, 'draft', board?.categories);
+      if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+      post.draft = content;
+      return touch();
+    }
+    if (method === 'POST' && action === 'publish') {
+      if (post.status === 'trashed') return send(res, 409, { message: '휴지통의 글은 게시할 수 없습니다.' });
+      const fieldErrors = validatePost(post.draft, 'publish', board?.categories);
+      if (Object.keys(fieldErrors).length) return send(res, 400, { message: '게시하려면 입력 내용을 확인하세요.', fieldErrors });
+      post.published = { ...post.draft, publishedAt: post.published?.publishedAt ?? new Date().toISOString() };
+      post.status = 'published';
+      return touch();
+    }
+    if (method === 'POST' && action === 'unpublish') {
+      if (post.status !== 'published') return send(res, 409, { message: '게시 중인 글만 게시 중단할 수 있습니다.' });
+      post.status = 'unpublished';
+      return touch();
+    }
+    if (method === 'POST' && action === 'trash') {
+      post.status = 'trashed';
+      return touch();
+    }
+    if (method === 'POST' && action === 'restore') {
+      if (post.status !== 'trashed') return send(res, 409, { message: '휴지통의 글만 복원할 수 있습니다.' });
+      // 복원은 초안으로 — 자동 재게시하지 않는다
+      post.status = 'draft';
+      return touch();
     }
   }
 

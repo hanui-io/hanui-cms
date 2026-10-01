@@ -93,3 +93,78 @@
     display: none;
   }
 }
+
+/* 편집기 — KRDS 입력창 토큰으로 맞춘다 (.form-conts가 내용 폭으로 줄어드는 구조라 폭을 지정) */
+.admin-editor {
+  width: 100%;
+  border: var(--krds-light-border-width-variable-regular, 0.1rem) solid var(--krds-light-color-border-gray);
+  border-radius: var(--krds-radius-medium3);
+  background-color: var(--krds-light-color-surface-white);
+}
+.admin-editor.is-invalid {
+  border-color: var(--krds-light-color-border-danger);
+}
+.admin-editor:focus-within {
+  outline: 0.2rem solid var(--krds-light-color-border-primary);
+  outline-offset: 0.1rem;
+}
+.admin-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--krds-gap-2);
+  padding: var(--krds-padding-3);
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
+}
+.admin-editor-toolbar [aria-pressed='true'] {
+  background-color: var(--krds-light-color-action-secondary-selected);
+  font-weight: var(--krds-font-weight-bold);
+}
+.admin-editor-content {
+  min-height: 28rem;
+  padding: var(--krds-padding-6);
+  outline: none;
+  font-size: var(--krds-pc-font-size-body-medium);
+}
+.admin-editor-content > * + * {
+  margin-top: var(--krds-gap-3);
+}
+.admin-editor-content h2 {
+  font-size: var(--krds-pc-font-size-heading-medium);
+  font-weight: var(--krds-font-weight-bold);
+}
+.admin-editor-content h3 {
+  font-size: var(--krds-pc-font-size-heading-small);
+  font-weight: var(--krds-font-weight-bold);
+}
+.admin-editor-content ul {
+  list-style: disc;
+  padding-left: var(--krds-gap-7);
+}
+.admin-editor-content ol {
+  list-style: decimal;
+  padding-left: var(--krds-gap-7);
+}
+.admin-editor-content a {
+  color: var(--krds-light-color-text-primary);
+  text-decoration: underline;
+}
+[data-krds-mode='high-contrast'] .admin-editor {
+  background-color: var(--krds-high-contrast-color-surface-white);
+  border-color: var(--krds-high-contrast-color-border-gray);
+}
+
+.admin-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--krds-gap-3);
+  margin-bottom: var(--krds-gap-7);
+}
+.admin-filter-select {
+  width: 18rem;
+}
+.admin-filter-text {
+  flex: 1;
+  min-width: 20rem;
+  max-width: 40rem;
+}
