@@ -1,4 +1,4 @@
-import type { BoardKey, PageResult, PostListQuery, PublicBoard, PublicPostDetail, PublicPostSummary } from './types';
+import type { BoardKey, PageResult, PostListQuery, PublicBoard, PublicPostDetail, PublicPostSummary, PublicPage } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -39,6 +39,10 @@ export const createPublicApi = (baseUrl: string, fetchImpl: FetchLike = fetch) =
     },
     getPost(board: BoardKey, id: number) {
       return request<PublicPostDetail>(`/api/public/boards/${encodeURIComponent(board)}/posts/${id}`);
+    },
+    /** 고정 페이지 (path: 앞 / 없이, 예: about/overview). 게시 중이 아니면 404 */
+    getPage(path: string) {
+      return request<PublicPage>(`/api/public/pages?path=${encodeURIComponent(path)}`);
     },
   };
 };

@@ -1,7 +1,11 @@
 import { ApiError } from './client';
-import type { Attachment, PageResult, PublicPostDetail } from './types';
+import type { Attachment, PageResult, PublicPage, PublicPostDetail } from './types';
 import type { ContentIssue } from './content-check';
 import type {
+  AdminPage,
+  AdminPageSummary,
+  PageSaveInput,
+  PostStatus,
   AdminPost,
   AdminPostQuery,
   AdminPostSummary,
@@ -108,6 +112,20 @@ export const createAdminApi = (
     },
     /** 편집본 미리보기 — 공개 상세와 같은 모양 (로그인한 편집 권한자만) */
     previewPost: (id: number) => request<PublicPostDetail>('GET', `/api/admin/posts/${id}/preview`),
+
+    // ---- 고정 페이지 (페이지 수가 적어 목록은 한 번에 받는다)
+    listPages: (query: { status?: PostStatus } = {}) =>
+      request<AdminPageSummary[]>('GET', `/api/admin/pages${query.status ? `?status=${query.status}` : ''}`),
+    getPage: (id: number) => request<AdminPage>('GET', `/api/admin/pages/${id}`),
+    savePage: (id: number, input: PageSaveInput) => request<AdminPage>('PUT', `/api/admin/pages/${id}`, input),
+    publishPage: (id: number, version: number) => request<AdminPage>('POST', `/api/admin/pages/${id}/publish`, { version }),
+    /** 보호 페이지는 409 */
+    unpublishPage: (id: number, version: number) =>
+      request<AdminPage>('POST', `/api/admin/pages/${id}/unpublish`, { version }),
+    /** 보호 페이지는 409 */
+    trashPage: (id: number, version: number) => request<AdminPage>('POST', `/api/admin/pages/${id}/trash`, { version }),
+    restorePage: (id: number, version: number) => request<AdminPage>('POST', `/api/admin/pages/${id}/restore`, { version }),
+    previewPage: (id: number) => request<PublicPage>('GET', `/api/admin/pages/${id}/preview`),
   };
 };
 

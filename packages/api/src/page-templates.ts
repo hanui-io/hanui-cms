@@ -1,0 +1,108 @@
+import type { PageContent } from './admin-types';
+
+/**
+ * 고정 페이지 템플릿 (F03) — 페이지 구조는 개발자가 납품 때 정하고, 담당자는 템플릿이 허용한 칸만 편집한다.
+ * 기준: docs/project-notes/sitemap-and-permissions.md (P02~P04·P08, M05)
+ * 화면과 서버가 같은 정의·검증을 쓴다.
+ *
+ * mock 서버(Node 타입 제거 실행)는 확장자 없는 값 import를 풀지 못해 다른 규칙 파일을 import하지 않는다.
+ * 제목 길이·빈 본문 판정은 게시글(post-validation)과 같아야 한다 — 테스트로 확인한다.
+ */
+export type PageTemplate = 'basic' | 'location' | 'business-index';
+
+export interface PageField {
+  key: string;
+  label: string;
+  hint?: string;
+  required?: boolean;
+  kind: 'text' | 'tel' | 'url';
+}
+
+export interface PageTemplateDef {
+  label: string;
+  /** 본문 외에 편집하는 칸 */
+  fields: PageField[];
+  /** 게시할 때 본문 필수 여부 */
+  bodyRequired: boolean;
+  /** 본문 칸 이름 */
+  bodyLabel: string;
+  description: string;
+}
+
+export const PAGE_TEMPLATES: Record<PageTemplate, PageTemplateDef> = {
+  basic: {
+    label: '일반 페이지',
+    fields: [],
+    bodyRequired: true,
+    bodyLabel: '본문',
+    description: '제목과 본문으로 구성됩니다.',
+  },
+  location: {
+    label: '오시는 길',
+    fields: [
+      { key: 'address', label: '주소', required: true, kind: 'text', hint: '예: (00000) 가상시 예시로 123' },
+      { key: 'phone', label: '대표전화', kind: 'tel', hint: '예: 000-0000-0000' },
+      {
+        key: 'mapUrl',
+        label: '지도 링크',
+        kind: 'url',
+        hint: '지도 서비스에서 복사한 장소 주소 (https://로 시작). 방문자에게 새 창으로 열립니다.',
+      },
+    ],
+    bodyRequired: false,
+    bodyLabel: '교통 안내',
+    description: '주소·대표전화·지도 링크와 교통 안내 본문으로 구성됩니다.',
+  },
+  'business-index': {
+    label: '사업 목록',
+    fields: [],
+    bodyRequired: false,
+    bodyLabel: '소개 문구',
+    description: '소개 문구 아래에 게시 중인 하위 사업 페이지 목록이 자동으로 나옵니다.',
+  },
+};
+
+/** 제목 최대 길이 (게시글 POST_TITLE_MAX와 같다) */
+export const PAGE_TITLE_MAX = 200;
+
+/** 본문이 비었는지 (게시글 isEmptyBody와 같다) */
+const isEmptyBody = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '') === '';
+
+/** 받침에 따라 목적격 조사(을/를)를 붙인다 — "주소를", "본문을" */
+const withObject = (word: string) => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}을(를)`;
+  return `${word}${code % 28 === 0 ? '를' : '을'}`;
+};
+
+const PHONE = /^[0-9][0-9-]{6,18}[0-9]$/;
+const HTTP_URL = /^https?:\/\/[^\s]+$/i;
+
+/**
+ * 페이지 검증. mode:
+ * - draft: 제목만 확인, 입력한 칸은 형식 확인
+ * - publish: 템플릿 필수 칸·본문 필수 여부까지 확인
+ */
+export const validatePage = (input: Partial<PageContent>, template: PageTemplate, mode: 'draft' | 'publish') => {
+  const def = PAGE_TEMPLATES[template];
+  const errors: Record<string, string> = {};
+  const title = (input.title ?? '').trim();
+  if (!title) errors.title = '제목을 입력하세요.';
+  else if (title.length > PAGE_TITLE_MAX) errors.title = `제목은 ${PAGE_TITLE_MAX}자 이하로 입력하세요.`;
+
+  const fields = input.fields ?? {};
+  for (const field of def.fields) {
+    const value = (fields[field.key] ?? '').trim();
+    if (!value) {
+      if (mode === 'publish' && field.required) errors[field.key] = `${withObject(field.label)} 입력하세요.`;
+      continue;
+    }
+    if (field.kind === 'tel' && !PHONE.test(value)) errors[field.key] = '숫자와 하이픈(-)으로 입력하세요. 예: 000-0000-0000';
+    if (field.kind === 'url' && !HTTP_URL.test(value)) errors[field.key] = 'http:// 또는 https://로 시작하는 주소를 입력하세요.';
+  }
+
+  if (mode === 'publish' && def.bodyRequired && isEmptyBody(input.bodyHtml ?? '')) {
+    errors.body = `${withObject(def.bodyLabel)} 입력하세요.`;
+  }
+  return errors;
+};

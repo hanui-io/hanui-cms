@@ -1,3 +1,5 @@
+import type { PageTemplate } from './page-templates';
+
 /**
  * 공개 API 계약 (방문자용). 게시본(공개 리비전)만 돌려준다 — 초안·게시 중단·휴지통은 포함하지 않는다.
  * 기준: docs/project-notes/notice-wireframes.md (P05·P06), first-delivery.md (콘텐츠 상태 규칙)
@@ -51,6 +53,22 @@ export interface PublicPostDetail {
   bodyHtml: string;
   attachments: Attachment[];
   category?: string;
+}
+
+/** 고정 페이지 (P02~P04·P08). 게시본만 */
+export interface PublicPage {
+  /** 사이트 안 주소 (앞 / 없이, 예: about/overview) */
+  path: string;
+  title: string;
+  template: PageTemplate;
+  bodyHtml: string;
+  /** 템플릿 칸 값 (예: 오시는 길의 address·phone·mapUrl) */
+  fields: Record<string, string>;
+  attachments: Attachment[];
+  /** 공개본 마지막 게시 시각 */
+  updatedAt: string;
+  /** 게시 중인 바로 아래 페이지 (사업 목록 등) */
+  children: { path: string; title: string }[];
 }
 
 export interface PageResult<T> {

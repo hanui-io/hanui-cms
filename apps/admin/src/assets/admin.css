@@ -208,3 +208,94 @@
 .admin-file-input {
   width: 100%;
 }
+
+
+/* 콘텐츠 편집 화면 공통 (게시글·고정 페이지) */
+.admin-post-form {
+  max-width: 96rem;
+}
+.admin-post-state {
+  display: flex;
+  align-items: center;
+  gap: var(--krds-gap-3);
+}
+.admin-post-dirty {
+  font-size: var(--krds-pc-font-size-body-small);
+  color: var(--krds-light-color-text-warning);
+}
+.admin-notice {
+  padding: var(--krds-padding-5) var(--krds-padding-6);
+  border-radius: var(--krds-radius-medium2);
+  background-color: var(--krds-light-color-surface-warning-subtler);
+}
+.admin-error-list {
+  margin-top: var(--krds-gap-2);
+  padding-left: var(--krds-gap-5);
+  list-style: disc;
+}
+.admin-error-list a {
+  color: inherit;
+  text-decoration: underline;
+}
+.admin-alert:focus {
+  outline: 0.2rem solid var(--krds-light-color-border-danger);
+}
+.admin-conflict-actions {
+  margin-top: var(--krds-gap-3);
+}
+.admin-post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--krds-gap-3);
+  padding-top: var(--krds-gap-5);
+  border-top: 0.1rem solid var(--krds-light-color-divider-gray-light);
+}
+.admin-post-actions-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--krds-gap-3);
+}
+.admin-readonly-body {
+  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  border-radius: var(--krds-radius-medium3);
+  background-color: var(--krds-light-color-surface-gray-subtler);
+}
+.admin-back {
+  margin-top: var(--krds-gap-7);
+}
+.admin-check {
+  padding: var(--krds-padding-6);
+  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  border-radius: var(--krds-radius-medium3);
+}
+.admin-check:focus {
+  outline: 0.2rem solid var(--krds-light-color-border-primary);
+}
+.admin-check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--krds-gap-3);
+  margin-bottom: var(--krds-gap-3);
+}
+.admin-check-title {
+  font-size: var(--krds-pc-font-size-heading-xsmall);
+  font-weight: var(--krds-font-weight-bold);
+}
+.admin-check-desc,
+.admin-check-ok {
+  color: var(--krds-light-color-text-subtle);
+}
+.admin-check-list li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--krds-gap-2);
+}
+.admin-check-list li + li {
+  margin-top: var(--krds-gap-2);
+}
+.admin-check-list a {
+  color: inherit;
+  text-decoration: underline;
+}

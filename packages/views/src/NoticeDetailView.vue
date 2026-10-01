@@ -8,9 +8,10 @@
  * 기준: docs/project-notes/notice-wireframes.md §4
  */
 import { computed } from 'vue';
-import { Button, formatFileSize } from '@hanui/vue';
+import { Button } from '@hanui/vue';
 import type { PublicPostDetail } from '@hanui-cms/api';
-import { fileTypeLabel, formatDate, toKrdsBody } from './format';
+import AttachmentList from './AttachmentList.vue';
+import { formatDate, toKrdsBody } from './format';
 
 export interface NoticeDetailViewProps {
   post: PublicPostDetail;
@@ -43,22 +44,7 @@ const body = computed(() => toKrdsBody(props.post.bodyHtml));
     <!-- eslint-disable-next-line vue/no-v-html -- 서버에서 허용 태그만 남긴 본문 -->
     <div class="cms-post-body" v-html="body"></div>
 
-    <section
-      v-if="post.attachments.length"
-      class="cms-post-files"
-      aria-labelledby="cms-post-files-title"
-    >
-      <h2 id="cms-post-files-title" class="cms-post-files-title">첨부파일</h2>
-      <ul>
-        <li v-for="file in post.attachments" :key="file.id">
-          <a :href="file.url" class="krds-btn medium text" download>
-            {{ file.name }} 다운로드
-            <i class="svg-icon ico-down" aria-hidden="true"></i>
-          </a>
-          <span class="cms-post-file-meta">{{ fileTypeLabel(file.name) }} · {{ formatFileSize(file.size) }}</span>
-        </li>
-      </ul>
-    </section>
+    <AttachmentList :files="post.attachments" />
 
     <div class="cms-post-actions">
       <Button :href="listHref" variant="secondary" size="medium">{{ listLabel }}</Button>

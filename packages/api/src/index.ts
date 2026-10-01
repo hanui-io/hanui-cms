@@ -10,3 +10,5 @@ export { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, acceptOf, checkFile, extensionOf, fi
 export type { FileKind } from './file-policy';
 export { checkContent, hasBlockingIssues } from './content-check';
 export type { ContentCheckOptions, ContentIssue, ContentIssueSeverity } from './content-check';
+export { PAGE_TEMPLATES, validatePage } from './page-templates';
+export type { PageField, PageTemplate, PageTemplateDef } from './page-templates';

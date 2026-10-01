@@ -16,10 +16,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import type { Attachment, PageResult, PublicPostDetail, PublicPostSummary } from '../types.ts';
+import type { Attachment, PageResult, PublicPage, PublicPostDetail, PublicPostSummary } from '../types.ts';
 import type {
   AdminBoard,
   AdminBoardInput,
+  AdminPage,
+  AdminPageSummary,
+  PageContent,
   AdminPost,
   AdminPostSummary,
   AdminRecentPost,
@@ -31,6 +34,7 @@ import { validateBoardInput } from '../board-validation.ts';
 import { validatePost } from '../post-validation.ts';
 import { checkFile, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
+import { PAGE_TEMPLATES, validatePage, type PageTemplate } from '../page-templates.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
 
@@ -141,6 +145,146 @@ for (const board of Object.keys(titles)) {
   }
 }
 
+// ---- 고정 페이지 (개발자가 납품 때 구성 — 주소·템플릿·보호 여부는 담당자가 바꾸지 않는다)
+interface MockPage {
+  id: number;
+  path: string;
+  template: PageTemplate;
+  protected: boolean;
+  status: PostStatus;
+  draft: PageContent;
+  published: (PageContent & { publishedAt: string }) | null;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+const pageSeed: { path: string; template: PageTemplate; protected: boolean; title: string; html: string; fields?: Record<string, string>; draftOnly?: boolean }[] = [
+  {
+    path: 'about/overview',
+    template: 'basic',
+    protected: true,
+    title: '기관 소개',
+    html:
+      '<h2>설립 목적</h2><p>한울진흥원(가상)은 지역 산업과 주민 생활의 질을 높이기 위해 설립된 가상의 공공기관입니다.</p>' +
+      '<h2>주요 기능</h2><ul><li><p>지역 산업 육성 사업 운영</p></li><li><p>주민 교육·참여 프로그램 운영</p></li><li><p>정책 연구와 정보 제공</p></li></ul>',
+  },
+  {
+    path: 'about/location',
+    template: 'location',
+    protected: true,
+    title: '오시는 길',
+    fields: { address: '(00000) 가상시 예시로 123 한울진흥원', phone: '000-0000-0000', mapUrl: 'https://map.example.com/place/hanul' },
+    html:
+      '<h2>대중교통</h2><ul><li><p>버스: 가상시청 정류장 하차 후 도보 5분</p></li><li><p>지하철: 예시역 2번 출구에서 도보 10분</p></li></ul>' +
+      '<h2>주차</h2><p>방문객 주차장은 본관 뒤편에 있습니다. 공간이 좁으니 대중교통 이용을 권장합니다.</p>',
+  },
+  {
+    path: 'business',
+    template: 'business-index',
+    protected: true,
+    title: '사업 목록',
+    html: '<p>한울진흥원(가상)이 운영하는 사업입니다. 사업명을 누르면 자세한 안내를 볼 수 있습니다.</p>',
+  },
+  {
+    path: 'business/startup',
+    template: 'basic',
+    protected: false,
+    title: '창업 지원 사업',
+    html: '<h2>사업 개요</h2><p>지역 예비 창업자에게 공간과 교육을 지원합니다.</p><h2>지원 대상</h2><p>가상시에 거주하는 예비 창업자</p>',
+  },
+  {
+    path: 'business/education',
+    template: 'basic',
+    protected: false,
+    title: '주민 교육 프로그램',
+    html: '<h2>사업 개요</h2><p>주민을 위한 디지털 활용 교육을 운영합니다.</p>',
+  },
+  {
+    path: 'business/archive',
+    template: 'basic',
+    protected: false,
+    title: '지난 사업 안내',
+    html: '<p>종료된 사업을 정리하는 중입니다.</p>',
+    draftOnly: true,
+  },
+  {
+    path: 'policy/privacy',
+    template: 'basic',
+    protected: true,
+    title: '개인정보처리방침',
+    html:
+      '<p>이 내용은 시연용 예시입니다. 실제 납품 때는 기관이 제공하고 확인한 처리방침으로 바꿉니다.</p>' +
+      '<h2>개인정보의 처리 목적</h2><p>한울진흥원(가상)은 민원 처리를 위해 필요한 최소한의 개인정보를 처리합니다.</p>',
+  },
+  {
+    path: 'policy/copyright',
+    template: 'basic',
+    protected: true,
+    title: '저작권 정책',
+    html: '<p>이 내용은 시연용 예시입니다.</p><h2>저작물 이용 안내</h2><p>누리집의 저작물은 출처를 밝히고 비영리 목적으로 이용할 수 있습니다.</p>',
+  },
+];
+
+const pages: MockPage[] = pageSeed.map((seed, i) => {
+  const content: PageContent = { title: seed.title, bodyJson: null, bodyHtml: seed.html, attachments: [], fields: seed.fields ?? {} };
+  const date = new Date(Date.UTC(2026, 8, 1 + i, 1)).toISOString();
+  return {
+    id: i + 1,
+    path: seed.path,
+    template: seed.template,
+    protected: seed.protected,
+    status: seed.draftOnly ? 'draft' : 'published',
+    draft: { ...content, fields: { ...content.fields } },
+    published: seed.draftOnly ? null : { ...content, publishedAt: date },
+    version: 1,
+    updatedAt: date,
+    updatedBy: '김관리',
+  };
+});
+
+const samePage = (a: PageContent, b: PageContent) =>
+  a.title === b.title &&
+  a.bodyHtml === b.bodyHtml &&
+  a.attachments.map((f) => f.id).join(',') === b.attachments.map((f) => f.id).join(',') &&
+  JSON.stringify(a.fields) === JSON.stringify(b.fields);
+
+const toAdminPage = (p: MockPage): AdminPage => ({
+  id: p.id,
+  path: p.path,
+  template: p.template,
+  protected: p.protected,
+  ...p.draft,
+  status: p.status,
+  hasUnpublishedChanges: p.status === 'published' && !!p.published && !samePage(p.draft, p.published),
+  version: p.version,
+  updatedAt: p.updatedAt,
+  updatedBy: p.updatedBy,
+  publishedAt: p.published?.publishedAt,
+});
+
+const toPageSummary = (p: MockPage): AdminPageSummary => {
+  const { id, path, title, template, protected: isProtected, status, hasUnpublishedChanges, version, updatedAt, updatedBy } = toAdminPage(p);
+  return { id, path, title, template, protected: isProtected, status, hasUnpublishedChanges, version, updatedAt, updatedBy };
+};
+
+const isLivePage = (p: MockPage) => p.status === 'published' && !!p.published;
+
+const toPublicPage = (p: MockPage, content: PageContent, updatedAt: string): PublicPage => ({
+  path: p.path,
+  title: content.title,
+  template: p.template,
+  bodyHtml: content.bodyHtml,
+  fields: content.fields,
+  attachments: content.attachments,
+  updatedAt,
+  // 바로 아래 단계의 게시 중인 페이지만
+  children: pages
+    .filter((c) => isLivePage(c) && c.path.startsWith(`${p.path}/`) && !c.path.slice(p.path.length + 1).includes('/'))
+    .sort((a, b) => a.id - b.id)
+    .map((c) => ({ path: c.path, title: c.published!.title })),
+});
+
 const withCount = (b: Omit<AdminBoard, 'postCount'>): AdminBoard => ({
   ...b,
   postCount: posts.filter((p) => p.board === b.key && p.status !== 'trashed').length,
@@ -246,14 +390,12 @@ const toContent = (body: Record<string, unknown>, attachments: Attachment[]): Po
   attachments,
 });
 
-/** 게시 중인 공개본이 쓰는 파일인지 (첨부 또는 본문 이미지) */
+/** 게시 중인 공개본(게시글·고정 페이지)이 쓰는 파일인지 (첨부 또는 본문 이미지) */
+const usesFile = (content: { attachments: Attachment[]; bodyHtml: string }, id: string) =>
+  content.attachments.some((f) => f.id === id) || content.bodyHtml.includes(`/files/${id}"`);
 const isPublicFile = (id: string) =>
-  posts.some(
-    (p) =>
-      p.status === 'published' &&
-      p.published &&
-      (p.published.attachments.some((f) => f.id === id) || p.published.bodyHtml.includes(`/files/${id}"`))
-  );
+  posts.some((p) => p.status === 'published' && p.published && usesFile(p.published, id)) ||
+  pages.some((p) => isLivePage(p) && usesFile(p.published!, id));
 
 const isUploadedSrc = (src: string) => {
   const match = src.match(/^http:\/\/localhost:\d+\/files\/([\w-]+)$/);
@@ -330,6 +472,13 @@ const server = createServer(async (req, res) => {
     const post = posts.find((p) => p.board === pubDetail[1] && p.id === Number(pubDetail[2]));
     if (!post || post.status !== 'published' || !post.published) return send(res, 404, { message: '게시글을 찾을 수 없습니다.' });
     return send(res, 200, publicDetail(post, post.published, post.published.publishedAt));
+  }
+
+  if (method === 'GET' && path === '/api/public/pages') {
+    const pagePath = (url.searchParams.get('path') ?? '').replace(/^\/+|\/+$/g, '');
+    const page = pages.find((p) => p.path === pagePath);
+    if (!page || !isLivePage(page)) return send(res, 404, { message: '페이지를 찾을 수 없습니다.' });
+    return send(res, 200, toPublicPage(page, page.published!, page.published!.publishedAt));
   }
 
   const filePath = path.match(/^\/files\/([\w-]+)$/);
@@ -549,9 +698,101 @@ const server = createServer(async (req, res) => {
     }
   }
 
+  // ---- 고정 페이지 (콘텐츠 담당자·기관 관리자 모두 내용 편집 가능. 주소·템플릿·보호 여부는 바꿀 수 없다)
+  if (method === 'GET' && path === '/api/admin/pages') {
+    const status = (url.searchParams.get('status') ?? '') as PostStatus | '';
+    const list = pages
+      .filter((p) => (status ? p.status === status : p.status !== 'trashed'))
+      // 납품 때 구성한 순서 (상위 페이지 다음에 하위 페이지)
+      .sort((a, b) => a.id - b.id)
+      .map(toPageSummary);
+    return send(res, 200, list);
+  }
+
+  const pagePath = path.match(/^\/api\/admin\/pages\/(\d+)(?:\/(publish|unpublish|trash|restore|preview))?$/);
+  if (pagePath) {
+    const page = pages.find((p) => p.id === Number(pagePath[1]));
+    if (!page) return send(res, 404, { message: '페이지를 찾을 수 없습니다.' });
+    const action = pagePath[2];
+
+    if (method === 'GET' && !action) return send(res, 200, toAdminPage(page));
+    if (method === 'GET' && action === 'preview') {
+      return send(res, 200, toPublicPage(page, page.draft, page.published?.publishedAt ?? page.updatedAt));
+    }
+
+    const body = await readJson(req);
+    if (Number(body.version) !== page.version) {
+      return send(res, 409, {
+        message: '다른 사용자가 먼저 이 페이지를 저장했습니다. 내 입력은 그대로 두었으니 최신 내용을 확인한 뒤 다시 저장하세요.',
+      });
+    }
+    const touch = () => {
+      page.version += 1;
+      page.updatedAt = new Date().toISOString();
+      page.updatedBy = user.name;
+      return send(res, 200, toAdminPage(page));
+    };
+
+    if (method === 'PUT' && !action) {
+      if (page.status === 'trashed') return send(res, 409, { message: '휴지통의 페이지는 복원한 뒤 수정할 수 있습니다.' });
+      const attachments = resolveAttachments(body.attachments);
+      const rawFields = (body.fields ?? {}) as Record<string, unknown>;
+      // 템플릿에 정의된 칸만 받는다
+      const fields = Object.fromEntries(
+        PAGE_TEMPLATES[page.template].fields.map((f) => [f.key, String(rawFields[f.key] ?? '').trim()]).filter(([, v]) => v)
+      );
+      const content: PageContent = {
+        title: String(body.title ?? '').trim(),
+        bodyJson: body.bodyJson ?? null,
+        bodyHtml: String(body.bodyHtml ?? ''),
+        attachments: attachments.list,
+        fields,
+      };
+      const fieldErrors = validatePage(content, page.template, 'draft');
+      if (attachments.error) fieldErrors.attachments = attachments.error;
+      if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+      page.draft = content;
+      return touch();
+    }
+    if (method === 'POST' && action === 'publish') {
+      if (page.status === 'trashed') return send(res, 409, { message: '휴지통의 페이지는 게시할 수 없습니다.' });
+      const fieldErrors = validatePage(page.draft, page.template, 'publish');
+      if (Object.keys(fieldErrors).length) return send(res, 400, { message: '게시하려면 입력 내용을 확인하세요.', fieldErrors });
+      const issues = checkContent(page.draft.bodyJson, { isUploadedSrc });
+      if (hasBlockingIssues(issues)) {
+        const count = issues.filter((i) => i.severity === 'error').length;
+        return send(res, 400, {
+          message: '게시 전 검사에서 고칠 항목이 있습니다.',
+          fieldErrors: { body: `본문 검사 오류 ${count}건을 고친 뒤 게시하세요.` },
+          issues,
+        });
+      }
+      page.published = { ...page.draft, fields: { ...page.draft.fields }, publishedAt: new Date().toISOString() };
+      page.status = 'published';
+      return touch();
+    }
+    if (method === 'POST' && (action === 'unpublish' || action === 'trash') && page.protected) {
+      return send(res, 409, { message: '보호 페이지는 게시 중단하거나 휴지통으로 옮길 수 없습니다. 내용을 수정해 다시 게시하세요.' });
+    }
+    if (method === 'POST' && action === 'unpublish') {
+      if (page.status !== 'published') return send(res, 409, { message: '게시 중인 페이지만 게시 중단할 수 있습니다.' });
+      page.status = 'unpublished';
+      return touch();
+    }
+    if (method === 'POST' && action === 'trash') {
+      page.status = 'trashed';
+      return touch();
+    }
+    if (method === 'POST' && action === 'restore') {
+      if (page.status !== 'trashed') return send(res, 409, { message: '휴지통의 페이지만 복원할 수 있습니다.' });
+      page.status = 'draft';
+      return touch();
+    }
+  }
+
   send(res, 404, { message: 'Not Found' });
 });
 
 server.listen(PORT, () => {
-  console.log(`[mock-api] http://localhost:${PORT}  (게시판 ${boards.length}개, 게시글 ${posts.length}건, 계정 admin·editor)`);
+  console.log(`[mock-api] http://localhost:${PORT}  (게시판 ${boards.length}개, 게시글 ${posts.length}건, 페이지 ${pages.length}개, 계정 admin·editor)`);
 });

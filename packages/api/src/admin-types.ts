@@ -1,5 +1,6 @@
 import type { Attachment } from './types';
 import type { ContentIssue } from './content-check';
+import type { PageTemplate } from './page-templates';
 
 /**
  * 관리자 API 계약. 권한 기준: docs/project-notes/sitemap-and-permissions.md §3
@@ -118,4 +119,41 @@ export interface PostSaveInput extends PostContent {
 
 export interface PostCreateInput extends PostContent {
   boardKey: string;
+}
+
+// ------------------------------------------------------------------ 고정 페이지 (M05)
+// 상태·리비전 규칙은 게시글과 같다. 보호 페이지는 게시 중단·휴지통으로 옮길 수 없다(서버도 거부).
+
+/** 편집 가능한 칸 (편집본) */
+export interface PageContent {
+  title: string;
+  bodyJson: unknown;
+  bodyHtml: string;
+  attachments: Attachment[];
+  /** 템플릿 칸 값 */
+  fields: Record<string, string>;
+}
+
+export interface AdminPage extends PageContent {
+  id: number;
+  /** 사이트 안 주소 (앞 / 없이). 개발자가 정하며 바꿀 수 없다 */
+  path: string;
+  template: PageTemplate;
+  /** 보호 페이지 — 게시 중단·휴지통 불가 */
+  protected: boolean;
+  status: PostStatus;
+  hasUnpublishedChanges: boolean;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  publishedAt?: string;
+}
+
+export type AdminPageSummary = Pick<
+  AdminPage,
+  'id' | 'path' | 'title' | 'template' | 'protected' | 'status' | 'hasUnpublishedChanges' | 'version' | 'updatedAt' | 'updatedBy'
+>;
+
+export interface PageSaveInput extends PageContent {
+  version: number;
 }

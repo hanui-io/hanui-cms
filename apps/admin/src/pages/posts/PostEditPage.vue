@@ -12,20 +12,16 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
-import { Badge, Button, FileUpload, FormField, Input, Modal, Select, Spinner } from '@hanui/vue';
-import type { FileUploadItem } from '@hanui/vue';
+import { Badge, Button, FormField, Input, Modal, Select, Spinner } from '@hanui/vue';
 import {
   ApiError,
   ApiValidationError,
-  MAX_FILE_SIZE,
   POST_TITLE_MAX,
-  acceptOf,
   checkContent,
   hasBlockingIssues,
   validatePost,
   type AdminBoard,
   type AdminPost,
-  type Attachment,
   type ContentIssue,
   type PostContent,
 } from '@hanui-cms/api';
@@ -33,6 +29,9 @@ import { adminApi } from '../../composables/useAuth';
 import { useFlash } from '../../composables/useFlash';
 import { POST_STATUS } from '../../composables/postStatus';
 import RichEditor from '../../components/RichEditor.vue';
+import AttachmentField from '../../components/AttachmentField.vue';
+import ContentCheckPanel from '../../components/ContentCheckPanel.vue';
+import { useAttachments } from '../../composables/useAttachments';
 
 const props = defineProps<{ postId?: string }>();
 const route = useRoute();
@@ -47,34 +46,8 @@ const loadError = ref<string | null>(null);
 const form = ref({ boardKey: '', category: '', title: '', pinned: false, bodyHtml: '', bodyJson: null as unknown });
 
 // ---------------- 첨부
-const MAX_ATTACHMENTS = 10;
-const ATTACH_ACCEPT = acceptOf('image', 'document');
-const fileItems = ref<FileUploadItem[]>([]);
-/** 업로드가 끝난 첨부 (id → 서버 항목) */
-const uploaded = new Map<string, Attachment>();
-const doneIds = computed(() => fileItems.value.filter((i) => i.status === 'done').map((i) => i.id));
-const uploading = computed(() => fileItems.value.some((i) => i.status === 'uploading'));
-
-const setItem = (id: string, patch: Partial<FileUploadItem>) => {
-  fileItems.value = fileItems.value.map((item) => (item.id === id ? { ...item, ...patch } : item));
-};
-
-const onFilesAdd = (items: FileUploadItem[]) => {
-  items.forEach(async (item) => {
-    if (!item.file) return;
-    setItem(item.id, { status: 'uploading' });
-    try {
-      const saved = await adminApi.uploadFile(item.file);
-      uploaded.set(saved.id, saved);
-      setItem(item.id, { id: saved.id, status: 'done', file: undefined });
-    } catch (error) {
-      setItem(item.id, {
-        status: 'error',
-        error: error instanceof ApiError ? error.message : '파일을 올리지 못했습니다. 삭제 후 다시 첨부하세요.',
-      });
-    }
-  });
-};
+const attachments = useAttachments();
+const { items: fileItems, doneIds, uploading } = attachments;
 
 const uploadImage = (file: File) => adminApi.uploadFile(file);
 
@@ -116,10 +89,7 @@ const applyPost = (p: AdminPost) => {
     bodyHtml: p.bodyHtml,
     bodyJson: p.bodyJson,
   };
-  p.attachments.forEach((file) => uploaded.set(file.id, file));
-  // 업로드 중이거나 오류인 항목은 남겨 두고, 서버에 저장된 첨부로 나머지를 맞춘다
-  const pending = fileItems.value.filter((i) => i.status === 'uploading' || i.status === 'error');
-  fileItems.value = [...p.attachments.map((f) => ({ id: f.id, name: f.name, size: f.size, status: 'done' as const })), ...pending];
+  attachments.syncFromServer(p.attachments);
   savedSnapshot.value = snapshot();
 };
 
@@ -168,7 +138,7 @@ const content = (): PostContent => ({
   pinned: form.value.pinned,
   bodyHtml: form.value.bodyHtml,
   bodyJson: form.value.bodyJson,
-  attachments: doneIds.value.map((id) => uploaded.get(id)!).filter(Boolean),
+  attachments: attachments.toAttachments(),
 });
 
 // ---------------- 게시 전 본문 검사
@@ -176,21 +146,6 @@ const content = (): PostContent => ({
 const checkShown = ref(false);
 const issues = computed<ContentIssue[]>(() => checkContent(form.value.bodyJson));
 const blockingIssues = computed(() => issues.value.filter((i) => i.severity === 'error'));
-const checkPanelRef = ref<HTMLElement | null>(null);
-const checkStatus = ref('');
-
-const runCheck = async () => {
-  checkShown.value = true;
-  const errorCount = blockingIssues.value.length;
-  const warnCount = issues.value.length - errorCount;
-  checkStatus.value = '';
-  await nextTick();
-  checkStatus.value = issues.value.length
-    ? `게시 전 검사: 고칠 항목 ${errorCount}건, 권고 ${warnCount}건`
-    : '게시 전 검사: 기계적으로 확인할 수 있는 문제가 없습니다.';
-  checkPanelRef.value?.focus();
-};
-
 const goIssue = (issue: ContentIssue) => editorRef.value?.focusNode(issue.nodeIndex);
 
 const validate = (mode: 'draft' | 'publish') => {
@@ -348,7 +303,6 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
     </div>
 
     <form v-else class="admin-form admin-post-form" novalidate @submit.prevent="saveDraft">
-      <div role="status" class="sr-only">{{ checkStatus }}</div>
       <p v-if="post?.hasUnpublishedChanges" class="admin-notice">현재 공개본과 다른 변경이 있습니다. 게시해야 공개 사이트에 반영됩니다.</p>
       <p v-if="isTrashed" class="admin-notice">휴지통에 있는 글입니다. 복원하면 초안으로 돌아가며 자동으로 게시되지 않습니다.</p>
 
@@ -433,50 +387,9 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
         <p v-else id="post-body-hint" class="form-hint">게시할 때 필수입니다. 초안은 본문 없이 저장할 수 있습니다.</p>
       </div>
 
-      <section
-        v-if="!isTrashed"
-        ref="checkPanelRef"
-        class="admin-check"
-        aria-labelledby="post-check-title"
-        tabindex="-1"
-      >
-        <div class="admin-check-head">
-          <h2 id="post-check-title" class="admin-check-title">게시 전 검사</h2>
-          <Button size="small" variant="secondary" @click="runCheck">검사하기</Button>
-        </div>
-        <p v-if="!checkShown" class="admin-check-desc">
-          대체텍스트 누락, 제목 셀 없는 표, 목적을 알 수 없는 링크 문구 등 기계적으로 확인할 수 있는 문제를 찾습니다. 게시할 때도 자동으로 검사합니다.
-        </p>
-        <template v-else>
-          <p v-if="!issues.length" class="admin-check-ok">
-            기계적으로 확인할 수 있는 문제가 없습니다. 대체텍스트·링크 문구가 내용에 맞는지는 직접 확인하세요.
-          </p>
-          <ul v-else class="admin-check-list">
-            <li v-for="(issue, i) in issues" :key="`${issue.rule}-${issue.nodeIndex}-${i}`">
-              <Badge variant="bg-light" :color="issue.severity === 'error' ? 'danger' : 'warning'" size="small">
-                {{ issue.severity === 'error' ? '고칠 항목' : '권고' }}
-              </Badge>
-              <a href="#post-body" @click.prevent="goIssue(issue)">{{ issue.message }}</a>
-            </li>
-          </ul>
-        </template>
-      </section>
+      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" @go="goIssue" />
 
-      <div id="post-attachments" class="admin-attachments">
-        <FileUpload
-          v-model="fileItems"
-          title="첨부파일"
-          title-tag="h2"
-          :accept="ATTACH_ACCEPT"
-          :max-size="MAX_FILE_SIZE"
-          :max-files="MAX_ATTACHMENTS"
-          :disabled="isTrashed"
-          @add="onFilesAdd"
-        >
-          <p class="form-hint">이미지(PNG·JPG·WebP)와 문서(PDF·HWP·HWPX·DOCX·XLSX), 파일당 20MB 이하. 게시 전에는 방문자가 내려받을 수 없습니다.</p>
-        </FileUpload>
-        <p v-if="errors.attachments" class="form-hint-invalid">{{ errors.attachments }}</p>
-      </div>
+      <AttachmentField v-model="fileItems" :disabled="isTrashed" :error="errors.attachments" @add="attachments.onAdd" />
 
       <div class="admin-post-actions">
         <Button href="/posts" variant="tertiary">목록으로</Button>
@@ -515,94 +428,3 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
     </Modal>
   </div>
 </template>
-
-<style scoped>
-.admin-post-form {
-  max-width: 96rem;
-}
-.admin-post-state {
-  display: flex;
-  align-items: center;
-  gap: var(--krds-gap-3);
-}
-.admin-post-dirty {
-  font-size: var(--krds-pc-font-size-body-small);
-  color: var(--krds-light-color-text-warning);
-}
-.admin-notice {
-  padding: var(--krds-padding-5) var(--krds-padding-6);
-  border-radius: var(--krds-radius-medium2);
-  background-color: var(--krds-light-color-surface-warning-subtler);
-}
-.admin-error-list {
-  margin-top: var(--krds-gap-2);
-  padding-left: var(--krds-gap-5);
-  list-style: disc;
-}
-.admin-error-list a {
-  color: inherit;
-  text-decoration: underline;
-}
-.admin-alert:focus {
-  outline: 0.2rem solid var(--krds-light-color-border-danger);
-}
-.admin-conflict-actions {
-  margin-top: var(--krds-gap-3);
-}
-.admin-post-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--krds-gap-3);
-  padding-top: var(--krds-gap-5);
-  border-top: 0.1rem solid var(--krds-light-color-divider-gray-light);
-}
-.admin-post-actions-main {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--krds-gap-3);
-}
-.admin-readonly-body {
-  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
-  border-radius: var(--krds-radius-medium3);
-  background-color: var(--krds-light-color-surface-gray-subtler);
-}
-.admin-back {
-  margin-top: var(--krds-gap-7);
-}
-.admin-check {
-  padding: var(--krds-padding-6);
-  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
-  border-radius: var(--krds-radius-medium3);
-}
-.admin-check:focus {
-  outline: 0.2rem solid var(--krds-light-color-border-primary);
-}
-.admin-check-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--krds-gap-3);
-  margin-bottom: var(--krds-gap-3);
-}
-.admin-check-title {
-  font-size: var(--krds-pc-font-size-heading-xsmall);
-  font-weight: var(--krds-font-weight-bold);
-}
-.admin-check-desc,
-.admin-check-ok {
-  color: var(--krds-light-color-text-subtle);
-}
-.admin-check-list li {
-  display: flex;
-  align-items: baseline;
-  gap: var(--krds-gap-2);
-}
-.admin-check-list li + li {
-  margin-top: var(--krds-gap-2);
-}
-.admin-check-list a {
-  color: inherit;
-  text-decoration: underline;
-}
-</style>

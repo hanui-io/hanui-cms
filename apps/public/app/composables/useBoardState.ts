@@ -1,5 +1,5 @@
 import type { BreadcrumbItem } from '@hanui/vue';
-import type { PublicBoard, PublicPostDetail } from '@hanui-cms/api';
+import type { PublicBoard, PublicPage, PublicPostDetail } from '@hanui-cms/api';
 
 /**
  * 게시판 라우트 상태 — 라우트 미들웨어(board.global)가 렌더링 전에 채우고 레이아웃·페이지가 읽는다.
@@ -20,3 +20,6 @@ export const usePostDetail = (board: string, id: number) =>
 /** 현재 위치(Breadcrumb)에서 메뉴 경로 뒤에 덧붙일 항목 */
 export const useBreadcrumbExtra = () =>
   useState<BreadcrumbItem[] | undefined>('breadcrumb-extra', () => undefined);
+
+/** 고정 페이지 (미들웨어 page.global이 채운다) */
+export const useStaticPage = (path: string) => useState<PublicPage | null>(`page:${path}`, () => null);
