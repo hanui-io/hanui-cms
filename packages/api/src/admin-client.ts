@@ -2,6 +2,8 @@ import { ApiError } from './client';
 import type { Attachment, PageResult, PublicPage, PublicPostDetail } from './types';
 import type { ContentIssue } from './content-check';
 import type {
+  AdminMenu,
+  AdminMenuSaveInput,
   AdminPage,
   AdminPageSummary,
   PageSaveInput,
@@ -126,6 +128,10 @@ export const createAdminApi = (
     trashPage: (id: number, version: number) => request<AdminPage>('POST', `/api/admin/pages/${id}/trash`, { version }),
     restorePage: (id: number, version: number) => request<AdminPage>('POST', `/api/admin/pages/${id}/restore`, { version }),
     previewPage: (id: number) => request<PublicPage>('GET', `/api/admin/pages/${id}/preview`),
+
+    // ---- 메뉴 설정 (기관 관리자)
+    getMenu: () => request<AdminMenu>('GET', '/api/admin/menu'),
+    saveMenu: (input: AdminMenuSaveInput) => request<AdminMenu>('PUT', '/api/admin/menu', input),
   };
 };
 

@@ -16,10 +16,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import type { Attachment, PageResult, PublicPage, PublicPostDetail, PublicPostSummary } from '../types.ts';
+import type { Attachment, PageResult, PublicMenuNode, PublicPage, PublicPostDetail, PublicPostSummary } from '../types.ts';
 import type {
   AdminBoard,
   AdminBoardInput,
+  AdminMenuGroup,
+  AdminMenuItem,
+  MenuTargetInfo,
   AdminPage,
   AdminPageSummary,
   PageContent,
@@ -35,6 +38,7 @@ import { validatePost } from '../post-validation.ts';
 import { checkFile, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
 import { PAGE_TEMPLATES, validatePage, type PageTemplate } from '../page-templates.ts';
+import { validateMenu } from '../menu-validation.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
 
@@ -285,6 +289,90 @@ const toPublicPage = (p: MockPage, content: PageContent, updatedAt: string): Pub
     .map((c) => ({ path: c.path, title: c.published!.title })),
 });
 
+// ---- 메뉴 (M10). 분류는 납품 때 구성 — 관리자는 이름·순서·표시와 분류 안 항목을 관리한다
+const menu: { groups: AdminMenuGroup[]; version: number; updatedAt: string; updatedBy: string } = {
+  groups: [
+    {
+      id: 'g-about',
+      label: '기관안내',
+      visible: true,
+      items: [
+        { id: 'i-overview', label: '기관 소개', visible: true, target: { kind: 'page', path: 'about/overview' } },
+        { id: 'i-location', label: '오시는 길', visible: true, target: { kind: 'page', path: 'about/location' } },
+      ],
+    },
+    {
+      id: 'g-business',
+      label: '사업안내',
+      visible: true,
+      items: [{ id: 'i-business', label: '사업 목록', visible: true, target: { kind: 'page', path: 'business' } }],
+    },
+    {
+      id: 'g-news',
+      label: '알림마당',
+      visible: true,
+      items: [
+        { id: 'i-notices', label: '공지사항', visible: true, target: { kind: 'board', key: 'notices' } },
+        { id: 'i-resources', label: '자료실', visible: true, target: { kind: 'board', key: 'resources' } },
+      ],
+    },
+  ],
+  version: 1,
+  updatedAt: '2026-09-01T00:00:00.000Z',
+  updatedBy: '김관리',
+};
+
+const targetKey = (t: AdminMenuItem['target']) => (t.kind === 'board' ? `board:${t.key}` : `page:${t.path}`);
+
+const PAGE_STATE_REASON: Record<PostStatus, string> = {
+  draft: '페이지가 초안이라 방문자에게 숨겨집니다.',
+  unpublished: '페이지가 게시 중단되어 방문자에게 숨겨집니다.',
+  trashed: '페이지가 휴지통에 있어 방문자에게 숨겨집니다.',
+  published: '',
+};
+
+const targetInfo = (t: AdminMenuItem['target']): MenuTargetInfo => {
+  if (t.kind === 'board') {
+    const board = boards.find((b) => b.key === t.key);
+    return board
+      ? { label: `게시판: ${board.name}`, path: `/board/${board.key}`, available: true }
+      : { label: `게시판: ${t.key}`, path: `/board/${t.key}`, available: false, reason: '게시판이 없어 방문자에게 숨겨집니다.' };
+  }
+  const page = pages.find((p) => p.path === t.path);
+  if (!page) return { label: `페이지: /${t.path}`, path: `/${t.path}`, available: false, reason: '페이지가 없어 방문자에게 숨겨집니다.' };
+  const available = isLivePage(page);
+  return {
+    label: `페이지: ${page.draft.title}`,
+    path: `/${page.path}`,
+    available,
+    ...(available ? {} : { reason: PAGE_STATE_REASON[page.status] }),
+  };
+};
+
+/** 연결할 수 있는 모든 대상 + 지금 메뉴가 가리키는 대상의 상태 */
+const menuTargets = () => {
+  const all: AdminMenuItem['target'][] = [
+    ...boards.map((b) => ({ kind: 'board' as const, key: b.key })),
+    ...pages.filter((p) => p.status !== 'trashed').map((p) => ({ kind: 'page' as const, path: p.path })),
+    ...menu.groups.flatMap((g) => g.items.map((i) => i.target)),
+  ];
+  return Object.fromEntries(all.map((t) => [targetKey(t), targetInfo(t)]));
+};
+
+const toAdminMenu = () => ({ ...menu, targets: menuTargets() });
+
+/** 방문자용 메뉴 — 숨김·게시 중이 아닌 대상·빈 분류를 뺀다 */
+const toPublicMenu = (): PublicMenuNode[] =>
+  menu.groups
+    .filter((g) => g.visible)
+    .map((g) => ({
+      label: g.label,
+      children: g.items
+        .filter((i) => i.visible && targetInfo(i.target).available)
+        .map((i) => ({ label: i.label, path: targetInfo(i.target).path })),
+    }))
+    .filter((g) => g.children.length > 0);
+
 const withCount = (b: Omit<AdminBoard, 'postCount'>): AdminBoard => ({
   ...b,
   postCount: posts.filter((p) => p.board === b.key && p.status !== 'trashed').length,
@@ -473,6 +561,8 @@ const server = createServer(async (req, res) => {
     if (!post || post.status !== 'published' || !post.published) return send(res, 404, { message: '게시글을 찾을 수 없습니다.' });
     return send(res, 200, publicDetail(post, post.published, post.published.publishedAt));
   }
+
+  if (method === 'GET' && path === '/api/public/menu') return send(res, 200, toPublicMenu());
 
   if (method === 'GET' && path === '/api/public/pages') {
     const pagePath = (url.searchParams.get('path') ?? '').replace(/^\/+|\/+$/g, '');
@@ -695,6 +785,58 @@ const server = createServer(async (req, res) => {
       // 복원은 초안으로 — 자동 재게시하지 않는다
       post.status = 'draft';
       return touch();
+    }
+  }
+
+  // ---- 메뉴 설정 (기관 관리자만)
+  if (path === '/api/admin/menu') {
+    if (user.role !== 'admin') return send(res, 403, { message: '메뉴 설정 권한이 없습니다.' });
+    if (method === 'GET') return send(res, 200, toAdminMenu());
+    if (method === 'PUT') {
+      const body = await readJson(req);
+      if (Number(body.version) !== menu.version) {
+        return send(res, 409, { message: '다른 관리자가 먼저 메뉴를 저장했습니다. 최신 메뉴를 불러온 뒤 다시 바꾸세요.' });
+      }
+      const groups = (Array.isArray(body.groups) ? body.groups : []) as AdminMenuGroup[];
+      // 분류는 추가·삭제할 수 없다 (사이트 구조 변경은 개발 작업)
+      const ids = groups.map((g) => String(g.id)).sort().join(',');
+      if (ids !== menu.groups.map((g) => g.id).sort().join(',')) {
+        return send(res, 400, { message: '메뉴 분류는 추가하거나 삭제할 수 없습니다. 개발 담당자에게 요청하세요.' });
+      }
+      const clean: AdminMenuGroup[] = groups.map((g) => ({
+        id: String(g.id),
+        label: String(g.label ?? '').trim(),
+        visible: g.visible !== false,
+        items: (Array.isArray(g.items) ? g.items : []).map((i) => ({
+          id: String(i.id),
+          label: String(i.label ?? '').trim(),
+          visible: i.visible !== false,
+          target:
+            i.target?.kind === 'board'
+              ? { kind: 'board' as const, key: String(i.target.key) }
+              : { kind: 'page' as const, path: String((i.target as { path?: unknown })?.path ?? '') },
+        })),
+      }));
+      const fieldErrors = validateMenu(clean);
+      const seen = new Set<string>();
+      clean.forEach((g, gi) =>
+        g.items.forEach((item, ii) => {
+          const key = targetKey(item.target);
+          const exists =
+            item.target.kind === 'board'
+              ? boards.some((b) => b.key === (item.target as { key: string }).key)
+              : pages.some((p) => p.path === (item.target as { path: string }).path && p.status !== 'trashed');
+          if (!exists) fieldErrors[`item-${gi}-${ii}`] = '연결한 게시판·페이지가 없습니다. 항목을 빼세요.';
+          else if (seen.has(key)) fieldErrors[`item-${gi}-${ii}`] = '같은 게시판·페이지가 메뉴에 이미 있습니다.';
+          seen.add(key);
+        })
+      );
+      if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+      menu.groups = clean;
+      menu.version += 1;
+      menu.updatedAt = new Date().toISOString();
+      menu.updatedBy = user.name;
+      return send(res, 200, toAdminMenu());
     }
   }
 

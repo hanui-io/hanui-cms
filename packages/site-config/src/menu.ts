@@ -14,13 +14,19 @@ export const matchesPath = (nodePath: string | undefined, currentPath: string) =
   return currentPath === nodePath || currentPath.startsWith(`${nodePath}/`);
 };
 
-/** 현재 경로까지의 메뉴 경로(1depth → 해당 노드). 가장 깊게 일치하는 노드를 찾는다 */
+/**
+ * 현재 경로까지의 메뉴 경로(1depth → 해당 노드). 가장 깊게 일치하는 노드를 찾는다.
+ * 같은 깊이면 더 구체적인(긴) 경로가 이긴다 — /business/startup은 "사업 목록(/business)"보다 "창업 지원 사업" 항목.
+ */
 export const findTrail = (menu: MenuNode[], currentPath: string): MenuNode[] => {
   let best: MenuNode[] = [];
+  const pathLength = (trail: MenuNode[]) => trail[trail.length - 1]?.path?.length ?? 0;
   const walk = (nodes: MenuNode[], trail: MenuNode[]) => {
     for (const node of nodes) {
       const next = [...trail, node];
-      if (matchesPath(node.path, currentPath) && next.length > best.length) best = next;
+      const better =
+        next.length > best.length || (next.length === best.length && pathLength(next) > pathLength(best));
+      if (matchesPath(node.path, currentPath) && better) best = next;
       if (node.children) walk(node.children, next);
     }
   };

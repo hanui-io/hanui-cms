@@ -71,6 +71,13 @@ export interface PublicPage {
   children: { path: string; title: string }[];
 }
 
+/** 공개 메뉴 — 숨김 항목·게시 중이 아닌 대상·빈 분류를 뺀 결과 (site-config MenuNode와 같은 모양) */
+export interface PublicMenuNode {
+  label: string;
+  path?: string;
+  children?: PublicMenuNode[];
+}
+
 export interface PageResult<T> {
   items: T[];
   /** 1부터 */

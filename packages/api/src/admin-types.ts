@@ -157,3 +157,48 @@ export type AdminPageSummary = Pick<
 export interface PageSaveInput extends PageContent {
   version: number;
 }
+
+// ------------------------------------------------------------------ 메뉴 설정 (M10)
+// 분류(1단계)는 납품 때 구성하고, 기관 관리자는 이름·순서·표시와 분류 안 항목(기존 게시판·페이지 연결)을 관리한다.
+
+export type MenuTarget = { kind: 'board'; key: string } | { kind: 'page'; path: string };
+
+export interface AdminMenuItem {
+  /** 화면에서 항목을 구분하는 값 (새 항목은 화면이 만든다) */
+  id: string;
+  label: string;
+  visible: boolean;
+  target: MenuTarget;
+}
+
+export interface AdminMenuGroup {
+  id: string;
+  label: string;
+  visible: boolean;
+  items: AdminMenuItem[];
+}
+
+/** 항목 대상의 현재 상태 — 서버가 계산한다 (방문자에게 숨겨지는 이유 안내) */
+export interface MenuTargetInfo {
+  /** "게시판: 공지사항" 같은 표시 이름 */
+  label: string;
+  path: string;
+  /** 대상이 없어졌거나 게시 중이 아니면 방문자에게 숨겨진다 */
+  available: boolean;
+  /** available이 false일 때 이유 */
+  reason?: string;
+}
+
+export interface AdminMenu {
+  groups: AdminMenuGroup[];
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  /** 대상 키(`board:notices`, `page:about/overview`)별 상태 — 연결할 수 있는 모든 대상 포함 */
+  targets: Record<string, MenuTargetInfo>;
+}
+
+export interface AdminMenuSaveInput {
+  groups: AdminMenuGroup[];
+  version: number;
+}

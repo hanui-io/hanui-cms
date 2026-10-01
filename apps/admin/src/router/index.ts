@@ -57,7 +57,7 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '페이지 미리보기' },
     props: true,
   },
-  { path: '/menus', component: () => import('../pages/PendingPage.vue'), meta: { title: '메뉴설정', roles: ['admin'] } },
+  { path: '/menus', component: () => import('../pages/MenuSettingsPage.vue'), meta: { title: '메뉴 설정', roles: ['admin'] } },
   { path: '/settings', component: () => import('../pages/PendingPage.vue'), meta: { title: '환경설정', roles: ['admin'] } },
   { path: '/users', component: () => import('../pages/PendingPage.vue'), meta: { title: '계정관리', roles: ['admin'] } },
   { path: '/forbidden', component: () => import('../pages/ForbiddenPage.vue'), meta: { title: '권한 없음' } },

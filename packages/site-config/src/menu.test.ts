@@ -37,6 +37,12 @@ describe('matchesPath', () => {
 });
 
 describe('findTrail', () => {
+  it('같은 깊이에서는 더 구체적인 경로를 고른다 (상위 페이지와 하위 페이지가 나란히 있을 때)', () => {
+    const flat = [{ label: '사업안내', children: [{ label: '사업 목록', path: '/business' }, { label: '창업 지원', path: '/business/startup' }] }];
+    expect(findTrail(flat, '/business/startup').map((n) => n.label)).toEqual(['사업안내', '창업 지원']);
+    expect(findTrail(flat, '/business').map((n) => n.label)).toEqual(['사업안내', '사업 목록']);
+    expect(findTrail(flat, '/business/education').map((n) => n.label)).toEqual(['사업안내', '사업 목록']);
+  });
   it('상세 경로에서도 목록 메뉴까지의 경로를 찾는다', () => {
     expect(findTrail(menu, '/board/notices/12').map((n) => n.label)).toEqual(['알림마당', '공지사항']);
   });
