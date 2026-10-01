@@ -1,4 +1,4 @@
-import type { BoardKey, PageResult, PostListQuery, PublicPostDetail, PublicPostSummary } from './types';
+import type { BoardKey, PageResult, PostListQuery, PublicBoard, PublicPostDetail, PublicPostSummary } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -23,18 +23,22 @@ export const createPublicApi = (baseUrl: string, fetchImpl: FetchLike = fetch) =
   };
 
   return {
+    listBoards() {
+      return request<PublicBoard[]>('/api/public/boards');
+    },
     listPosts(board: BoardKey, query: PostListQuery = {}) {
       const params = new URLSearchParams();
       if (query.q) params.set('q', query.q);
+      if (query.category) params.set('category', query.category);
       if (query.page) params.set('page', String(query.page));
       if (query.size) params.set('size', String(query.size));
       const qs = params.toString();
       return request<PageResult<PublicPostSummary>>(
-        `/api/public/boards/${board}/posts${qs ? `?${qs}` : ''}`
+        `/api/public/boards/${encodeURIComponent(board)}/posts${qs ? `?${qs}` : ''}`
       );
     },
     getPost(board: BoardKey, id: number) {
-      return request<PublicPostDetail>(`/api/public/boards/${board}/posts/${id}`);
+      return request<PublicPostDetail>(`/api/public/boards/${encodeURIComponent(board)}/posts/${id}`);
     },
   };
 };

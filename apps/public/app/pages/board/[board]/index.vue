@@ -7,18 +7,31 @@ const route = useRoute();
 const api = usePublicApi();
 
 const q = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''));
+// 게시판에 없는 분류는 무시한다
+const category = computed(() =>
+  typeof route.query.category === 'string' && board.categories.includes(route.query.category)
+    ? route.query.category
+    : ''
+);
 const page = computed(() => Math.max(1, Number(route.query.page) || 1));
 
 setPageTitle(board.name);
 
 const { data, error } = await useAsyncData(
-  () => `board-${board.key}-${q.value}-${page.value}`,
-  () => api.listPosts(board.key, { q: q.value || undefined, page: page.value, size: 10 }),
-  { watch: [q, page] }
+  () => `board-${board.key}-${category.value}-${q.value}-${page.value}`,
+  () =>
+    api.listPosts(board.key, {
+      q: q.value || undefined,
+      category: category.value || undefined,
+      page: page.value,
+      size: board.listSize,
+    }),
+  { watch: [q, category, page] }
 );
 
 const withQuery = (extra: Record<string, string | number>) => {
   const params = new URLSearchParams();
+  if (category.value) params.set('category', category.value);
   if (q.value) params.set('q', q.value);
   Object.entries(extra).forEach(([k, v]) => params.set(k, String(v)));
   const qs = params.toString();
@@ -39,6 +52,8 @@ const pageHref = (p: number) => `${board.basePath}${withQuery(p > 1 ? { page: p 
       :title="board.name"
       :result="data"
       :query="q"
+      :categories="board.categories"
+      :category="category"
       :search-action="board.basePath"
       :detail-href="detailHref"
       :page-href="pageHref"

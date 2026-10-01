@@ -4,7 +4,7 @@
  * #wrap > SkipLink · Masthead · Header(MainMenu · MobileMenu) · #container(Breadcrumb · [SideNavigation] · main) · Footer
  * 메뉴·현재 위치·사이드 메뉴는 모두 site-config의 메뉴 트리 하나에서 만든다.
  *
- * 메뉴에 없는 화면(글 상세)의 제목은 라우트 미들웨어(post-detail.global)가 렌더링 전에 정한다.
+ * 메뉴에 없는 단계(새로 만든 게시판, 글 제목)는 라우트 미들웨어(board.global)가 렌더링 전에 정한다.
  * 레이아웃이 페이지 데이터보다 먼저 서버 렌더링되므로, 페이지에서 정하면 현재 위치에 제목이 빠져
  * 서버·브라우저 HTML이 어긋난다(하이드레이션 불일치).
  */

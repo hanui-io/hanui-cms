@@ -105,4 +105,16 @@ describe('toBreadcrumb', () => {
     expect(items[2].href).toBe('/board/notices');
     expect(items[3].href).toBeUndefined();
   });
+
+  it('메뉴에 없는 게시판은 extra 배열로 [게시판, 글 제목]을 붙인다', () => {
+    const items = toBreadcrumb(menu, '/board/press/5', [
+      { label: '보도자료', href: '/board/press' },
+      { label: '정책 설명' },
+    ]);
+    expect(items).toEqual([
+      { label: '홈', href: '/' },
+      { label: '보도자료', href: '/board/press' },
+      { label: '정책 설명' },
+    ]);
+  });
 });

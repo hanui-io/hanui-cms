@@ -111,18 +111,22 @@ export const toSideNav = (
   return { title: section.label, items: section.children.map(map) };
 };
 
-/** 현재 위치 (Breadcrumb items). 홈 → 메뉴 경로, 마지막은 링크 없음. extra는 상세 화면 제목 등 */
+/**
+ * 현재 위치 (Breadcrumb items). 홈 → 메뉴 경로 → extra, 마지막은 링크 없음.
+ * extra: 메뉴에 없는 단계 — 상세 글 제목(문자열) 또는 [게시판, 글 제목]처럼 여러 항목
+ */
 export const toBreadcrumb = (
   menu: MenuNode[],
   currentPath: string,
-  extra?: string
+  extra?: string | BreadcrumbItem[]
 ): BreadcrumbItem[] => {
   const trail = findTrail(menu, currentPath);
   const items: BreadcrumbItem[] = [
     { label: '홈', href: '/' },
     ...trail.map((node) => ({ label: node.label, href: node.path })),
   ];
-  if (extra) items.push({ label: extra });
+  if (typeof extra === 'string') items.push({ label: extra });
+  else if (extra) items.push(...extra.map((item) => ({ ...item })));
   const last = items[items.length - 1];
   if (last) delete last.href;
   return items;

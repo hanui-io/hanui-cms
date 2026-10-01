@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * P06 공지 상세 / P07 자료실 상세 — 본문은 @hanui-cms/views NoticeDetailView (관리자 미리보기 M06과 공유)
- * 글은 라우트 미들웨어(post-detail.global)가 렌더링 전에 받아 둔다 (없는 글·오류는 미들웨어에서 404/500).
+ * 게시판·글은 라우트 미들웨어(board.global)가 렌더링 전에 받아 둔다 (없는 게시판·글·오류는 미들웨어에서 404/500).
  */
 import { NoticeDetailView } from '@hanui-cms/views';
 
@@ -16,6 +16,7 @@ const post = usePostDetail(board.key, id);
 // 목록 복귀 시 검색어·페이지 유지
 const listHref = computed(() => {
   const params = new URLSearchParams();
+  if (typeof route.query.category === 'string' && route.query.category) params.set('category', route.query.category);
   if (typeof route.query.q === 'string' && route.query.q) params.set('q', route.query.q);
   if (typeof route.query.page === 'string' && route.query.page) params.set('page', route.query.page);
   const qs = params.toString();

@@ -82,6 +82,8 @@ for (const board of Object.keys(titles)) {
       status: 'published',
       bodyHtml: bodyHtml(title),
       attachments: makeAttachments(seq),
+      // 분류를 쓰는 게시판은 순서대로 분류를 붙인다 (공지사항: 일반·채용·입찰)
+      category: board === 'notices' ? ['일반', '채용', '입찰'][i % 3] : undefined,
     });
     seq++;
   }
@@ -145,17 +147,24 @@ const server = createServer(async (req, res) => {
   const pubDetail = path.match(/^\/api\/public\/boards\/([\w-]+)\/posts\/(\d+)$/);
 
   if (method === 'GET' && path === '/api/public/boards') {
-    return send(res, 200, boards.map((b) => ({ key: b.key, name: b.name })));
+    return send(res, 200, boards.map(({ key, name, listSize, categories }) => ({ key, name, listSize, categories })));
   }
 
   if (method === 'GET' && pubList) {
     const board = boards.find((b) => b.key === pubList[1]);
     if (!board) return send(res, 404, { message: '게시판을 찾을 수 없습니다.' });
     const q = (url.searchParams.get('q') ?? '').trim();
+    const category = (url.searchParams.get('category') ?? '').trim();
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size') ?? board.listSize) || board.listSize));
     const matched = posts
-      .filter((p) => p.board === board.key && p.status === 'published' && (!q || p.title.includes(q)))
+      .filter(
+        (p) =>
+          p.board === board.key &&
+          p.status === 'published' &&
+          (!q || p.title.includes(q)) &&
+          (!category || p.category === category)
+      )
       .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     const total = matched.length;
     const items: PublicPostSummary[] = matched.slice((page - 1) * size, page * size).map((p, i) => ({
@@ -164,6 +173,7 @@ const server = createServer(async (req, res) => {
       title: p.title,
       publishedAt: p.publishedAt,
       hasAttachment: p.attachments.length > 0,
+      category: p.category,
     }));
     const body: PageResult<PublicPostSummary> = { items, page, size, total, totalPages: Math.max(1, Math.ceil(total / size)) };
     return send(res, 200, body);

@@ -1,16 +1,6 @@
-import type { BoardKey } from '@hanui-cms/api';
-
-const boards: Record<BoardKey, string> = {
-  notices: '공지사항',
-  resources: '자료실',
-};
-
-/** 경로의 게시판 키 검증. 없는 게시판이면 404 */
+/** 현재 게시판 (미들웨어 board.global이 존재를 확인하고 채운다) */
 export const useBoard = () => {
-  const route = useRoute();
-  const key = String(route.params.board) as BoardKey;
-  if (!(key in boards)) {
-    throw createError({ statusCode: 404, message: '게시판을 찾을 수 없습니다.' });
-  }
-  return { key, name: boards[key], basePath: `/board/${key}` };
+  const board = useCurrentBoard().value;
+  if (!board) throw createError({ statusCode: 404, message: '게시판을 찾을 수 없습니다.' });
+  return { ...board, basePath: `/board/${board.key}` };
 };

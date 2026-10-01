@@ -4,7 +4,17 @@
  * 백엔드(전자정부 v5) 구현 시 이 계약을 OpenAPI로 옮겨 고정한다.
  */
 
-export type BoardKey = 'notices' | 'resources';
+/** 게시판 주소 (관리자가 만든 게시판의 key, 예: notices) */
+export type BoardKey = string;
+
+/** 공개 게시판 정보 — 존재 확인·제목·목록 수·분류 */
+export interface PublicBoard {
+  key: BoardKey;
+  name: string;
+  listSize: number;
+  /** 분류 (없으면 빈 배열) */
+  categories: string[];
+}
 
 export interface Attachment {
   id: string;
@@ -26,6 +36,8 @@ export interface PublicPostSummary {
   /** 공개용 게시일 (ISO 8601). 관리자 수정일이 아니다 */
   publishedAt: string;
   hasAttachment: boolean;
+  /** 분류 (분류를 쓰는 게시판만) */
+  category?: string;
 }
 
 /** 상세 (P06) */
@@ -36,6 +48,7 @@ export interface PublicPostDetail {
   /** 제한된 편집기(F08) 결과 HTML. 서버에서 허용 태그만 남긴 값이어야 한다 */
   bodyHtml: string;
   attachments: Attachment[];
+  category?: string;
 }
 
 export interface PageResult<T> {
@@ -50,6 +63,8 @@ export interface PageResult<T> {
 export interface PostListQuery {
   /** 제목 검색어 */
   q?: string;
+  /** 분류 */
+  category?: string;
   page?: number;
   size?: number;
 }

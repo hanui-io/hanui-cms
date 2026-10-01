@@ -15,9 +15,12 @@ describe('createPublicApi', () => {
     );
   });
 
-  it('목록: 조건이 없으면 쿼리를 붙이지 않는다', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ items: [] }));
+  it('목록: 조건이 없으면 쿼리를 붙이지 않고, 분류는 category로 보낸다', async () => {
+    // 응답 본문은 한 번만 읽을 수 있으므로 호출마다 새 응답을 만든다
+    const fetchImpl = vi.fn().mockImplementation(async () => jsonResponse({ items: [] }));
     await createPublicApi('http://api.test', fetchImpl).listPosts('resources');
+    await createPublicApi('http://api.test', fetchImpl).listPosts('notices', { category: '채용' });
+    expect(fetchImpl.mock.calls[1][0]).toBe('http://api.test/api/public/boards/notices/posts?category=%EC%B1%84%EC%9A%A9');
     expect(fetchImpl.mock.calls[0][0]).toBe('http://api.test/api/public/boards/resources/posts');
   });
 

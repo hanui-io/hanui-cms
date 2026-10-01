@@ -7,7 +7,7 @@
  * 기준: docs/project-notes/notice-wireframes.md §3
  */
 import { computed } from 'vue';
-import { Button, FormField, Input, Pagination, Table } from '@hanui/vue';
+import { Button, FormField, Input, Pagination, Select, Table } from '@hanui/vue';
 import type { TableColumn, TableRow } from '@hanui/vue';
 import type { PageResult, PublicPostSummary } from '@hanui-cms/api';
 import { formatDate } from './format';
@@ -18,6 +18,10 @@ export interface NoticeListViewProps {
   result: PageResult<PublicPostSummary>;
   /** 현재 검색어 */
   query?: string;
+  /** 게시판 분류 (없으면 분류 선택·열을 숨긴다) */
+  categories?: string[];
+  /** 현재 분류 */
+  category?: string;
   /** 검색 폼 action (현재 목록 경로) */
   searchAction: string;
   detailHref: (id: number) => string;
@@ -26,24 +30,41 @@ export interface NoticeListViewProps {
 
 const props = withDefaults(defineProps<NoticeListViewProps>(), {
   query: '',
+  categories: () => [],
+  category: '',
 });
 
-const columns: TableColumn[] = [
+const hasCategories = computed(() => props.categories.length > 0);
+const categoryOptions = computed(() => [
+  { value: '', label: '전체' },
+  ...props.categories.map((c) => ({ value: c, label: c })),
+]);
+
+const columns = computed<TableColumn[]>(() => [
   { key: 'number', label: '번호', width: '8rem' },
+  ...(hasCategories.value ? [{ key: 'category', label: '분류', width: '10rem' }] : []),
   { key: 'title', label: '제목' },
   { key: 'publishedAt', label: '등록일', width: '14rem' },
-];
+]);
 
 const rows = computed<TableRow[]>(() =>
   props.result.items.map((item) => ({ ...item, publishedAt: formatDate(item.publishedAt) }))
 );
 
 const caption = computed(
-  () => `${props.title} 목록으로 번호, 제목, 등록일로 구성되어 있다.`
+  () =>
+    `${props.title} 목록으로 번호, ${hasCategories.value ? '분류, ' : ''}제목, 등록일로 구성되어 있다.`
+);
+
+/** 검색 조건 설명 ("채용" 분류 · "안내" 검색 결과) */
+const conditionText = computed(() =>
+  [props.category && `"${props.category}" 분류`, props.query && `"${props.query}" 검색`]
+    .filter(Boolean)
+    .join(' · ')
 );
 
 const emptyText = computed(() =>
-  props.query ? `"${props.query}" 검색 결과가 없습니다.` : '등록된 게시글이 없습니다.'
+  conditionText.value ? `${conditionText.value} 결과가 없습니다.` : '등록된 게시글이 없습니다.'
 );
 </script>
 
@@ -52,6 +73,9 @@ const emptyText = computed(() =>
     <h1 class="cms-page-title">{{ title }}</h1>
 
     <form class="cms-board-search" method="get" :action="searchAction" role="search">
+      <FormField v-if="hasCategories" label="분류" class="cms-board-search-category">
+        <Select name="category" :model-value="category" :options="categoryOptions" size="medium" />
+      </FormField>
       <FormField label="제목 검색" class="cms-board-search-field">
         <Input name="q" :model-value="query" size="medium" />
       </FormField>
@@ -59,7 +83,7 @@ const emptyText = computed(() =>
     </form>
 
     <p class="cms-board-total">
-      <template v-if="query">"{{ query }}" 검색 결과 </template>총
+      <template v-if="conditionText">{{ conditionText }} 결과 </template>총
       <strong>{{ result.total }}</strong>건
     </p>
 

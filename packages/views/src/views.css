@@ -18,6 +18,9 @@
   flex: 1;
   max-width: 48rem;
 }
+.cms-board-search-category {
+  width: 16rem;
+}
 .cms-board-total {
   margin-bottom: var(--krds-gap-5);
 }
@@ -43,6 +46,10 @@
 }
 .cms-post-meta {
   color: var(--krds-light-color-text-subtle);
+}
+.cms-post-category::after {
+  content: '·';
+  margin: 0 var(--krds-gap-3);
 }
 .cms-post-body {
   display: flex;
@@ -107,7 +114,13 @@
     font-size: var(--krds-mobile-font-size-heading-large);
     margin-bottom: var(--krds-mobile-gap-layout-h1-h2);
   }
+  .cms-board-search {
+    flex-wrap: wrap;
+  }
   .cms-board-search-field {
     max-width: none;
+  }
+  .cms-board-search-category {
+    width: 100%;
   }
 }

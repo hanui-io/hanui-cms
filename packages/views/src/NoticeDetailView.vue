@@ -28,6 +28,7 @@ const body = computed(() => toKrdsBody(props.post.bodyHtml));
     <header class="cms-post-header">
       <h1 class="cms-page-title">{{ post.title }}</h1>
       <p class="cms-post-meta">
+        <span v-if="post.category" class="cms-post-category">분류 {{ post.category }}</span>
         등록일 <time :datetime="post.publishedAt">{{ formatDate(post.publishedAt) }}</time>
       </p>
     </header>
