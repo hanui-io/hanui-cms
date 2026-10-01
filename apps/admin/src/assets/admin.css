@@ -1,0 +1,95 @@
+/*
+ * 관리자 화면 배치 — KRDS 컴포넌트 킷에 없는 페이지 단위 배치만 둔다. 값은 KRDS 토큰만 쓴다.
+ * 그누보드 관리자처럼 왼쪽 메뉴를 고정하고 본문을 넓게 쓴다.
+ */
+.admin .admin-container {
+  display: grid;
+  grid-template-columns: 26rem minmax(0, 1fr);
+  min-height: calc(100vh - 8rem);
+  border-top: 0.1rem solid var(--krds-light-color-divider-gray-light);
+}
+.admin-side {
+  padding: 0 var(--krds-gap-5);
+  border-right: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  background-color: var(--krds-light-color-surface-gray-subtler);
+}
+.admin-main {
+  padding: var(--krds-gap-9) var(--krds-gap-10);
+  min-width: 0;
+}
+.admin-main:focus {
+  outline: none;
+}
+.admin-topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--krds-gap-5);
+}
+.admin-user {
+  font-size: var(--krds-pc-font-size-body-small);
+}
+.admin-flash {
+  margin-bottom: var(--krds-gap-7);
+  padding: var(--krds-padding-5) var(--krds-padding-6);
+  border-radius: var(--krds-radius-medium2);
+  background-color: var(--krds-light-color-surface-success-subtler);
+  color: var(--krds-light-color-text-success);
+}
+.admin-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--krds-gap-5);
+  margin-bottom: var(--krds-gap-9);
+}
+.admin-page-title {
+  font-size: var(--krds-pc-font-size-heading-large);
+  font-weight: var(--krds-font-weight-bold);
+}
+.admin-section-title {
+  font-size: var(--krds-pc-font-size-heading-small);
+  font-weight: var(--krds-font-weight-bold);
+  margin-bottom: var(--krds-gap-5);
+}
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--krds-gap-9);
+  max-width: 64rem;
+}
+.admin-form-actions {
+  display: flex;
+  gap: var(--krds-gap-3);
+}
+.admin-alert {
+  padding: var(--krds-padding-5) var(--krds-padding-6);
+  border-radius: var(--krds-radius-medium2);
+  background-color: var(--krds-light-color-surface-danger-subtler);
+  color: var(--krds-light-color-text-danger);
+}
+
+[data-krds-mode='high-contrast'] .admin-flash {
+  background-color: var(--krds-high-contrast-color-surface-success-subtler);
+  color: var(--krds-high-contrast-color-text-success);
+}
+[data-krds-mode='high-contrast'] .admin-alert {
+  background-color: var(--krds-high-contrast-color-surface-danger-subtler);
+  color: var(--krds-high-contrast-color-text-danger);
+}
+
+/* 태블릿·모바일: 메뉴를 본문 위로 */
+@media (max-width: 1023px) {
+  .admin .admin-container {
+    grid-template-columns: 1fr;
+  }
+  .admin-side {
+    border-right: 0;
+    border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  }
+  .admin-main {
+    padding: var(--krds-gap-7) var(--krds-gap-5);
+  }
+  .admin-user {
+    display: none;
+  }
+}

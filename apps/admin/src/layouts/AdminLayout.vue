@@ -1,0 +1,90 @@
+<script setup lang="ts">
+/**
+ * 관리자 공통 레이아웃 — 그누보드 관리자 배치(상단 바 + 왼쪽 분류 메뉴 + 본문)를 KRDS 컴포넌트로 구성
+ * SkipLink · Header(기관명 관리자 / 홈페이지 보기 · 사용자 · 로그아웃) · SideNavigation(관리 메뉴) · main
+ */
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { Button, Header, SideNavigation, SkipLink } from '@hanui/vue';
+import type { SideNavNode } from '@hanui/vue';
+import { useSite } from '../composables/useSite';
+import { ROLE_LABEL, useAuth } from '../composables/useAuth';
+import { adminMenu, filterMenu, type AdminMenuItem } from '../composables/adminMenu';
+import { useFlash } from '../composables/useFlash';
+import { PUBLIC_SITE } from '../config';
+
+const site = useSite();
+const route = useRoute();
+const router = useRouter();
+const auth = useAuth();
+const flash = useFlash();
+
+const isCurrent = (path?: string) =>
+  !!path && (path === '/' ? route.path === '/' : route.path === path || route.path.startsWith(`${path}/`));
+
+const toNav = (items: AdminMenuItem[]): SideNavNode[] =>
+  items.map((item) => ({
+    label: item.label,
+    href: item.path,
+    // 하위 경로(/boards/press/edit)는 가장 가까운 메뉴(/boards)를 현재 위치로 본다
+    selected: isCurrent(item.path) && !items.some((o) => o !== item && o.path && o.path.length > (item.path?.length ?? 0) && isCurrent(o.path)),
+    children: item.children ? toNav(item.children) : undefined,
+  }));
+
+const navItems = computed(() => toNav(filterMenu(adminMenu, auth.user.value?.role)));
+
+// KRDS 컴포넌트(SideNavigation·Button href 등)는 일반 링크를 렌더한다. 내부 경로는 새로고침 없이 라우터로 이동시킨다.
+const onNavClick = (event: MouseEvent) => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = (event.target as HTMLElement).closest('a');
+  const href = link?.getAttribute('href');
+  if (!link || !href?.startsWith('/') || link.target === '_blank') return;
+  event.preventDefault();
+  router.push(href);
+};
+
+const logout = () => {
+  auth.logout();
+  router.push('/login');
+};
+
+</script>
+
+<template>
+  <div id="wrap" class="admin">
+    <SkipLink />
+    <Header
+      logo-href="/"
+      :logo-text="`${site.name} 관리자`"
+      :logo-src="site.logoSrc"
+      :scroll-behavior="false"
+      @click="onNavClick"
+    >
+      <template #actions>
+        <div class="admin-topbar">
+          <a :href="PUBLIC_SITE" class="krds-btn small text" target="_blank" rel="noopener" title="새 창 열림">
+            홈페이지 보기 <i class="svg-icon ico-go" aria-hidden="true"></i>
+          </a>
+          <span v-if="auth.user.value" class="admin-user">
+            <strong>{{ auth.user.value.name }}</strong>
+            <span>({{ ROLE_LABEL[auth.user.value.role] }})</span>
+          </span>
+          <Button size="small" variant="tertiary" @click="logout">로그아웃</Button>
+        </div>
+      </template>
+    </Header>
+
+    <div id="container" class="admin-container">
+      <aside class="admin-side" @click="onNavClick">
+        <SideNavigation :key="route.path" title="관리 메뉴" :items="navItems" />
+      </aside>
+      <main id="main-content" class="admin-main" tabindex="-1" @click="onNavClick">
+        <!-- 상태 영역은 항상 두고 내용만 바꾼다 (새로 생긴 live region은 읽히지 않을 수 있다) -->
+        <div role="status">
+          <p v-if="flash.message.value" class="admin-flash">{{ flash.message.value }}</p>
+        </div>
+        <RouterView />
+      </main>
+    </div>
+  </div>
+</template>

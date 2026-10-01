@@ -1,0 +1,78 @@
+import { computed, ref } from 'vue';
+import { createAdminApi } from '@hanui-cms/api';
+import type { AdminRole, AdminUser } from '@hanui-cms/api';
+import { API_BASE } from '../config';
+
+/**
+ * 관리자 로그인 상태.
+ * mock 단계에서는 토큰을 sessionStorage에 둔다(브라우저를 닫으면 로그아웃).
+ * 실제 백엔드는 HttpOnly 세션 쿠키로 대체해 스크립트가 인증값을 읽지 못하게 한다(→ first-delivery G04).
+ */
+const STORAGE_KEY = 'hanui-cms-admin-session';
+
+interface Session {
+  token: string;
+  user: AdminUser;
+}
+
+const readSession = (): Session | null => {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Session) : null;
+  } catch {
+    return null;
+  }
+};
+
+const session = ref<Session | null>(readSession());
+/** 세션 만료 등으로 로그아웃된 이유 — 로그인 화면에 안내한다 */
+const logoutReason = ref<string | null>(null);
+
+const persist = (value: Session | null) => {
+  session.value = value;
+  try {
+    if (value) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    else sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* 저장소를 쓸 수 없는 환경 — 메모리 상태만 유지 */
+  }
+};
+
+export const adminApi = createAdminApi(API_BASE, {
+  getToken: () => session.value?.token ?? null,
+  onUnauthorized: () => {
+    if (session.value) {
+      logoutReason.value = '로그인 시간이 만료되었습니다. 다시 로그인해 주세요.';
+      persist(null);
+    }
+  },
+});
+
+export const ROLE_LABEL: Record<AdminRole, string> = {
+  admin: '기관 관리자',
+  editor: '콘텐츠 담당자',
+};
+
+export const useAuth = () => ({
+  user: computed(() => session.value?.user ?? null),
+  isLoggedIn: computed(() => !!session.value),
+  logoutReason,
+  async login(username: string, password: string) {
+    const result = await adminApi.login({ username, password });
+    logoutReason.value = null;
+    persist(result);
+    return result.user;
+  },
+  logout() {
+    persist(null);
+  },
+  hasRole(roles?: AdminRole[]) {
+    return !roles || (!!session.value && roles.includes(session.value.user.role));
+  },
+});
+
+/** 테스트용 */
+export const __resetAuth = () => {
+  persist(null);
+  logoutReason.value = null;
+};
