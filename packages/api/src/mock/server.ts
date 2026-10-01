@@ -9,9 +9,13 @@
  *   editor / editor1234!  콘텐츠 담당자
  *
  * 게시글은 편집본(draft)과 공개본(published)을 따로 둔다 — 공개 API는 공개본만, 관리자 API는 편집본을 다룬다.
+ * 파일(/files/:id)은 게시 중인 공개본이 쓰는 것만 방문자에게 열린다. 그 밖의 파일은 로그인 때 받은
+ * mock 쿠키(HttpOnly)가 있어야 열린다 — 실제 백엔드는 세션 쿠키로 같은 규칙을 적용한다.
  * 보안 주의: 실제 백엔드는 bodyJson에서 HTML을 직접 만들고 허용 태그만 남긴다. mock은 받은 bodyHtml을 그대로 쓴다.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import type { Attachment, PageResult, PublicPostDetail, PublicPostSummary } from '../types.ts';
 import type {
   AdminBoard,
@@ -25,6 +29,8 @@ import type {
 } from '../admin-types.ts';
 import { validateBoardInput } from '../board-validation.ts';
 import { validatePost } from '../post-validation.ts';
+import { checkFile, extensionOf } from '../file-policy.ts';
+import { checkContent, hasBlockingIssues } from '../content-check.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
 
@@ -38,7 +44,6 @@ interface MockPost {
   draft: PostContent;
   /** 공개본 (한 번도 게시하지 않았으면 null) */
   published: (PostContent & { publishedAt: string }) | null;
-  attachments: Attachment[];
   version: number;
   updatedAt: string;
   updatedBy: string;
@@ -68,11 +73,36 @@ const titles: Record<string, string[]> = {
   resources: ['2026 사업 안내서', '민원 서식 모음', '연간 업무계획', '기관 소개 자료'],
 };
 
+// ---- 파일 저장소 (메모리)
+interface StoredFile extends Attachment {
+  data: Buffer;
+}
+const files = new Map<string, StoredFile>();
+const MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  pdf: 'application/pdf',
+  hwp: 'application/x-hwp',
+  hwpx: 'application/haansofthwpx',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+const fileUrl = (id: string) => `http://localhost:${PORT}/files/${id}`;
+const toAttachment = ({ data: _d, ...file }: StoredFile): Attachment => file;
+const storeFile = (id: string, name: string, data: Buffer, size = data.length): Attachment => {
+  const file: StoredFile = { id, name, size, mimeType: MIME[extensionOf(name)] ?? 'application/octet-stream', url: fileUrl(id), data };
+  files.set(id, file);
+  return toAttachment(file);
+};
+const MAX_ATTACHMENTS = 10;
+
 const makeAttachments = (id: number): Attachment[] =>
   id % 3 === 0
     ? [
-        { id: `f${id}-1`, name: `안내문_${id}.pdf`, size: 240 * 1024, mimeType: 'application/pdf', url: `http://localhost:${PORT}/files/f${id}-1` },
-        { id: `f${id}-2`, name: `신청서_${id}.hwp`, size: 17 * 1024, mimeType: 'application/x-hwp', url: `http://localhost:${PORT}/files/f${id}-2` },
+        storeFile(`f${id}-1`, `안내문_${id}.pdf`, Buffer.from('mock pdf'), 240 * 1024),
+        storeFile(`f${id}-2`, `신청서_${id}.hwp`, Buffer.from('mock hwp'), 17 * 1024),
       ]
     : [];
 
@@ -95,6 +125,7 @@ for (const board of Object.keys(titles)) {
       pinned: board === 'notices' && i === 4, // "2026 사업 안내"를 상단고정 예시로
       bodyJson: null,
       bodyHtml: sampleHtml(base),
+      attachments: makeAttachments(seq),
     };
     posts.push({
       id: seq,
@@ -102,7 +133,6 @@ for (const board of Object.keys(titles)) {
       status: 'published',
       draft: { ...content },
       published: { ...content, publishedAt: date },
-      attachments: makeAttachments(seq),
       version: 1,
       updatedAt: date,
       updatedBy: '이담당',
@@ -116,8 +146,13 @@ const withCount = (b: Omit<AdminBoard, 'postCount'>): AdminBoard => ({
   postCount: posts.filter((p) => p.board === b.key && p.status !== 'trashed').length,
 });
 
+const attachmentKey = (c: PostContent) => c.attachments.map((f) => f.id).join(',');
 const sameContent = (a: PostContent, b: PostContent) =>
-  a.title === b.title && a.category === b.category && a.pinned === b.pinned && a.bodyHtml === b.bodyHtml;
+  a.title === b.title &&
+  a.category === b.category &&
+  a.pinned === b.pinned &&
+  a.bodyHtml === b.bodyHtml &&
+  attachmentKey(a) === attachmentKey(b);
 
 const toAdminPost = (p: MockPost): AdminPost => ({
   id: p.id,
@@ -132,20 +167,26 @@ const toAdminPost = (p: MockPost): AdminPost => ({
 });
 
 const toSummary = (p: MockPost): AdminPostSummary => {
-  const { id, boardKey, title, category, pinned, status, hasUnpublishedChanges, updatedAt, updatedBy } = toAdminPost(p);
-  return { id, boardKey, title, category, pinned, status, hasUnpublishedChanges, updatedAt, updatedBy };
+  const { id, boardKey, title, category, pinned, status, hasUnpublishedChanges, version, updatedAt, updatedBy } = toAdminPost(p);
+  return { id, boardKey, title, category, pinned, status, hasUnpublishedChanges, version, updatedAt, updatedBy };
 };
 
 // ---------------------------------------------------------------- 공통
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+/** 쿠키(credentials)를 쓰므로 * 대신 요청한 로컬 개발 주소만 허용한다 */
+const setCors = (req: IncomingMessage, res: ServerResponse) => {
+  const origin = req.headers.origin ?? '';
+  if (/^http:\/\/localhost:\d+$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
 };
 
 const send = (res: ServerResponse, status: number, body?: unknown) => {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...CORS });
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(body === undefined ? '' : JSON.stringify(body));
 };
 
@@ -165,7 +206,18 @@ const readJson = (req: IncomingMessage) =>
 /** mock 토큰: "mock-<userId>". 실제 백엔드는 세션 쿠키 등으로 대체 */
 const authUser = (req: IncomingMessage) => {
   const match = (req.headers.authorization ?? '').match(/^Bearer mock-(\d+)$/);
-  const user = match ? users.find((u) => u.id === Number(match[1])) : undefined;
+  return findUser(match?.[1]);
+};
+
+/** 파일 열람용 mock 쿠키 (로그인 때 발급, HttpOnly) */
+const SESSION_COOKIE = 'hanui_mock_session';
+const cookieUser = (req: IncomingMessage) => {
+  const match = (req.headers.cookie ?? '').match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=mock-(\\d+)`));
+  return findUser(match?.[1]);
+};
+
+const findUser = (id: string | undefined) => {
+  const user = id ? users.find((u) => u.id === Number(id)) : undefined;
   return user ? { id: user.id, username: user.username, name: user.name, role: user.role } : null;
 };
 
@@ -176,13 +228,46 @@ const toBoardInput = (body: Record<string, unknown>): AdminBoardInput => ({
   categories: Array.isArray(body.categories) ? body.categories.map((c) => String(c).trim()).filter(Boolean) : [],
 });
 
-const toContent = (body: Record<string, unknown>): PostContent => ({
+/** 저장 요청의 첨부 id를 서버에 있는 파일로 바꾼다. 모르는 id나 개수 초과면 오류 문구 */
+const resolveAttachments = (value: unknown): { list: Attachment[]; error?: string } => {
+  const ids = Array.isArray(value) ? value.map((item) => String((item as { id?: unknown })?.id ?? '')) : [];
+  if (ids.length > MAX_ATTACHMENTS) return { list: [], error: `첨부파일은 ${MAX_ATTACHMENTS}개까지 등록할 수 있습니다.` };
+  const list = ids.map((id) => files.get(id));
+  if (list.some((file) => !file)) return { list: [], error: '업로드되지 않은 첨부파일이 있습니다. 다시 첨부하세요.' };
+  return { list: (list as StoredFile[]).map(toAttachment) };
+};
+
+const toContent = (body: Record<string, unknown>, attachments: Attachment[]): PostContent => ({
   title: String(body.title ?? '').trim(),
   category: body.category ? String(body.category) : undefined,
   pinned: body.pinned === true,
   bodyJson: body.bodyJson ?? null,
   bodyHtml: String(body.bodyHtml ?? ''),
+  attachments,
 });
+
+/** 게시 중인 공개본이 쓰는 파일인지 (첨부 또는 본문 이미지) */
+const isPublicFile = (id: string) =>
+  posts.some(
+    (p) =>
+      p.status === 'published' &&
+      p.published &&
+      (p.published.attachments.some((f) => f.id === id) || p.published.bodyHtml.includes(`/files/${id}"`))
+  );
+
+const isUploadedSrc = (src: string) => {
+  const match = src.match(/^http:\/\/localhost:\d+\/files\/([\w-]+)$/);
+  return !!match && files.has(match[1]!);
+};
+
+/** multipart/form-data 요청 본문 읽기 (Node 내장 Request.formData) */
+const readForm = (req: IncomingMessage, url: URL) =>
+  new Request(url, {
+    method: req.method,
+    headers: req.headers as Record<string, string>,
+    body: Readable.toWeb(req) as ReadableStream,
+    duplex: 'half',
+  } as RequestInit).formData();
 
 const publicDetail = (p: MockPost, content: PostContent, publishedAt: string): PublicPostDetail => ({
   id: p.id,
@@ -190,7 +275,7 @@ const publicDetail = (p: MockPost, content: PostContent, publishedAt: string): P
   category: content.category,
   publishedAt,
   bodyHtml: content.bodyHtml,
-  attachments: p.attachments,
+  attachments: content.attachments,
 });
 
 // ---------------------------------------------------------------- 라우팅
@@ -199,6 +284,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
   const path = url.pathname;
   const method = req.method ?? 'GET';
+  setCors(req, res);
   if (method === 'OPTIONS') return send(res, 204);
 
   // ---------- 공개 API (공개본만)
@@ -228,7 +314,7 @@ const server = createServer(async (req, res) => {
       number,
       title: p.published!.title,
       publishedAt: p.published!.publishedAt,
-      hasAttachment: p.attachments.length > 0,
+      hasAttachment: p.published!.attachments.length > 0,
       category: p.published!.category,
       pinned: p.published!.pinned,
     });
@@ -246,9 +332,20 @@ const server = createServer(async (req, res) => {
     return send(res, 200, publicDetail(post, post.published, post.published.publishedAt));
   }
 
-  if (method === 'GET' && /^\/files\/[\w-]+$/.test(path)) {
-    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="mock.bin"' });
-    return res.end('mock file');
+  const filePath = path.match(/^\/files\/([\w-]+)$/);
+  if (method === 'GET' && filePath) {
+    const file = files.get(filePath[1]!);
+    const isPublic = !!file && isPublicFile(file.id);
+    // 비공개 파일은 존재 여부도 알리지 않는다 (404)
+    if (!file || (!isPublic && !cookieUser(req))) return send(res, 404, { message: '파일을 찾을 수 없습니다.' });
+    const inline = file.mimeType.startsWith('image/');
+    res.writeHead(200, {
+      'Content-Type': file.mimeType,
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      'Cache-Control': isPublic ? 'public, max-age=60' : 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.end(file.data);
   }
 
   // ---------- 관리자 API
@@ -257,7 +354,13 @@ const server = createServer(async (req, res) => {
     const user = users.find((u) => u.username === body.username && u.password === body.password);
     if (!user) return send(res, 401, { message: '아이디 또는 비밀번호가 올바르지 않습니다.' });
     const { password: _p, ...publicUser } = user;
+    res.setHeader('Set-Cookie', `${SESSION_COOKIE}=mock-${user.id}; HttpOnly; SameSite=Lax; Path=/`);
     return send(res, 200, { user: publicUser, token: `mock-${user.id}` });
+  }
+
+  if (method === 'POST' && path === '/api/admin/auth/logout') {
+    res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
+    return send(res, 204);
   }
 
   if (!path.startsWith('/api/admin/')) return send(res, 404, { message: 'Not Found' });
@@ -266,6 +369,20 @@ const server = createServer(async (req, res) => {
   if (!user) return send(res, 401, { message: '로그인이 필요합니다.' });
 
   if (method === 'GET' && path === '/api/admin/auth/me') return send(res, 200, user);
+
+  // ---- 파일 업로드 (콘텐츠 담당자·기관 관리자). 형식·용량은 서버에서 다시 확인한다
+  if (method === 'POST' && path === '/api/admin/files') {
+    let file: FormDataEntryValue | null = null;
+    try {
+      file = (await readForm(req, url)).get('file');
+    } catch {
+      return send(res, 400, { message: '파일을 읽지 못했습니다. 다시 선택하세요.' });
+    }
+    if (!file || typeof file === 'string') return send(res, 400, { message: '파일을 선택하세요.' });
+    const error = checkFile(file.name, file.size);
+    if (error) return send(res, 400, { message: error });
+    return send(res, 201, storeFile(`up-${randomUUID()}`, file.name, Buffer.from(await file.arrayBuffer())));
+  }
 
   if (method === 'GET' && path === '/api/admin/posts/recent') {
     const recent: AdminRecentPost[] = posts
@@ -342,8 +459,10 @@ const server = createServer(async (req, res) => {
     const body = await readJson(req);
     const board = boards.find((b) => b.key === body.boardKey);
     if (!board) return send(res, 400, { message: '게시판을 선택하세요.', fieldErrors: { boardKey: '게시판을 선택하세요.' } });
-    const content = toContent(body);
+    const attachments = resolveAttachments(body.attachments);
+    const content = toContent(body, attachments.list);
     const fieldErrors = validatePost(content, 'draft', board.categories);
+    if (attachments.error) fieldErrors.attachments = attachments.error;
     if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
     const post: MockPost = {
       id: seq++,
@@ -351,7 +470,6 @@ const server = createServer(async (req, res) => {
       status: 'draft',
       draft: content,
       published: null,
-      attachments: [],
       version: 1,
       updatedAt: new Date().toISOString(),
       updatedBy: user.name,
@@ -388,8 +506,10 @@ const server = createServer(async (req, res) => {
 
     if (method === 'PUT' && !action) {
       if (post.status === 'trashed') return send(res, 409, { message: '휴지통의 글은 복원한 뒤 수정할 수 있습니다.' });
-      const content = toContent(body);
+      const attachments = resolveAttachments(body.attachments);
+      const content = toContent(body, attachments.list);
       const fieldErrors = validatePost(content, 'draft', board?.categories);
+      if (attachments.error) fieldErrors.attachments = attachments.error;
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
       post.draft = content;
       return touch();
@@ -398,6 +518,16 @@ const server = createServer(async (req, res) => {
       if (post.status === 'trashed') return send(res, 409, { message: '휴지통의 글은 게시할 수 없습니다.' });
       const fieldErrors = validatePost(post.draft, 'publish', board?.categories);
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '게시하려면 입력 내용을 확인하세요.', fieldErrors });
+      // 게시 전 본문 검사 — 오류가 있으면 상태를 바꾸지 않고 기존 공개본을 유지한다
+      const issues = checkContent(post.draft.bodyJson, { isUploadedSrc });
+      if (hasBlockingIssues(issues)) {
+        const count = issues.filter((i) => i.severity === 'error').length;
+        return send(res, 400, {
+          message: '게시 전 검사에서 고칠 항목이 있습니다.',
+          fieldErrors: { body: `본문 검사 오류 ${count}건을 고친 뒤 게시하세요.` },
+          issues,
+        });
+      }
       post.published = { ...post.draft, publishedAt: post.published?.publishedAt ?? new Date().toISOString() };
       post.status = 'published';
       return touch();

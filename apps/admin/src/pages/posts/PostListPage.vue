@@ -43,7 +43,8 @@ const boardOptions = computed(() => [
 ]);
 const statusOptions = [
   { value: '', label: '전체 (휴지통 제외)' },
-  ...(['draft', 'published', 'unpublished', 'trashed'] as PostStatus[]).map((s) => ({ value: s, label: POST_STATUS[s].label })),
+  // 휴지통은 별도 화면(M08)에서 본다
+  ...(['draft', 'published', 'unpublished'] as PostStatus[]).map((s) => ({ value: s, label: POST_STATUS[s].label })),
 ];
 
 const load = async () => {

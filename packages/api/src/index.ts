@@ -6,3 +6,7 @@ export { ApiValidationError, createAdminApi } from './admin-client';
 export type { AdminApi } from './admin-client';
 export { BOARD_KEY_PATTERN, LIST_SIZES, parseCategories, validateBoardInput } from './board-validation';
 export { POST_TITLE_MAX, isEmptyBody, validatePost } from './post-validation';
+export { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, acceptOf, checkFile, extensionOf, fileKindOf } from './file-policy';
+export type { FileKind } from './file-policy';
+export { checkContent, hasBlockingIssues } from './content-check';
+export type { ContentCheckOptions, ContentIssue, ContentIssueSeverity } from './content-check';

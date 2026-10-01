@@ -17,10 +17,26 @@ export const fileTypeLabel = (name: string) => {
 };
 
 /**
- * 편집기 본문 HTML의 표를 KRDS 표 마크업으로 감싼다 (`.krds-table-wrap > table.tbl.col.data`).
+ * 편집기 본문 HTML을 공개 화면 마크업으로 맞춘다.
+ * - 표: KRDS 표 마크업으로 감싼다 (`.krds-table-wrap > table.tbl.col.data`). 편집기가 넣은 너비 지정(colgroup·style)은 뺀다.
+ * - 제목 셀: 첫 행은 scope="col", 그 밖(첫 열)은 scope="row"를 붙여 화면낭독기가 셀과 제목을 연결하게 한다.
+ * - 앞뒤 빈 문단은 뺀다 (편집기는 표·이미지 뒤에 입력용 빈 문단을 항상 둔다).
  * 본문 HTML은 서버에서 허용 태그만 남긴(sanitize) 값이어야 한다. 이 함수는 보안 처리를 하지 않는다.
  */
 export const toKrdsBody = (html: string) =>
   html
-    .replace(/<table(\s[^>]*)?>/g, '<div class="krds-table-wrap"><table class="tbl col data">')
-    .replace(/<\/table>/g, '</table></div>');
+    .replace(/^(?:<p>(?:<br[^>]*>)?<\/p>)+|(?:<p>(?:<br[^>]*>)?<\/p>)+$/g, '')
+    .replace(/<table(\s[^>]*)?>([\s\S]*?)<\/table>/g, (_match, _attrs, inner: string) => {
+      let row = -1;
+      const body = inner
+        .replace(/<colgroup>[\s\S]*?<\/colgroup>/g, '')
+        .replace(/<tr(\s[^>]*)?>|<th(\s[^>]*)?>/g, (tag: string) => {
+          if (tag.startsWith('<tr')) {
+            row += 1;
+            return tag;
+          }
+          const attrs = tag.slice(3, -1).replace(/\s(scope|style)="[^"]*"/g, '');
+          return `<th scope="${row === 0 ? 'col' : 'row'}"${attrs}>`;
+        });
+      return `<div class="krds-table-wrap"><table class="tbl col data">${body}</table></div>`;
+    });

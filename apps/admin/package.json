@@ -16,6 +16,8 @@
     "@hanui-cms/site-config": "workspace:*",
     "@hanui-cms/views": "workspace:*",
     "@hanui/vue": "link:../../../hanui/packages/vue",
+    "@tiptap/extension-image": "^3.31.4",
+    "@tiptap/extension-table": "^3.31.4",
     "@tiptap/pm": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
     "@tiptap/vue-3": "^3.31.4",

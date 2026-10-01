@@ -22,4 +22,22 @@ describe('toKrdsBody', () => {
       '<p>a</p><div class="krds-table-wrap"><table class="tbl col data"><tr><td>x</td></tr></table></div>'
     );
   });
+
+  it('제목 셀에 scope를 붙이고 편집기 너비 지정은 뺀다', () => {
+    const html =
+      '<table style="min-width: 50px"><colgroup><col style="min-width: 25px"></colgroup><tbody>' +
+      '<tr><th colspan="1" rowspan="1"><p>구분</p></th><th colspan="1" rowspan="1"><p>일시</p></th></tr>' +
+      '<tr><th colspan="1" rowspan="1"><p>개막</p></th><td colspan="1" rowspan="1"><p>10월 15일</p></td></tr>' +
+      '</tbody></table>';
+    expect(toKrdsBody(html)).toBe(
+      '<div class="krds-table-wrap"><table class="tbl col data"><tbody>' +
+        '<tr><th scope="col" colspan="1" rowspan="1"><p>구분</p></th><th scope="col" colspan="1" rowspan="1"><p>일시</p></th></tr>' +
+        '<tr><th scope="row" colspan="1" rowspan="1"><p>개막</p></th><td colspan="1" rowspan="1"><p>10월 15일</p></td></tr>' +
+        '</tbody></table></div>'
+    );
+  });
+
+  it('앞뒤 빈 문단은 빼고 가운데 빈 문단은 둔다', () => {
+    expect(toKrdsBody('<p></p><p>a</p><p></p><p>b</p><p></p><p><br></p>')).toBe('<p>a</p><p></p><p>b</p>');
+  });
 });

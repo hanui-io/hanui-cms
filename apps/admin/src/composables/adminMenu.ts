@@ -28,6 +28,7 @@ export const adminMenu: AdminMenuItem[] = [
     ],
   },
   { label: '내용관리', path: '/pages' },
+  { label: '휴지통', path: '/trash' },
   { label: '메뉴설정', path: '/menus', roles: ['admin'] },
   { label: '환경설정', path: '/settings', roles: ['admin'] },
   { label: '계정관리', path: '/users', roles: ['admin'] },

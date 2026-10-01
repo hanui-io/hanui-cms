@@ -64,6 +64,8 @@ export const useAuth = () => ({
     return result.user;
   },
   logout() {
+    // 파일 열람용 mock 쿠키도 지운다. 실패해도 화면 로그아웃은 진행한다
+    adminApi.logout().catch(() => undefined);
     persist(null);
   },
   hasRole(roles?: AdminRole[]) {

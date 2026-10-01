@@ -70,6 +70,18 @@
   list-style: disc;
   padding-left: var(--krds-gap-7);
 }
+.cms-post-body ol {
+  list-style: decimal;
+  padding-left: var(--krds-gap-7);
+}
+.cms-post-body img {
+  max-width: 100%;
+  height: auto;
+}
+.cms-post-body a {
+  color: var(--krds-light-color-text-primary);
+  text-decoration: underline;
+}
 .cms-post-files {
   padding: var(--krds-gap-7) 0;
   border-bottom: 0.1rem solid var(--krds-light-color-divider-gray);

@@ -43,6 +43,7 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '미리보기' },
     props: true,
   },
+  { path: '/trash', component: () => import('../pages/TrashPage.vue'), meta: { title: '휴지통' } },
   { path: '/pages', component: () => import('../pages/PendingPage.vue'), meta: { title: '내용관리' } },
   { path: '/menus', component: () => import('../pages/PendingPage.vue'), meta: { title: '메뉴설정', roles: ['admin'] } },
   { path: '/settings', component: () => import('../pages/PendingPage.vue'), meta: { title: '환경설정', roles: ['admin'] } },

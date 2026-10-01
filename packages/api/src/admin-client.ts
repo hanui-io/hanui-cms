@@ -1,5 +1,6 @@
 import { ApiError } from './client';
-import type { PageResult, PublicPostDetail } from './types';
+import type { Attachment, PageResult, PublicPostDetail } from './types';
+import type { ContentIssue } from './content-check';
 import type {
   AdminPost,
   AdminPostQuery,
@@ -22,7 +23,9 @@ export class ApiValidationError extends ApiError {
   constructor(
     status: number,
     message: string,
-    public readonly fieldErrors: Record<string, string> = {}
+    public readonly fieldErrors: Record<string, string> = {},
+    /** 게시 전 본문 검사 결과 */
+    public readonly issues: ContentIssue[] = []
   ) {
     super(status, message);
     this.name = 'ApiValidationError';
@@ -43,18 +46,22 @@ export const createAdminApi = (
     const headers: Record<string, string> = { Accept: 'application/json' };
     const token = options.getToken?.();
     if (token) headers.Authorization = `Bearer ${token}`;
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+    // FormData는 브라우저가 multipart 경계값을 넣도록 Content-Type을 비워 둔다
+    if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
     const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+      // mock: 로그인 때 파일 열람용 쿠키를 받는다. 실제 백엔드는 세션 쿠키로 인증한다(G04)
+      credentials: 'include',
     });
     if (res.status === 401) options.onUnauthorized?.();
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as Partial<ValidationErrorBody>;
       const message = data.message ?? `요청 실패 (${res.status})`;
       if (res.status === 400 || res.status === 409) {
-        throw new ApiValidationError(res.status, message, data.fieldErrors);
+        throw new ApiValidationError(res.status, message, data.fieldErrors, data.issues);
       }
       throw new ApiError(res.status, message);
     }
@@ -63,6 +70,7 @@ export const createAdminApi = (
 
   return {
     login: (input: LoginRequest) => request<LoginResponse>('POST', '/api/admin/auth/login', input),
+    logout: () => request<void>('POST', '/api/admin/auth/logout'),
     me: () => request<AdminUser>('GET', '/api/admin/auth/me'),
     listBoards: () => request<AdminBoard[]>('GET', '/api/admin/boards'),
     getBoard: (key: string) => request<AdminBoard>('GET', `/api/admin/boards/${encodeURIComponent(key)}`),
@@ -92,6 +100,12 @@ export const createAdminApi = (
     /** 휴지통에서 복원 — 초안으로 돌아가며 자동 재게시하지 않는다 */
     restorePost: (id: number, version: number) =>
       request<AdminPost>('POST', `/api/admin/posts/${id}/restore`, { version }),
+    /** 파일 업로드 (첨부·본문 이미지). 게시 전에는 로그인한 사용자만 열 수 있다 */
+    uploadFile(file: File) {
+      const form = new FormData();
+      form.append('file', file);
+      return request<Attachment>('POST', '/api/admin/files', form);
+    },
     /** 편집본 미리보기 — 공개 상세와 같은 모양 (로그인한 편집 권한자만) */
     previewPost: (id: number) => request<PublicPostDetail>('GET', `/api/admin/posts/${id}/preview`),
   };

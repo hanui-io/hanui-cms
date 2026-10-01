@@ -168,3 +168,43 @@
   min-width: 20rem;
   max-width: 40rem;
 }
+
+/* 편집기 — 표 도구·이미지·표 (A2) */
+.admin-editor-toolbar-table {
+  background-color: var(--krds-light-color-surface-secondary-subtler);
+}
+.admin-editor-content img {
+  max-width: 100%;
+  height: auto;
+}
+.admin-editor-content img.ProseMirror-selectednode {
+  outline: 0.3rem solid var(--krds-light-color-border-primary);
+}
+.admin-editor-content table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.admin-editor-content th,
+.admin-editor-content td {
+  padding: var(--krds-padding-3) var(--krds-padding-4);
+  border: 0.1rem solid var(--krds-light-color-border-gray);
+  vertical-align: top;
+}
+.admin-editor-content th {
+  background-color: var(--krds-light-color-surface-gray-subtler);
+  font-weight: var(--krds-font-weight-bold);
+}
+.admin-editor-content .selectedCell {
+  background-color: var(--krds-light-color-action-secondary-selected);
+}
+.admin-fieldset legend {
+  margin-bottom: var(--krds-gap-2);
+  font-weight: var(--krds-font-weight-bold);
+}
+.admin-fieldset .krds-form-check + .krds-form-check {
+  margin-top: var(--krds-gap-2);
+}
+.admin-file-input {
+  width: 100%;
+}

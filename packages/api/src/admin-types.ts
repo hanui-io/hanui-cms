@@ -1,3 +1,6 @@
+import type { Attachment } from './types';
+import type { ContentIssue } from './content-check';
+
 /**
  * 관리자 API 계약. 권한 기준: docs/project-notes/sitemap-and-permissions.md §3
  * 백엔드(전자정부 v5) 구현 시 OpenAPI로 옮겨 고정한다. 인증 방식(세션 쿠키 등)은 백엔드에서 확정한다.
@@ -58,6 +61,8 @@ export interface AdminRecentPost {
 export interface ValidationErrorBody {
   message: string;
   fieldErrors?: Record<string, string>;
+  /** 게시 전 본문 검사 결과 (게시 거부 시) */
+  issues?: ContentIssue[];
 }
 
 // ------------------------------------------------------------------ 게시글 (M03·M04·M06)
@@ -76,6 +81,8 @@ export interface PostContent {
   bodyJson: unknown;
   /** 문서에서 만든 HTML. 실제 백엔드는 bodyJson에서 직접 만들고 허용 태그만 남긴다 */
   bodyHtml: string;
+  /** 첨부파일 — 저장 때는 업로드 API가 돌려준 항목(id)을 보낸다. 서버는 id로 다시 찾아 쓴다 */
+  attachments: Attachment[];
 }
 
 export interface AdminPost extends PostContent {
@@ -93,7 +100,7 @@ export interface AdminPost extends PostContent {
 
 export type AdminPostSummary = Pick<
   AdminPost,
-  'id' | 'boardKey' | 'title' | 'category' | 'pinned' | 'status' | 'hasUnpublishedChanges' | 'updatedAt' | 'updatedBy'
+  'id' | 'boardKey' | 'title' | 'category' | 'pinned' | 'status' | 'hasUnpublishedChanges' | 'version' | 'updatedAt' | 'updatedBy'
 >;
 
 export interface AdminPostQuery {
