@@ -2,11 +2,18 @@
  * 관리자 화면 배치 — KRDS 컴포넌트 킷에 없는 페이지 단위 배치만 둔다. 값은 KRDS 토큰만 쓴다.
  * 그누보드 관리자처럼 왼쪽 메뉴를 고정하고 본문을 넓게 쓴다.
  */
+/* 헤더는 스크롤해도 위에 붙어 있으므로(sticky) 본문과의 구분선을 헤더 아래에 둔다 — 스크롤하면 선도 함께 붙어 있다 */
+.admin #krds-header {
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
+}
+/* 관리자 헤더는 화면 폭 전체를 쓴다 (KRDS .inner의 max-width 1248px 해제) */
+.admin #krds-header .inner {
+  max-width: none;
+}
 .admin .admin-container {
   display: grid;
   grid-template-columns: 26rem minmax(0, 1fr);
   min-height: calc(100vh - 8rem);
-  border-top: 0.1rem solid var(--krds-light-color-divider-gray-light);
 }
 .admin-side {
   padding: 0 var(--krds-gap-5);
@@ -18,7 +25,9 @@
   min-width: 0;
 }
 .admin-main:focus {
+  /* 본문 바로가기 대상(tabindex=-1) — 빈 곳을 눌러도 KRDS 초점 그림자(box-shadow)가 본문 둘레에 보이지 않게 */
   outline: none;
+  box-shadow: none;
 }
 .admin-topbar {
   display: flex;
@@ -323,6 +332,7 @@
 /* 화면 이동 뒤 초점을 받는 제목 — 초점 윤곽선 대신 위치만 옮긴다 (마우스 사용자에게 테두리가 갑자기 보이지 않게) */
 main h1[tabindex='-1']:focus {
   outline: none;
+  box-shadow: none;
 }
 main h1[tabindex='-1']:focus-visible {
   outline: 0.2rem solid var(--krds-light-color-border-primary);
