@@ -216,7 +216,7 @@ const issueAnother = () => {
       </FormField>
 
       <fieldset class="admin-fieldset" :aria-describedby="errors.role ? 'user-role-error' : 'user-role-hint'">
-        <legend>역할 <span class="sr-only">(필수)</span></legend>
+        <legend>역할<span class="hanui-required"> (필수)</span></legend>
         <div class="krds-form-check">
           <input id="user-role-editor" v-model="form.role" type="radio" name="user-role" value="editor" />
           <label for="user-role-editor">{{ ROLE_LABEL.editor }} — 게시글·페이지 작성·게시</label>
@@ -226,7 +226,7 @@ const issueAnother = () => {
           <label for="user-role-admin">{{ ROLE_LABEL.admin }} — 담당자 업무 + 게시판·메뉴·사이트 설정·계정 관리</label>
         </div>
         <p v-if="errors.role" id="user-role-error" class="form-hint-invalid">{{ errors.role }}</p>
-        <p v-else id="user-role-hint" class="form-hint">역할을 바꾸면 그 계정이 다음에 화면을 열 때부터 바로 반영됩니다.</p>
+        <p v-else id="user-role-hint" class="form-hint">역할을 바꾸면 서버 권한은 바로 바뀌고, 그 사람의 화면 메뉴는 다음 요청이나 화면을 새로 열 때 맞춰집니다.</p>
       </fieldset>
 
       <div v-if="!isNew" class="admin-user-active">

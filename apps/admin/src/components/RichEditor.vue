@@ -91,9 +91,21 @@ const editor = useEditor({
     handleKeyDown: (_view, event) => (event.key === 'Escape' ? focusToolbar() : false),
   },
   onUpdate: ({ editor: e }) => {
-    emit('update:modelValue', e.isEmpty ? '' : e.getHTML());
+    lastEmitted = e.isEmpty ? '' : e.getHTML();
+    emit('update:modelValue', lastEmitted);
   },
 });
+
+// 밖에서 값이 바뀌면(서버 응답·최신 내용 불러오기 등) 편집기도 맞춘다 — 화면과 데이터가 어긋나지 않게 (독립 검토 High 1)
+let lastEmitted: string | null = null;
+watch(
+  () => props.modelValue,
+  (value) => {
+    const e = editor.value;
+    if (!e || value === lastEmitted) return;
+    if (value !== (e.isEmpty ? '' : e.getHTML())) e.commands.setContent(value, { emitUpdate: false });
+  }
+);
 
 // 오류 상태·설명 연결을 본문 영역에 반영
 watch(
@@ -452,7 +464,7 @@ defineExpose({
     </div>
     <EditorContent :editor="editor" />
     <p id="editor-keyboard-hint" class="sr-only">
-      표 안에서 Tab 키는 다음 셀로 이동합니다. Esc 키를 누르면 서식 도구 모음으로 이동합니다.
+      표 안에서 Tab 키는 다음 셀로, 목록 안에서는 들여쓰기로 동작합니다. Esc 키를 누르면 서식 도구 모음으로 이동합니다.
     </p>
 
     <Modal v-model:open="linkOpen" title="링크 넣기" size="sm">

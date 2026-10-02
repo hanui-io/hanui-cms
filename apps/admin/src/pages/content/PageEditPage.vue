@@ -5,7 +5,7 @@
  * 보호 페이지는 게시 중단·휴지통 버튼을 두지 않고 이유를 안내한다(서버도 거부).
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { onBeforeRouteLeave, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { Badge, Button, FormField, Input, Modal, Spinner } from '@hanui/vue';
 import {
   ApiError,
@@ -40,7 +40,9 @@ const { items: fileItems, doneIds, uploading } = attachments;
 const uploadImage = (file: File) => adminApi.uploadFile(file);
 
 const savedSnapshot = ref('');
-const snapshot = () => JSON.stringify({ ...form.value, attachments: doneIds.value });
+/** 비교용 본문 — 태그 사이 공백(코드 정리의 줄 나눔·들여쓰기)은 변경으로 보지 않는다 */
+const normalizeBody = (html: string) => html.replace(/>[ \t\n\r\f]+</g, '><').trim();
+const snapshot = () => JSON.stringify({ ...form.value, bodyHtml: normalizeBody(form.value.bodyHtml), attachments: doneIds.value });
 const dirty = computed(() => snapshot() !== savedSnapshot.value);
 
 const errors = ref<Record<string, string>>({});
@@ -186,8 +188,10 @@ const runAction = async (kind: 'unpublish' | 'restore', label: string, done: str
       kind === 'unpublish'
         ? await adminApi.unpublishPage(page.value.id, page.value.version)
         : await adminApi.restorePage(page.value.id, page.value.version);
-    applyPage(p);
-    flash.show(done);
+    // 저장하지 않은 편집이 있으면 입력은 그대로 두고 상태·버전만 반영한다 (독립 검토 High 1)
+    if (dirty.value) page.value = p;
+    else applyPage(p);
+    flash.show(dirty.value ? `${done} 저장하지 않은 변경은 화면에 그대로 있습니다.` : done);
   } catch (error) {
     await handleError(error, label);
   } finally {
@@ -234,10 +238,16 @@ const beforeUnload = (event: BeforeUnloadEvent) => {
 };
 onMounted(() => window.addEventListener('beforeunload', beforeUnload));
 onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
-onBeforeRouteLeave((to) => {
-  if (!dirty.value || to.path.endsWith('/preview')) return true;
-  return window.confirm('저장하지 않은 변경이 있습니다. 이 화면을 떠날까요?');
+// 이탈 확인: 화면에 붙은 라우터 가드 — onBeforeRouteLeave는 처음 레코드(/new)에만 걸려
+// 첫 저장 뒤 주소가 /:id/edit로 바뀌면 동작하지 않는다(독립 검토 Medium 2)
+let removeLeaveGuard: (() => void) | null = null;
+onMounted(() => {
+  removeLeaveGuard = router.beforeEach((to, from) => {
+    if (to.path === from.path || !dirty.value || to.path.endsWith('/preview')) return true;
+    return window.confirm('저장하지 않은 변경이 있습니다. 이 화면을 떠날까요?');
+  });
 });
+onBeforeUnmount(() => removeLeaveGuard?.());
 
 const fieldStatus = (field: string) => (errors.value[field] ? ('error' as const) : undefined);
 const errorList = computed(() => fieldOrder.value.filter((f) => errors.value[f]));
@@ -315,7 +325,7 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
 
       <div class="form-group">
         <div class="form-tit">
-          <span id="post-body-label">{{ template.bodyLabel }}<span v-if="template.bodyRequired" class="sr-only"> (필수)</span></span>
+          <span id="post-body-label">{{ template.bodyLabel }}<span v-if="template.bodyRequired" class="hanui-required"> (필수)</span></span>
         </div>
         <div id="post-body" class="form-conts" style="width: 100%">
           <ContentEditor
@@ -375,6 +385,7 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
 
     <Modal v-model:open="trashConfirm" title="휴지통으로 옮길까요?" size="sm">
       <p>'{{ form.title }}' 페이지가 공개 사이트에서 보이지 않게 됩니다. 메뉴나 다른 페이지에서 이 주소로 연결했다면 방문자는 "페이지를 찾을 수 없음"을 보게 됩니다. 휴지통에서 초안으로 복원할 수 있습니다.</p>
+      <p v-if="dirty" class="admin-modal-warn"><strong>저장하지 않은 변경은 사라집니다.</strong> 남기려면 취소하고 먼저 저장하세요.</p>
       <template #footer="{ close }">
         <Button size="medium" variant="tertiary" @click="close">취소</Button>
         <Button size="medium" :disabled="busy === 'trash'" @click="trash">휴지통으로 옮기기</Button>

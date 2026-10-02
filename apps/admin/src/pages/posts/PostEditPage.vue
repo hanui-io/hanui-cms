@@ -10,8 +10,8 @@
  * - 첨부는 고르는 즉시 업로드하고, 저장할 때 업로드된 항목만 글에 연결한다. 업로드 중에는 저장·게시를 막는다.
  * - 게시 전 본문 검사(content-check): 오류가 있으면 게시하지 않고 항목별로 해당 위치로 이동할 수 있게 한다(서버도 다시 검사).
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { Badge, Button, FormField, Input, Modal, Select, Spinner } from '@hanui/vue';
 import {
   ApiError,
@@ -53,8 +53,10 @@ const uploadImage = (file: File) => adminApi.uploadFile(file);
 
 /** 마지막으로 저장된 상태 — 변경 여부 판단 */
 const savedSnapshot = ref('');
+/** 비교용 본문 — 태그 사이 공백(코드 정리의 줄 나눔·들여쓰기)은 변경으로 보지 않는다 */
+const normalizeBody = (html: string) => html.replace(/>[ \t\n\r\f]+</g, '><').trim();
 const snapshot = () =>
-  JSON.stringify({ ...form.value, attachments: doneIds.value });
+  JSON.stringify({ ...form.value, bodyHtml: normalizeBody(form.value.bodyHtml), attachments: doneIds.value });
 const dirty = computed(() => snapshot() !== savedSnapshot.value);
 
 const errors = ref<Record<string, string>>({});
@@ -74,6 +76,11 @@ const boardOptions = computed(() => [
   { value: '', label: '게시판 선택' },
   ...boards.value.map((b) => ({ value: b.key, label: b.name })),
 ]);
+// 게시판을 바꾸면 그 게시판에 없는 분류는 비운다 (숨은 칸에 오류가 남지 않게 — 독립 검토 Low 2)
+watch(categories, (list) => {
+  if (form.value.category && !list.includes(form.value.category)) form.value.category = '';
+});
+
 const categoryOptions = computed(() => [
   { value: '', label: '분류 없음' },
   ...categories.value.map((c) => ({ value: c, label: c })),
@@ -228,8 +235,10 @@ const runAction = async (kind: 'unpublish' | 'restore', label: string, done: str
     const p = kind === 'unpublish'
       ? await adminApi.unpublishPost(post.value.id, post.value.version)
       : await adminApi.restorePost(post.value.id, post.value.version);
-    applyPost(p);
-    flash.show(done);
+    // 저장하지 않은 편집이 있으면 입력은 그대로 두고 상태·버전만 반영한다 (독립 검토 High 1)
+    if (dirty.value) post.value = p;
+    else applyPost(p);
+    flash.show(dirty.value ? `${done} 저장하지 않은 변경은 화면에 그대로 있습니다.` : done);
   } catch (error) {
     await handleError(error, label);
   } finally {
@@ -277,10 +286,16 @@ const beforeUnload = (event: BeforeUnloadEvent) => {
 };
 onMounted(() => window.addEventListener('beforeunload', beforeUnload));
 onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
-onBeforeRouteLeave((to) => {
-  if (!dirty.value || to.path.endsWith('/preview')) return true;
-  return window.confirm('저장하지 않은 변경이 있습니다. 이 화면을 떠날까요?');
+// 이탈 확인: 화면에 붙은 라우터 가드 — onBeforeRouteLeave는 처음 레코드(/new)에만 걸려
+// 첫 저장 뒤 주소가 /:id/edit로 바뀌면 동작하지 않는다(독립 검토 Medium 2)
+let removeLeaveGuard: (() => void) | null = null;
+onMounted(() => {
+  removeLeaveGuard = router.beforeEach((to, from) => {
+    if (to.path === from.path || !dirty.value || to.path.endsWith('/preview')) return true;
+    return window.confirm('저장하지 않은 변경이 있습니다. 이 화면을 떠날까요?');
+  });
 });
+onBeforeUnmount(() => removeLeaveGuard?.());
 
 const fieldStatus = (field: string) => (errors.value[field] ? ('error' as const) : undefined);
 const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
@@ -365,7 +380,7 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
 
       <div class="form-group">
         <div class="form-tit">
-          <span id="post-body-label">본문 <span class="sr-only">(필수)</span></span>
+          <span id="post-body-label">본문<span class="hanui-required"> (필수)</span></span>
         </div>
         <div id="post-body" class="form-conts" style="width: 100%">
           <ContentEditor
@@ -420,6 +435,7 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
 
     <Modal v-model:open="trashConfirm" title="휴지통으로 옮길까요?" size="sm">
       <p>'{{ form.title }}' 글이 공개 사이트에서 보이지 않게 됩니다. 휴지통에서 초안으로 복원할 수 있습니다.</p>
+      <p v-if="dirty" class="admin-modal-warn"><strong>저장하지 않은 변경은 사라집니다.</strong> 남기려면 취소하고 먼저 저장하세요.</p>
       <template #footer="{ close }">
         <Button size="medium" variant="tertiary" @click="close">취소</Button>
         <Button size="medium" :disabled="busy === 'trash'" @click="trash">휴지통으로 옮기기</Button>

@@ -56,7 +56,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return abortNavigation(createError({ statusCode: 404, message: '게시글을 찾을 수 없습니다.' }));
   }
   const post = usePostDetail(board.key, id);
-  if (!post.value) {
+  // 서버 렌더링·하이드레이션 때는 받아 둔 값을 쓰고, 브라우저에서 화면을 옮길 때는 새로 받는다
+  // (열어 둔 탭에서 게시 중단된 글·페이지가 계속 보이지 않게 — 독립 검토 Low 6)
+  const fresh = import.meta.client && !useNuxtApp().isHydrating;
+  if (!post.value || fresh) {
     try {
       post.value = await api.getPost(board.key, id);
     } catch (error) {

@@ -50,7 +50,7 @@ onMounted(async () => {
       empty-text="등록된 게시판이 없습니다."
     >
       <template #cell-key="{ value }">
-        <a :href="`${PUBLIC_SITE}/board/${value}`" target="_blank" rel="noopener" title="새 창 열림">/board/{{ value }}</a>
+        <a :href="`${PUBLIC_SITE}/board/${value}`" target="_blank" rel="noopener noreferrer">/board/{{ value }}<span class="sr-only">(새 창)</span></a>
       </template>
       <template #cell-listSize="{ value }">{{ value }}개</template>
       <template #cell-categories="{ value }">

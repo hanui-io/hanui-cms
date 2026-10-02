@@ -18,9 +18,9 @@ const status = ref('');
 const run = async () => {
   emit('run'); // 부모가 최신 본문으로 다시 계산
   shown.value = true;
-  const errorCount = props.issues.filter((i) => i.severity === 'error').length;
   status.value = '';
-  await nextTick();
+  await nextTick(); // 부모가 넘긴 결과가 갱신된 뒤에 센다 (이전 건수를 알리지 않게)
+  const errorCount = props.issues.filter((i) => i.severity === 'error').length;
   status.value = props.issues.length
     ? `게시 전 검사: 고칠 항목 ${errorCount}건, 권고 ${props.issues.length - errorCount}건`
     : '게시 전 검사: 기계적으로 확인할 수 있는 문제가 없습니다.';

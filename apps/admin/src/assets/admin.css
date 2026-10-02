@@ -103,7 +103,8 @@
 /* 편집기 — KRDS 입력창 토큰으로 맞춘다 (.form-conts가 내용 폭으로 줄어드는 구조라 폭을 지정) */
 .admin-editor {
   width: 100%;
-  border: var(--krds-light-border-width-variable-regular, 0.1rem) solid var(--krds-light-color-border-gray);
+  /* 입력 영역 경계는 KRDS 입력창 토큰(gray-60) — border-gray는 흰 배경 대비 2.01:1로 1.4.11 미달 */
+  border: var(--krds-light-border-width-variable-regular, 0.1rem) solid var(--krds-light-color-input-border);
   border-radius: var(--krds-radius-medium3);
   background-color: var(--krds-light-color-surface-white);
 }
@@ -312,4 +313,18 @@
   outline: 0.3rem solid var(--krds-light-color-border-warning, #c25700) !important;
   outline-offset: 0.2rem;
   transition: outline-color 0.3s;
+}
+
+.admin-modal-warn {
+  margin-top: var(--krds-gap-3);
+  color: var(--krds-light-color-text-danger);
+}
+
+/* 화면 이동 뒤 초점을 받는 제목 — 초점 윤곽선 대신 위치만 옮긴다 (마우스 사용자에게 테두리가 갑자기 보이지 않게) */
+main h1[tabindex='-1']:focus {
+  outline: none;
+}
+main h1[tabindex='-1']:focus-visible {
+  outline: 0.2rem solid var(--krds-light-color-border-primary);
+  outline-offset: 0.2rem;
 }

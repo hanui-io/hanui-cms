@@ -29,6 +29,6 @@ const ACCEPT = acceptOf('image', 'document');
     >
       <p class="form-hint">이미지(PNG·JPG·WebP)와 문서(PDF·HWP·HWPX·DOCX·XLSX), 파일당 20MB 이하. 게시 전에는 방문자가 내려받을 수 없습니다.</p>
     </FileUpload>
-    <p v-if="error" class="form-hint-invalid">{{ error }}</p>
+    <p v-if="error" id="post-attachments-error" class="form-hint-invalid" role="alert">{{ error }}</p>
   </div>
 </template>

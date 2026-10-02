@@ -86,6 +86,8 @@ const focusById = async (id: string) => {
 
 // ---------------- 순서 · 추가 · 빼기
 const moveGroup = async (index: number, delta: -1 | 1) => {
+  // 오류는 목록 위치로 붙어 있어 순서가 바뀌면 엉뚱한 칸을 가리킨다 — 지우고 저장할 때 다시 검사 (독립 검토 접근성 Medium 4)
+  errors.value = {};
   const list = groups.value;
   const target = index + delta;
   if (target < 0 || target >= list.length) return;
@@ -97,6 +99,8 @@ const moveGroup = async (index: number, delta: -1 | 1) => {
 };
 
 const moveItem = async (gi: number, index: number, delta: -1 | 1) => {
+  // 오류는 목록 위치로 붙어 있어 순서가 바뀌면 엉뚱한 칸을 가리킨다 — 지우고 저장할 때 다시 검사 (독립 검토 접근성 Medium 4)
+  errors.value = {};
   const items = groups.value[gi]!.items;
   const target = index + delta;
   if (target < 0 || target >= items.length) return;
@@ -108,6 +112,8 @@ const moveItem = async (gi: number, index: number, delta: -1 | 1) => {
 };
 
 const removeItem = async (gi: number, index: number) => {
+  // 오류는 목록 위치로 붙어 있어 순서가 바뀌면 엉뚱한 칸을 가리킨다 — 지우고 저장할 때 다시 검사 (독립 검토 접근성 Medium 4)
+  errors.value = {};
   const group = groups.value[gi]!;
   const [item] = group.items.splice(index, 1);
   await announce(`'${item!.label}' 항목을 메뉴에서 뺐습니다. 게시판·페이지는 그대로 있습니다.`);

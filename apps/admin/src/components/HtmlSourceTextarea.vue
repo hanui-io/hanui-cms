@@ -50,7 +50,7 @@ defineExpose({
   width: 100%;
   min-height: 42rem;
   padding: var(--krds-padding-5);
-  border: 0.1rem solid var(--krds-light-color-border-gray);
+  border: 0.1rem solid var(--krds-light-color-input-border);
   border-radius: var(--krds-radius-medium3);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 1.4rem;

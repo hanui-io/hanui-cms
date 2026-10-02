@@ -12,6 +12,8 @@
  */
 import { nextTick, onMounted, ref, useId, watch } from 'vue';
 import { FormField, Input } from '@hanui/vue';
+import { sanitizeHtml } from '@hanui-cms/api';
+import { parseDocument } from '../composables/htmlBody';
 
 const props = defineProps<{
   /** 정리된 본문 HTML */
@@ -25,6 +27,11 @@ const props = defineProps<{
   hint?: string;
   /** 영역 이름 — labelledby 대신 쓸 때 */
   label?: string;
+  /**
+   * 지금 원본(정리된 HTML)을 바로 돌려주는 함수 — 다른 편집기(소스)와 함께 쓸 때 준다.
+   * 초점이 들어올 때 최신 원본으로 다시 그리고, 내보내기 전에 원본이 그사이 바뀌었으면 반영하지 않는다(덮어쓰기 방지).
+   */
+  getLatest?: () => string;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [html: string] }>();
 
@@ -36,6 +43,11 @@ const notice = ref('');
 const images = ref<{ index: number; src: string; alt: string }[]>([]);
 /** 이 컴포넌트가 내보낸 값 — 다시 들어와도 다시 그리지 않는다(커서 유지) */
 let lastEmitted: string | null = null;
+/** 마지막으로 그린 원본 — 다른 편집기에서 원본이 바뀌었는지 판단 */
+let renderedFrom = '';
+
+/** 이미지 주소의 파일 이름(또는 끝부분) — 대체텍스트 칸 이름에 넣어 어떤 이미지인지 알린다 */
+const fileLabel = (src: string) => decodeURIComponent(src.split('/').pop() || src).slice(0, 40) || '주소 없음';
 
 const readImages = () => {
   images.value = Array.from(surfaceRef.value?.querySelectorAll('img') ?? []).map((img, index) => ({
@@ -71,9 +83,13 @@ const undecorate = (root: HTMLElement) => {
 const render = (html: string) => {
   if (!surfaceRef.value) return;
   surfaceRef.value.innerHTML = html;
+  renderedFrom = html;
   if (props.publicLook) decorate(surfaceRef.value);
-  // 편집 영역 안의 링크는 눌러도 이동하지 않게 (글자만 고친다)
-  surfaceRef.value.querySelectorAll('a').forEach((a) => a.setAttribute('draggable', 'false'));
+  // 편집 영역 안의 링크는 끌리지 않게 (원래 draggable이 있던 링크는 건드리지 않고, 붙인 것만 표시해 내보낼 때 뺀다)
+  surfaceRef.value.querySelectorAll('a:not([draggable])').forEach((a) => {
+    a.setAttribute('draggable', 'false');
+    a.setAttribute('data-ce-nodrag', '');
+  });
   readImages();
 };
 
@@ -84,11 +100,54 @@ const editing = () => !!surfaceRef.value && surfaceRef.value.contains(document.a
 watch(
   () => props.modelValue,
   (value) => {
-    if (value === lastEmitted) return;
+    if (value === lastEmitted) {
+      // 내가 내보낸 값이 돌아온 것 — 남아 있던 대기 값은 낡았다
+      pending = null;
+      return;
+    }
     if (editing()) pending = value;
     else render(value);
   }
 );
+/** 다른 편집기(소스)에서 바뀐 원본이 아직 반영되지 않았으면 최신 원본, 아니면 null */
+const staleLatest = () => {
+  const latest = props.getLatest?.();
+  return latest !== undefined && latest !== renderedFrom && latest !== lastEmitted ? latest : null;
+};
+const refreshIfStale = () => {
+  const latest = staleLatest();
+  if (latest !== null) render(latest);
+  pending = null;
+};
+/**
+ * 마우스: 다시 그려야 하면 브라우저 기본 처리(커서 놓기)를 막고, 다시 그린 뒤 클릭한 좌표에 직접 커서를 놓는다.
+ * (기본 처리에 맡기면 클릭한 글자 노드가 사라져 커서가 놓이지 않는다)
+ */
+const onMouseDown = (event: MouseEvent) => {
+  const latest = staleLatest();
+  if (latest === null || !surfaceRef.value) return;
+  event.preventDefault();
+  render(latest);
+  pending = null;
+  surfaceRef.value.focus({ preventScroll: true });
+  const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+  let range: Range | null = null;
+  if (doc.caretPositionFromPoint) {
+    const pos = doc.caretPositionFromPoint(event.clientX, event.clientY);
+    if (pos) {
+      range = document.createRange();
+      range.setStart(pos.offsetNode, pos.offset);
+    }
+  } else range = document.caretRangeFromPoint?.(event.clientX, event.clientY) ?? null;
+  if (range && surfaceRef.value.contains(range.startContainer)) {
+    range.collapse(true);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }
+};
+// 키보드로 들어올 때는 focusin에서 다시 그린다
+const onFocusIn = () => refreshIfStale();
 const onFocusOut = () => {
   if (pending !== null && pending !== lastEmitted) render(pending);
   pending = null;
@@ -96,10 +155,24 @@ const onFocusOut = () => {
 
 const sync = () => {
   if (!surfaceRef.value) return;
+  // 그사이 다른 편집기에서 원본이 바뀌었으면 덮어쓰지 않는다 — 최신으로 다시 그리고 알린다
+  if (props.getLatest) {
+    const latest = props.getLatest();
+    if (latest !== renderedFrom && latest !== lastEmitted) {
+      render(latest);
+      block('소스가 바뀌어 미리보기를 새로 그렸습니다. 방금 고친 글자는 반영되지 않았으니 다시 고쳐 주세요.');
+      return;
+    }
+  }
   const clone = surfaceRef.value.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('[draggable="false"]').forEach((el) => el.removeAttribute('draggable'));
+  clone.querySelectorAll('[data-ce-nodrag]').forEach((el) => {
+    el.removeAttribute('draggable');
+    el.removeAttribute('data-ce-nodrag');
+  });
   undecorate(clone);
-  lastEmitted = clone.innerHTML;
+  // 서버와 같은 정리·직렬화 형태로 내보낸다 — 직렬화 차이를 "원본이 바뀜"으로 오인하지 않게
+  lastEmitted = props.getLatest ? sanitizeHtml(clone.innerHTML, parseDocument).html : clone.innerHTML;
+  renderedFrom = lastEmitted;
   emit('update:modelValue', lastEmitted);
 };
 
@@ -244,6 +317,8 @@ defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath, root: () => su
       @click="onClick"
       @dragstart.prevent
       @focusout="onFocusOut"
+      @focusin="onFocusIn"
+      @mousedown="onMouseDown"
     ></div>
     <p :id="hintId" class="form-hint">
       {{ hint ?? '글자와 이미지 대체텍스트만 고칠 수 있습니다. 문단·제목·표 같은 구조는 바뀌지 않습니다. 구조를 바꾸려면 HTML 소스를 쓰세요.' }}
@@ -257,7 +332,7 @@ defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath, root: () => su
       <ul>
         <li v-for="img in images" :key="img.index">
           <img :src="img.src" alt="" class="admin-text-thumb" />
-          <FormField :id="`${uid}-alt-${img.index}`" :label="`이미지 ${img.index + 1}`" hint="꾸밈용 이미지면 비워 둡니다.">
+          <FormField :id="`${uid}-alt-${img.index}`" :label="`이미지 ${img.index + 1} 대체텍스트 (${fileLabel(img.src)})`" hint="꾸밈용 이미지면 비워 둡니다.">
             <Input :model-value="img.alt" @update:model-value="setAlt(img.index, $event)" />
           </FormField>
         </li>
@@ -270,7 +345,7 @@ defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath, root: () => su
 .admin-text-surface {
   min-height: 28rem;
   padding: var(--krds-padding-6);
-  border: 0.1rem solid var(--krds-light-color-border-gray);
+  border: 0.1rem solid var(--krds-light-color-input-border);
   border-radius: var(--krds-radius-medium3);
   border-bottom-width: 0.1rem;
 }

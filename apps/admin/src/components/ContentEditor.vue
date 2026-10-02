@@ -51,6 +51,8 @@ const html = computed({
   set: (value: string) => emit('update:modelValue', value),
 });
 const body = props.analysis ?? useHtmlBody(toRef(props, 'modelValue'));
+// 처음 방식을 정하기 전에 지연 없이 지금 본문으로 계산한다 (250ms 동안 간편 편집으로 잘못 열리지 않게 — 독립 검토 Medium 5)
+body.flush();
 const canSimple = computed(() => body.blockers.value.length === 0);
 
 // 처음 방식: 단순한 글이면 간편 편집, SI 구조가 있으면 텍스트 수정(운영자가 구조를 실수로 깨지 않게)
@@ -99,6 +101,12 @@ function formatCode() {
   const formatted = formatHtml(html.value, parseDocument);
   if (formatted !== html.value) html.value = formatted;
 }
+
+/** 기다리지 않고 지금 원본을 정리한 값 (미리보기 편집기가 덮어쓰기를 막는 데 쓴다) */
+const latestSanitized = () => {
+  body.flush();
+  return body.sanitized.value.html;
+};
 
 const report = computed(() => body.sanitized.value.report);
 const reportLines = computed(() => (hasChanges(report.value) ? describeReport(report.value) : []));
@@ -235,13 +243,16 @@ defineExpose({ focus, focusIssue, flush: body.flush });
             KRDS 클래스로 모양을 정하고 style 속성은 쓰지 않습니다(저장할 때 지워짐). 이미지는 파일을 올린 뒤 그 주소를 씁니다.
           </p>
         </div>
+        <!-- 텍스트 수정도 정리된 HTML만 그린다 (원본을 innerHTML로 넣지 않음 — 독립 검토 보안) -->
         <TextOnlyEditor
           v-else
           ref="textRef"
-          v-model="html"
+          :model-value="body.sanitized.value.html"
+          :get-latest="latestSanitized"
           :labelledby="labelledby"
           :describedby="describedby"
           :invalid="invalid"
+          @update:model-value="html = $event"
         />
       </div>
 
@@ -254,6 +265,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
           v-if="mode === 'source' && previewHtml"
           ref="previewEditRef"
           :model-value="body.sanitized.value.html"
+          :get-latest="latestSanitized"
           public-look
           label="본문 미리보기 — 글자를 고치면 HTML 소스에 반영됩니다"
           :labelledby="labelledby"
@@ -321,7 +333,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
   align-items: center;
   gap: var(--krds-gap-1);
   padding: var(--krds-padding-2) var(--krds-padding-4);
-  border: 0.1rem solid var(--krds-light-color-border-gray);
+  border: 0.1rem solid var(--krds-light-color-input-border);
   border-radius: var(--krds-radius-medium2);
   cursor: pointer;
   font-size: var(--krds-pc-font-size-body-small);
@@ -364,7 +376,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
   height: 100%;
   overflow: auto;
   padding: var(--krds-padding-6);
-  border: 0.2rem dashed var(--krds-light-color-border-gray);
+  border: 0.2rem dashed var(--krds-light-color-input-border);
   border-radius: var(--krds-radius-medium3);
 }
 .admin-ce-preview-body {

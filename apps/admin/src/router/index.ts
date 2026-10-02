@@ -1,4 +1,4 @@
-import { watch } from 'vue';
+import { nextTick, watch } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import type { AdminRole } from '@hanui-cms/api';
 import { useAuth } from '../composables/useAuth';
@@ -102,9 +102,19 @@ export const createAdminRouter = (history = createWebHistory()) => {
     }
   });
 
-  router.afterEach((to) => {
+  router.afterEach((to, from, failure) => {
     document.title = `${to.meta.title ?? '관리자'} | 관리자`;
     useFlash().onNavigate();
+    // 화면이 바뀌면 초점을 새 화면 제목(h1)으로 옮긴다 — 메뉴 링크가 다시 그려지며 초점을 잃고(BODY), 이동도 알 수 없던 문제(WCAG 2.4.3·4.1.3).
+    // 같은 화면 컴포넌트가 그대로인 이동(새 글 첫 저장 뒤 주소 변경, 목록의 검색·페이지)과 첫 진입에는 옮기지 않는다.
+    if (failure || !from.matched.length || to.path === from.path) return;
+    if (to.matched.at(-1)?.components?.default === from.matched.at(-1)?.components?.default) return;
+    void nextTick(() => {
+      const heading = document.querySelector<HTMLElement>('main h1');
+      if (!heading) return;
+      if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+      heading.focus();
+    });
   });
 
   return router;

@@ -104,6 +104,7 @@ const loaded = computed(() => (query.value.kind === 'page' ? trashedPages.value 
 const total = computed(() => (query.value.kind === 'page' ? (trashedPages.value?.length ?? 0) : (result.value?.total ?? 0)));
 
 const titleRef = ref<HTMLElement | null>(null);
+const failureRef = ref<HTMLElement | null>(null);
 
 const restore = async (row: TableRow) => {
   const id = Number(row.id);
@@ -133,6 +134,9 @@ const restore = async (row: TableRow) => {
         ? '다른 사용자가 이 글을 먼저 바꿨습니다. 목록을 새로 불러왔으니 다시 확인하세요.'
         : '복원하지 못했습니다. 잠시 후 다시 시도해 주세요.';
     await load();
+    // 누른 버튼이 처리 중 비활성으로 초점을 잃었으므로 안내로 옮긴다
+    await nextTick();
+    failureRef.value?.focus();
   } finally {
     restoring.value = null;
   }
@@ -164,7 +168,7 @@ const restore = async (row: TableRow) => {
     <div role="status" class="admin-list-status">
       <span v-if="loading && result" class="sr-only">목록을 새로 불러오는 중</span>
     </div>
-    <p v-if="failure" class="admin-alert" role="alert">{{ failure }}</p>
+    <p v-if="failure" ref="failureRef" class="admin-alert" role="alert" tabindex="-1">{{ failure }}</p>
     <p v-if="failed" class="admin-alert" role="alert">휴지통 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
     <Spinner v-else-if="!loaded" label="휴지통 목록을 불러오는 중" />
     <template v-else>

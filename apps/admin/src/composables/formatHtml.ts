@@ -8,7 +8,10 @@ const INLINE = new Set([
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const PRESERVE = new Set(['pre', 'textarea', 'script', 'style']);
 
-const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// HTML 공백(스페이스·탭·줄바꿈)만 공백으로 본다 — JS의 \s·trim()은 줄바꿈 없는 공백(&nbsp;)까지 지워 화면 간격이 사라진다
+const WS = /[ \t\n\r\f]+/g;
+const trimWs = (text: string) => text.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '');
+const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\u00a0/g, '&nbsp;');
 const escapeAttr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 const openTag = (el: Element) => {
@@ -26,12 +29,14 @@ const isInlineOnly = (el: Element): boolean => Array.from(el.childNodes).every((
 
 /** 글줄 안 내용 한 줄로 (공백은 한 칸으로) */
 const inline = (node: Node): string => {
-  if (node.nodeType === Node.TEXT_NODE) return escapeText((node.textContent ?? '').replace(/\s+/g, ' '));
+  if (node.nodeType === Node.TEXT_NODE) return escapeText((node.textContent ?? '').replace(WS, ' '));
   if (node.nodeType === Node.COMMENT_NODE) return `<!--${node.textContent}-->`;
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
   if (VOID.has(tag)) return openTag(el);
+  // 글줄 안에 있어도 pre 등은 공백을 그대로 둔다
+  if (PRESERVE.has(tag)) return el.outerHTML;
   return `${openTag(el)}${Array.from(el.childNodes).map(inline).join('')}</${tag}>`;
 };
 
@@ -43,7 +48,7 @@ export const formatHtml = (html: string, parse: (html: string) => Document, inde
     const pad = indentUnit.repeat(depth);
     let run = '';
     const flush = () => {
-      const text = run.replace(/\s+/g, ' ').trim();
+      const text = trimWs(run.replace(WS, ' '));
       if (text) lines.push(pad + text);
       run = '';
     };
@@ -61,7 +66,7 @@ export const formatHtml = (html: string, parse: (html: string) => Document, inde
       } else if (PRESERVE.has(tag)) {
         lines.push(pad + el.outerHTML);
       } else if (isInlineOnly(el)) {
-        lines.push(`${pad}${openTag(el)}${Array.from(el.childNodes).map(inline).join('').replace(/\s+/g, ' ').trim()}</${tag}>`);
+        lines.push(`${pad}${openTag(el)}${trimWs(Array.from(el.childNodes).map(inline).join('').replace(WS, ' '))}</${tag}>`);
       } else {
         lines.push(pad + openTag(el));
         block(el, depth + 1);

@@ -62,8 +62,8 @@ const logout = () => {
     >
       <template #actions>
         <div class="admin-topbar">
-          <a :href="PUBLIC_SITE" class="krds-btn small text" target="_blank" rel="noopener" title="새 창 열림">
-            홈페이지 보기 <i class="svg-icon ico-go" aria-hidden="true"></i>
+          <a :href="PUBLIC_SITE" class="krds-btn small text" target="_blank" rel="noopener noreferrer">
+            홈페이지 보기<span class="sr-only">(새 창)</span> <i class="svg-icon ico-go" aria-hidden="true"></i>
           </a>
           <a v-if="auth.user.value" href="/account" class="admin-user" :aria-current="route.path === '/account' ? 'page' : undefined">
             <strong>{{ auth.user.value.name }}</strong>

@@ -64,4 +64,20 @@ describe('formatHtml — HTML 코드 정리', () => {
   it('앞뒤 빈 문단은 빼고 가운데 빈 문단은 둔다', () => {
     expect(fmt('<p></p><h2>제목</h2><p></p><p>본문</p><p><br></p>')).toBe('<h2>제목</h2>\n<p></p>\n<p>본문</p>');
   });
+
+  it('줄바꿈 없는 공백(&nbsp;)과 간격용 문단은 그대로 둔다 (독립 검토 Medium 1)', () => {
+    expect(fmt('<p>a&nbsp;&nbsp;&nbsp;b</p>')).toBe('<p>a&nbsp;&nbsp;&nbsp;b</p>');
+    expect(fmt('<h2>제목</h2><p>&nbsp;</p><p>본문</p>')).toBe('<h2>제목</h2>\n<p>&nbsp;</p>\n<p>본문</p>');
+  });
+
+  it('글줄 요소 안의 pre도 공백을 그대로 둔다', () => {
+    expect(fmt('<p><span><pre>a\n  b</pre></span></p>')).toContain('<pre>a\n  b</pre>');
+  });
+
+  it('SI 형태(KRDS 클래스·중첩 표·글줄 요소 섞임)도 다시 정리하면 같다', () => {
+    const si =
+      '<div class="krds-section"><h2 class="sec-tit">안내</h2><div class="krds-table-wrap"><table class="tbl row"><caption>일정</caption><tbody><tr><th scope="row">개막</th><td><strong>10월</strong> 15일 <a href="/a">상세</a></td></tr></tbody></table></div><ul class="list"><li><span class="txt">하나</span></li></ul></div>';
+    const once = fmt(si);
+    expect(fmt(once)).toBe(once);
+  });
 });
