@@ -23,6 +23,7 @@ import type {
   AdminBoardInput,
   AdminAccount,
   AdminRole,
+  AuditEvent,
   AdminSiteSettings,
   SiteSettingsInput,
   AdminMenuGroup,
@@ -46,6 +47,7 @@ import { PAGE_TEMPLATES, validatePage, type PageTemplate } from '../page-templat
 import { validateMenu } from '../menu-validation.ts';
 import { SNS_KINDS, validateSettings, type SnsKind } from '../settings-validation.ts';
 import { checkPassword, validateAccount } from '../account-policy.ts';
+import { AUDIT_ACTIONS, type AuditAction, type AuditCategory } from '../audit-labels.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
 
@@ -530,6 +532,7 @@ const setCors = (req: IncomingMessage, res: ServerResponse) => {
 };
 
 const send = (res: ServerResponse, status: number, body?: unknown) => {
+  (res as AuditResponse).auditBody = body;
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(body === undefined ? '' : JSON.stringify(body));
 };
@@ -625,6 +628,104 @@ const publicDetail = (p: MockPost, content: PostContent, publishedAt: string): P
   attachments: content.attachments,
 });
 
+// ---------------------------------------------------------------- 변경 기록 (M12)
+// 응답이 끝날 때 한 곳에서 기록한다 — 성공한 변경 요청, 권한 거부(403), 로그인 결과.
+// 대상 이름은 응답 본문에서 필요한 칸만 꺼낸다(임시 비밀번호·토큰은 꺼내지 않는다). 조회(GET)는 기록하지 않는다.
+
+type AuditResponse = ServerResponse & {
+  auditBody?: unknown;
+  auditActor?: AuditEvent['actor'];
+  /** 핸들러가 남기는 바뀐 내용 요약 */
+  auditDetail?: string;
+  /** 로그인 시도 아이디 */
+  auditUsername?: string;
+};
+
+const auditLog: AuditEvent[] = [];
+let auditSeq = 1;
+
+const record = (event: Omit<AuditEvent, 'id' | 'at' | 'ip'>, req: IncomingMessage) => {
+  auditLog.push({ id: auditSeq++, at: new Date().toISOString(), ip: req.socket.remoteAddress ?? undefined, ...event });
+};
+
+type Body = Record<string, unknown>;
+const titled = (type: 'post' | 'page', body: Body) => ({ type, id: String(body.id), label: `${type === 'post' ? '게시글' : '페이지'} #${body.id} "${body.title}"` });
+
+const AUDIT_RULES: { method: string; pattern: RegExp; action: (m: RegExpMatchArray) => AuditAction; target: (m: RegExpMatchArray, body: Body) => AuditEvent['target'] }[] = [
+  { method: 'POST', pattern: /^\/api\/admin\/posts$/, action: () => 'post.create', target: (_m, b) => titled('post', b) },
+  { method: 'PUT', pattern: /^\/api\/admin\/posts\/\d+$/, action: () => 'post.save', target: (_m, b) => titled('post', b) },
+  { method: 'POST', pattern: /^\/api\/admin\/posts\/\d+\/(publish|unpublish|trash|restore)$/, action: (m) => `post.${m[1]}` as AuditAction, target: (_m, b) => titled('post', b) },
+  { method: 'PUT', pattern: /^\/api\/admin\/pages\/\d+$/, action: () => 'page.save', target: (_m, b) => titled('page', b) },
+  { method: 'POST', pattern: /^\/api\/admin\/pages\/\d+\/(publish|unpublish|trash|restore)$/, action: (m) => `page.${m[1]}` as AuditAction, target: (_m, b) => titled('page', b) },
+  { method: 'POST', pattern: /^\/api\/admin\/files$/, action: () => 'file.upload', target: (_m, b) => ({ type: 'file', id: String(b.id), label: String(b.name) }) },
+  { method: 'POST', pattern: /^\/api\/admin\/boards$/, action: () => 'board.create', target: (_m, b) => ({ type: 'board', id: String(b.key), label: `${b.name} (/board/${b.key})` }) },
+  { method: 'PUT', pattern: /^\/api\/admin\/boards\/[\w-]+$/, action: () => 'board.update', target: (_m, b) => ({ type: 'board', id: String(b.key), label: `${b.name} (/board/${b.key})` }) },
+  { method: 'PUT', pattern: /^\/api\/admin\/menu$/, action: () => 'menu.save', target: () => ({ type: 'menu', label: '공개 메뉴' }) },
+  { method: 'PUT', pattern: /^\/api\/admin\/settings$/, action: () => 'settings.save', target: () => ({ type: 'settings', label: '사이트 설정' }) },
+  {
+    method: 'POST',
+    pattern: /^\/api\/admin\/users$/,
+    action: () => 'account.create',
+    target: (_m, b) => {
+      const a = b.account as AdminAccount;
+      return { type: 'account', id: String(a.id), label: `${a.name} (${a.username})` };
+    },
+  },
+  {
+    method: 'PUT',
+    pattern: /^\/api\/admin\/users\/\d+$/,
+    action: () => 'account.update',
+    target: (_m, b) => ({ type: 'account', id: String(b.id), label: `${b.name} (${b.username})` }),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/admin\/users\/\d+\/reset-password$/,
+    action: () => 'account.reset-password',
+    target: (_m, b) => {
+      const a = b.account as AdminAccount;
+      return { type: 'account', id: String(a.id), label: `${a.name} (${a.username})` };
+    },
+  },
+  { method: 'POST', pattern: /^\/api\/admin\/account\/password$/, action: () => 'password.change', target: () => undefined },
+];
+
+const auditOnFinish = (req: IncomingMessage, res: AuditResponse, path: string, method: string) => {
+  const status = res.statusCode;
+  const body = (res.auditBody ?? {}) as Body;
+
+  if (path === '/api/admin/auth/login' && method === 'POST') {
+    const username = res.auditUsername ?? '';
+    if (status === 200) {
+      const u = body.user as AdminUser;
+      return record({ actor: { id: u.id, username: u.username, name: u.name }, action: 'login', result: 'success' }, req);
+    }
+    const action: AuditAction = status === 429 ? 'login.locked' : status === 403 ? 'login.inactive' : 'login.failed';
+    return record({ actor: username ? { username } : null, action, result: status === 401 ? 'failure' : 'denied' }, req);
+  }
+  if (path === '/api/admin/auth/logout') {
+    if (res.auditActor) record({ actor: res.auditActor, action: 'logout', result: 'success' }, req);
+    return;
+  }
+  if (status === 403 && res.auditActor) {
+    return record(
+      { actor: res.auditActor, action: 'access.denied', result: 'denied', target: { type: 'request', label: `${method} ${path}` }, detail: String(body.message ?? '') },
+      req
+    );
+  }
+  if (status < 200 || status >= 300 || method === 'GET') return;
+  for (const rule of AUDIT_RULES) {
+    const m = rule.method === method ? path.match(rule.pattern) : null;
+    if (!m) continue;
+    return record(
+      { actor: res.auditActor ?? null, action: rule.action(m), result: 'success', target: rule.target(m, body), ...(res.auditDetail ? { detail: res.auditDetail } : {}) },
+      req
+    );
+  }
+};
+
+/** 조회 필터 — 날짜는 한국 시간 기준 */
+const kstDate = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600000).toISOString().slice(0, 10);
+
 // ---------------------------------------------------------------- 라우팅
 
 const server = createServer(async (req, res) => {
@@ -632,6 +733,7 @@ const server = createServer(async (req, res) => {
   const path = url.pathname;
   const method = req.method ?? 'GET';
   setCors(req, res);
+  res.on('finish', () => auditOnFinish(req, res as AuditResponse, path, method));
   if (method === 'OPTIONS') return send(res, 204);
 
   // ---------- 공개 API (공개본만)
@@ -709,6 +811,7 @@ const server = createServer(async (req, res) => {
   if (method === 'POST' && path === '/api/admin/auth/login') {
     const body = await readJson(req);
     const fail = { message: '아이디 또는 비밀번호가 올바르지 않습니다.' };
+    (res as AuditResponse).auditUsername = String(body.username ?? '').slice(0, 40);
     const account = users.find((u) => u.username === String(body.username ?? ''));
     if (!account) return send(res, 401, fail);
     const now = Date.now();
@@ -736,6 +839,8 @@ const server = createServer(async (req, res) => {
   }
 
   if (method === 'POST' && path === '/api/admin/auth/logout') {
+    const leaving = authUser(req).user;
+    if (leaving) (res as AuditResponse).auditActor = { id: leaving.id, username: leaving.username, name: leaving.name };
     res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`);
     return send(res, 204);
   }
@@ -746,6 +851,7 @@ const server = createServer(async (req, res) => {
   if (!session.user) return send(res, 401, { message: session.reason });
   const me = session.user;
   const user = toSessionUser(me);
+  (res as AuditResponse).auditActor = { id: me.id, username: me.username, name: me.name };
 
   if (method === 'GET' && path === '/api/admin/auth/me') return send(res, 200, user);
 
@@ -826,6 +932,13 @@ const server = createServer(async (req, res) => {
           message: '마지막 기관 관리자는 강등하거나 비활성화할 수 없습니다. 다른 계정을 먼저 기관 관리자로 지정하세요.',
         });
       }
+      const ROLE_NAME: Record<string, string> = { admin: '기관 관리자', editor: '콘텐츠 담당자' };
+      const changes = [
+        target.name !== input.name ? `이름: ${target.name} → ${input.name}` : '',
+        target.role !== input.role ? `역할: ${ROLE_NAME[target.role]} → ${ROLE_NAME[input.role]}` : '',
+        target.active !== input.active ? `사용: ${target.active ? '사용 중' : '사용 중지'} → ${input.active ? '사용 중' : '사용 중지'}` : '',
+      ].filter(Boolean);
+      (res as AuditResponse).auditDetail = changes.length ? changes.join(', ') : '바뀐 내용 없음';
       const deactivated = target.active && !input.active;
       target.name = input.name;
       target.role = input.role as AdminRole;
@@ -1013,6 +1126,38 @@ const server = createServer(async (req, res) => {
       post.status = 'draft';
       return touch();
     }
+  }
+
+  // ---- 변경 기록 조회 (기관 관리자만, 수정·삭제 API 없음)
+  if (path === '/api/admin/audit' || path.startsWith('/api/admin/audit/')) {
+    if (me.role !== 'admin') return send(res, 403, { message: '변경 기록 조회 권한이 없습니다.' });
+    if (method !== 'GET' || path !== '/api/admin/audit') return send(res, 405, { message: '변경 기록은 고치거나 지울 수 없습니다.' });
+    const q = url.searchParams;
+    const category = q.get('category') as AuditCategory | null;
+    const actor = (q.get('actor') ?? '').trim().toLowerCase();
+    const result = q.get('result');
+    const from = q.get('from') ?? '';
+    const to = q.get('to') ?? '';
+    const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
+    const size = Math.min(100, Math.max(1, Number(q.get('size') ?? 30) || 30));
+    const matched = auditLog
+      .filter(
+        (e) =>
+          (!category || AUDIT_ACTIONS[e.action].category === category) &&
+          (!actor || (e.actor?.username ?? '').toLowerCase().includes(actor) || (e.actor?.name ?? '').toLowerCase().includes(actor)) &&
+          (!result || e.result === result) &&
+          (!from || kstDate(e.at) >= from) &&
+          (!to || kstDate(e.at) <= to)
+      )
+      .slice()
+      .reverse();
+    return send(res, 200, {
+      items: matched.slice((page - 1) * size, page * size),
+      page,
+      size,
+      total: matched.length,
+      totalPages: Math.max(1, Math.ceil(matched.length / size)),
+    });
   }
 
   // ---- 사이트 설정 (기관 관리자만)

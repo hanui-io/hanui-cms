@@ -2,6 +2,8 @@ import { ApiError } from './client';
 import type { Attachment, PageResult, PublicPage, PublicPostDetail } from './types';
 import type { ContentIssue } from './content-check';
 import type {
+  AuditEvent,
+  AuditQuery,
   AdminAccount,
   AccountCreateInput,
   AccountIssueResult,
@@ -154,6 +156,16 @@ export const createAdminApi = (
     /** 비밀번호 초기화 — 기존 세션을 끊고 임시 비밀번호를 한 번만 돌려준다 */
     resetPassword: (id: number, version: number) =>
       request<AccountIssueResult>('POST', `/api/admin/users/${id}/reset-password`, { version }),
+
+    // ---- 변경 기록 (기관 관리자, 조회만)
+    listAudit(query: AuditQuery = {}) {
+      const params = new URLSearchParams();
+      Object.entries(query).forEach(([k, v]) => {
+        if (v !== undefined && v !== '') params.set(k, String(v));
+      });
+      const qs = params.toString();
+      return request<PageResult<AuditEvent>>('GET', `/api/admin/audit${qs ? `?${qs}` : ''}`);
+    },
 
     // ---- 사이트 설정 (기관 관리자)
     getSettings: () => request<AdminSiteSettings>('GET', '/api/admin/settings'),

@@ -61,6 +61,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/menus', component: () => import('../pages/MenuSettingsPage.vue'), meta: { title: '메뉴 설정', roles: ['admin'] } },
   { path: '/settings', component: () => import('../pages/SettingsPage.vue'), meta: { title: '사이트 설정', roles: ['admin'] } },
   { path: '/users', component: () => import('../pages/users/UserListPage.vue'), meta: { title: '계정 목록', roles: ['admin'] } },
+  { path: '/audit', component: () => import('../pages/AuditPage.vue'), meta: { title: '변경 기록', roles: ['admin'] } },
   { path: '/account', component: () => import('../pages/AccountPage.vue'), meta: { title: '내 계정' } },
   { path: '/users/new', component: () => import('../pages/users/UserFormPage.vue'), meta: { title: '계정 발급', roles: ['admin'] } },
   {

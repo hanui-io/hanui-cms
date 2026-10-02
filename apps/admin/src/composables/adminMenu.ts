@@ -32,6 +32,7 @@ export const adminMenu: AdminMenuItem[] = [
   { label: '메뉴설정', path: '/menus', roles: ['admin'] },
   { label: '환경설정', path: '/settings', roles: ['admin'] },
   { label: '계정관리', path: '/users', roles: ['admin'] },
+  { label: '변경 기록', path: '/audit', roles: ['admin'] },
 ];
 
 /** 역할에 맞게 메뉴를 거른다 (하위가 모두 빠진 분류도 뺀다) */

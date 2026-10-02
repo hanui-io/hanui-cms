@@ -36,7 +36,7 @@ describe('관리자 라우터 접근 제어', () => {
   it('담당자는 관리자 전용 메뉴(게시판 추가·환경설정·계정관리)에 들어갈 수 없다', async () => {
     await loginAs('editor');
     const router = createAdminRouter(createMemoryHistory());
-    for (const path of ['/boards/new', '/boards/notices/edit', '/settings', '/users', '/menus']) {
+    for (const path of ['/boards/new', '/boards/notices/edit', '/settings', '/users', '/menus', '/audit']) {
       await router.push(path);
       expect(router.currentRoute.value.path).toBe('/forbidden');
     }

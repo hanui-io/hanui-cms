@@ -2,6 +2,7 @@ import type { Attachment } from './types';
 import type { ContentIssue } from './content-check';
 import type { PageTemplate } from './page-templates';
 import type { SnsKind } from './settings-validation';
+import type { AuditAction, AuditCategory } from './audit-labels';
 
 /**
  * 관리자 API 계약. 권한 기준: docs/project-notes/sitemap-and-permissions.md §3
@@ -269,4 +270,34 @@ export interface AccountIssueResult {
 export interface PasswordChangeInput {
   currentPassword: string;
   newPassword: string;
+}
+
+// ------------------------------------------------------------------ 변경 기록 (M12, 기관 관리자 조회 전용 — 수정·삭제 없음)
+
+export interface AuditEvent {
+  id: number;
+  /** ISO 8601 */
+  at: string;
+  /** 수행자 (로그인 실패 등은 입력한 아이디만) */
+  actor: { id?: number; username: string; name?: string } | null;
+  action: AuditAction;
+  /** 대상 (예: 게시글 #32 "행사 안내", 계정 kimstaff) */
+  target?: { type: 'post' | 'page' | 'board' | 'account' | 'menu' | 'settings' | 'file' | 'request'; id?: string; label: string };
+  result: 'success' | 'denied' | 'failure';
+  /** 바뀐 내용 요약 (비밀번호·토큰은 넣지 않는다) */
+  detail?: string;
+  /** 요청한 주소 (mock은 로컬 주소) */
+  ip?: string;
+}
+
+export interface AuditQuery {
+  category?: AuditCategory;
+  /** 수행자 아이디 (일부 일치) */
+  actor?: string;
+  result?: AuditEvent['result'];
+  /** YYYY-MM-DD (한국 시간) */
+  from?: string;
+  to?: string;
+  page?: number;
+  size?: number;
 }
