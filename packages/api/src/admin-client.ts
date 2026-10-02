@@ -2,6 +2,8 @@ import { ApiError } from './client';
 import type { Attachment, PageResult, PublicPage, PublicPostDetail } from './types';
 import type { ContentIssue } from './content-check';
 import type {
+  AdminSiteSettings,
+  SiteSettingsInput,
   AdminMenu,
   AdminMenuSaveInput,
   AdminPage,
@@ -132,6 +134,11 @@ export const createAdminApi = (
     // ---- 메뉴 설정 (기관 관리자)
     getMenu: () => request<AdminMenu>('GET', '/api/admin/menu'),
     saveMenu: (input: AdminMenuSaveInput) => request<AdminMenu>('PUT', '/api/admin/menu', input),
+
+    // ---- 사이트 설정 (기관 관리자)
+    getSettings: () => request<AdminSiteSettings>('GET', '/api/admin/settings'),
+    saveSettings: (input: SiteSettingsInput & { version: number }) =>
+      request<AdminSiteSettings>('PUT', '/api/admin/settings', input),
   };
 };
 

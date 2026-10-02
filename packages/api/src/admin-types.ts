@@ -1,6 +1,7 @@
 import type { Attachment } from './types';
 import type { ContentIssue } from './content-check';
 import type { PageTemplate } from './page-templates';
+import type { SnsKind } from './settings-validation';
 
 /**
  * 관리자 API 계약. 권한 기준: docs/project-notes/sitemap-and-permissions.md §3
@@ -201,4 +202,30 @@ export interface AdminMenu {
 export interface AdminMenuSaveInput {
   groups: AdminMenuGroup[];
   version: number;
+}
+
+// ------------------------------------------------------------------ 사이트 설정 (M09, 기관 관리자)
+// 푸터 바로가기·정책 링크는 납품 구성 값이다. 로고 대체텍스트는 기관명을 쓴다.
+
+export interface SiteSettingsInput {
+  /** 기관명 — 로고 대체텍스트·문서 제목 */
+  name: string;
+  /** 로고 이미지 (업로드 API 결과). 없으면 KRDS 기본 로고 */
+  logo: Attachment | null;
+  address: string;
+  /** 대표전화 */
+  phone: string;
+  /** 운영시간 안내 (예: 평일 09시~18시) */
+  hours: string;
+  fax: string;
+  copyright: string;
+  /** 운영기관 식별 문구 */
+  identifier: string;
+  sns: { kind: SnsKind; url: string }[];
+}
+
+export interface AdminSiteSettings extends SiteSettingsInput {
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
 }

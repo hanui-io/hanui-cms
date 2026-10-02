@@ -78,6 +78,17 @@ export interface PublicMenuNode {
   children?: PublicMenuNode[];
 }
 
+/** 공개 기관 정보 (사이트 설정 M09 결과) — site-config SiteConfig의 해당 필드와 같은 모양 */
+export interface PublicSite {
+  name: string;
+  logoSrc?: string;
+  address: string;
+  contacts: { title: string; note?: string }[];
+  copyright: string;
+  identifier?: string;
+  sns: { label: string; href: string; icon: 'instagram' | 'youtube' | 'sns-x' | 'facebook' | 'blog' }[];
+}
+
 export interface PageResult<T> {
   items: T[];
   /** 1부터 */

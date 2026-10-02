@@ -7,9 +7,11 @@ setPageTitle('홈');
 useHead({ title: site.name });
 
 const api = usePublicApi();
-const { data: recent, error } = await useAsyncData('home-recent-notices', () =>
-  api.listPosts('notices', { size: 5 })
-);
+// 공개 목록 1쪽은 상단고정 글을 맨 위에 따로 붙인다(number 0) — 홈 "최근 공지"는 최신순만 보여 중복을 뺀다
+const { data: recent, error } = await useAsyncData('home-recent-notices', async () => {
+  const result = await api.listPosts('notices', { size: 5 });
+  return { ...result, items: result.items.filter((post) => post.number !== 0) };
+});
 </script>
 
 <template>

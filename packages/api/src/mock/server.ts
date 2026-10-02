@@ -16,10 +16,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import type { Attachment, PageResult, PublicMenuNode, PublicPage, PublicPostDetail, PublicPostSummary } from '../types.ts';
+import type { Attachment, PageResult, PublicMenuNode, PublicPage, PublicSite, PublicPostDetail, PublicPostSummary } from '../types.ts';
 import type {
   AdminBoard,
   AdminBoardInput,
+  AdminSiteSettings,
+  SiteSettingsInput,
   AdminMenuGroup,
   AdminMenuItem,
   MenuTargetInfo,
@@ -39,6 +41,7 @@ import { checkFile, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
 import { PAGE_TEMPLATES, validatePage, type PageTemplate } from '../page-templates.ts';
 import { validateMenu } from '../menu-validation.ts';
+import { SNS_KINDS, validateSettings, type SnsKind } from '../settings-validation.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
 
@@ -373,6 +376,35 @@ const toPublicMenu = (): PublicMenuNode[] =>
     }))
     .filter((g) => g.children.length > 0);
 
+// ---- 사이트 설정 (M09). 가상 기관 — 실제 기관명·주소가 아니다
+const settings: AdminSiteSettings = {
+  name: '한울진흥원(가상)',
+  logo: null,
+  address: '(00000) 가상시 예시로 123 한울진흥원',
+  phone: '000-0000-0000',
+  hours: '평일 09시~18시',
+  fax: '000-0000-0001',
+  copyright: '© 한울진흥원(가상). All rights reserved.',
+  identifier: '',
+  sns: [],
+  version: 1,
+  updatedAt: '2026-09-01T00:00:00.000Z',
+  updatedBy: '김관리',
+};
+
+const toPublicSite = (): PublicSite => ({
+  name: settings.name,
+  ...(settings.logo ? { logoSrc: settings.logo.url } : {}),
+  address: settings.address,
+  contacts: [
+    { title: `대표전화 ${settings.phone}`, ...(settings.hours ? { note: `(${settings.hours})` } : {}) },
+    ...(settings.fax ? [{ title: `팩스 ${settings.fax}` }] : []),
+  ],
+  copyright: settings.copyright,
+  ...(settings.identifier ? { identifier: settings.identifier } : {}),
+  sns: settings.sns.map((s) => ({ label: SNS_KINDS[s.kind], href: s.url, icon: s.kind })),
+});
+
 const withCount = (b: Omit<AdminBoard, 'postCount'>): AdminBoard => ({
   ...b,
   postCount: posts.filter((p) => p.board === b.key && p.status !== 'trashed').length,
@@ -482,6 +514,7 @@ const toContent = (body: Record<string, unknown>, attachments: Attachment[]): Po
 const usesFile = (content: { attachments: Attachment[]; bodyHtml: string }, id: string) =>
   content.attachments.some((f) => f.id === id) || content.bodyHtml.includes(`/files/${id}"`);
 const isPublicFile = (id: string) =>
+  settings.logo?.id === id ||
   posts.some((p) => p.status === 'published' && p.published && usesFile(p.published, id)) ||
   pages.some((p) => isLivePage(p) && usesFile(p.published!, id));
 
@@ -563,6 +596,7 @@ const server = createServer(async (req, res) => {
   }
 
   if (method === 'GET' && path === '/api/public/menu') return send(res, 200, toPublicMenu());
+  if (method === 'GET' && path === '/api/public/site') return send(res, 200, toPublicSite());
 
   if (method === 'GET' && path === '/api/public/pages') {
     const pagePath = (url.searchParams.get('path') ?? '').replace(/^\/+|\/+$/g, '');
@@ -785,6 +819,41 @@ const server = createServer(async (req, res) => {
       // 복원은 초안으로 — 자동 재게시하지 않는다
       post.status = 'draft';
       return touch();
+    }
+  }
+
+  // ---- 사이트 설정 (기관 관리자만)
+  if (path === '/api/admin/settings') {
+    if (user.role !== 'admin') return send(res, 403, { message: '사이트 설정 권한이 없습니다.' });
+    if (method === 'GET') return send(res, 200, settings);
+    if (method === 'PUT') {
+      const body = await readJson(req);
+      if (Number(body.version) !== settings.version) {
+        return send(res, 409, { message: '다른 관리자가 먼저 설정을 저장했습니다. 최신 설정을 불러온 뒤 다시 바꾸세요.' });
+      }
+      const text = (key: string) => String(body[key] ?? '').trim();
+      const logoId = (body.logo as { id?: unknown } | null)?.id;
+      const logo = logoId ? files.get(String(logoId)) : undefined;
+      const input: SiteSettingsInput = {
+        name: text('name'),
+        logo: logo ? toAttachment(logo) : null,
+        address: text('address'),
+        phone: text('phone'),
+        hours: text('hours'),
+        fax: text('fax'),
+        copyright: text('copyright'),
+        identifier: text('identifier'),
+        sns: (Array.isArray(body.sns) ? body.sns : []).map((item) => ({
+          kind: String((item as { kind?: unknown }).kind) as SnsKind,
+          url: String((item as { url?: unknown }).url ?? '').trim(),
+        })),
+      };
+      const fieldErrors = validateSettings(input);
+      if (logoId && !logo) fieldErrors.logo = '로고 파일을 다시 올리세요.';
+      else if (logo && !logo.mimeType.startsWith('image/')) fieldErrors.logo = '로고는 이미지 파일만 쓸 수 있습니다.';
+      if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+      Object.assign(settings, input, { version: settings.version + 1, updatedAt: new Date().toISOString(), updatedBy: user.name });
+      return send(res, 200, settings);
     }
   }
 

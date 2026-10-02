@@ -86,6 +86,8 @@ watch(
       :policies="site.policies"
       :copyright="site.copyright"
       :identifier="site.identifier"
+      :identifier-logo-text="site.name"
+      :identifier-logo-src="site.logoSrc"
     />
   </div>
 </template>
