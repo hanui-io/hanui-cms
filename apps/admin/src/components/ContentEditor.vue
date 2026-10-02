@@ -43,17 +43,35 @@ const canSimple = computed(() => body.blockers.value.length === 0);
 // 처음 방식: 단순한 글이면 간편 편집, SI 구조가 있으면 텍스트 수정(운영자가 구조를 실수로 깨지 않게)
 const mode = ref<Mode>(canSimple.value ? 'simple' : 'text');
 const layout = ref<Layout>('split');
+const MODES: Mode[] = ['simple', 'source', 'text'];
 const MODE_LABEL: Record<Mode, string> = { simple: '간편 편집', source: 'HTML 소스', text: '텍스트 수정' };
+
+// ---------------- 탭 키보드 (WAI-ARIA 탭: 방향키·Home·End로 이동, Enter·Space로 선택 — 편집기가 바뀌므로 수동 선택)
+const focusedTab = ref<Mode>(mode.value);
+watch(mode, (m) => (focusedTab.value = m));
+const tabRefs = ref<HTMLButtonElement[]>([]);
+const onTabKeydown = (event: KeyboardEvent) => {
+  const index = MODES.indexOf(focusedTab.value);
+  const next: Record<string, number> = {
+    ArrowRight: (index + 1) % MODES.length,
+    ArrowLeft: (index - 1 + MODES.length) % MODES.length,
+    Home: 0,
+    End: MODES.length - 1,
+  };
+  if (!(event.key in next)) return;
+  event.preventDefault();
+  focusedTab.value = MODES[next[event.key]!]!;
+  tabRefs.value[next[event.key]!]?.focus();
+};
 const LAYOUT_LABEL: Record<Layout, string> = { split: '나란히', edit: '편집만', preview: '미리보기만' };
 
 /** 다른 방식으로 바꿀 때 지금 입력을 바로 반영한다 */
 const switchMode = async (next: Mode) => {
-  if (next === 'simple' && !canSimple.value) return;
+  if (props.readonly || (next === 'simple' && !canSimple.value) || next === mode.value) return;
   body.flush();
   mode.value = next;
   if (layout.value === 'preview') layout.value = 'split';
-  await nextTick();
-  focus();
+  // 탭에 초점을 둔다 (편집기로 자동 이동하면 탭을 둘러보는 키보드 사용자가 길을 잃는다)
 };
 
 // 간편 편집 중 SI 구조가 생기는 일은 없지만, 외부에서 값이 바뀌면(최신 내용 불러오기 등) 다시 판단한다
@@ -133,23 +151,32 @@ defineExpose({ focus, focusIssue, flush: body.flush });
 <template>
   <div class="admin-content-editor">
     <div class="admin-ce-controls">
-      <fieldset class="admin-ce-group">
-        <legend class="sr-only">편집 방식</legend>
-        <span class="admin-ce-group-label" aria-hidden="true">편집 방식</span>
-        <label v-for="m in (['simple', 'source', 'text'] as Mode[])" :key="m" class="admin-ce-option" :class="{ 'is-on': mode === m, 'is-disabled': m === 'simple' && !canSimple }">
-          <input
-            type="radio"
-            name="ce-mode"
-            :value="m"
-            :checked="mode === m"
-            :disabled="readonly || (m === 'simple' && !canSimple)"
-            :aria-describedby="m === 'simple' && !canSimple ? 'ce-simple-blocked' : undefined"
-            @change="switchMode(m)"
-          />
-          {{ MODE_LABEL[m] }}
-        </label>
-      </fieldset>
-      <fieldset v-if="mode !== 'text'" class="admin-ce-group">
+      <!-- KRDS 탭(.krds-tab-area .tab.line). 원본은 role=tab을 li에 두고 그 안의 button에 초점이 가므로, 역할과 초점이 같은 button에 두도록 보완 -->
+      <div class="krds-tab-area admin-ce-tabs">
+        <div class="tab line">
+          <ul role="tablist" aria-label="편집 방식" @keydown="onTabKeydown">
+            <li v-for="m in MODES" :key="m" role="presentation" :class="{ active: mode === m }">
+              <button
+                :id="`ce-tab-${m}`"
+                ref="tabRefs"
+                type="button"
+                class="btn-tab"
+                role="tab"
+                :aria-selected="mode === m ? 'true' : 'false'"
+                aria-controls="ce-panel"
+                :tabindex="focusedTab === m ? 0 : -1"
+                :aria-disabled="readonly || (m === 'simple' && !canSimple) ? 'true' : undefined"
+                :aria-describedby="m === 'simple' && !canSimple ? 'ce-simple-blocked' : undefined"
+                @click="switchMode(m)"
+                @focus="focusedTab = m"
+              >
+                {{ MODE_LABEL[m] }}
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <fieldset v-if="mode !== 'text'" class="admin-ce-group admin-ce-layout">
         <legend class="sr-only">미리보기 배치</legend>
         <span class="admin-ce-group-label" aria-hidden="true">보기</span>
         <label v-for="l in (['split', 'edit', 'preview'] as Layout[])" :key="l" class="admin-ce-option" :class="{ 'is-on': layout === l }">
@@ -163,7 +190,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
       간편 편집을 쓸 수 없습니다(열면 구조가 사라집니다). HTML 소스나 텍스트 수정을 쓰세요.
     </p>
 
-    <div :class="['admin-ce-panes', `is-${mode === 'text' ? 'edit' : layout}`]">
+    <div id="ce-panel" role="tabpanel" :aria-labelledby="`ce-tab-${mode}`" :class="['admin-ce-panes', `is-${mode === 'text' ? 'edit' : layout}`]">
       <div v-if="showEditor" class="admin-ce-edit">
         <RichEditor
           v-if="mode === 'simple'"
@@ -234,9 +261,26 @@ defineExpose({ focus, focusIssue, flush: body.flush });
 .admin-ce-controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
   gap: var(--krds-gap-5);
 }
+.admin-ce-tabs {
+  /* KRDS 탭 영역은 기본 100% 폭 — 내용 폭만 쓰고 오른쪽에 보기 전환을 둔다 */
+  width: auto;
+  flex: 0 1 auto;
+}
+.admin-ce-tabs .btn-tab[aria-disabled='true'] {
+  color: var(--krds-tab--button-color-text-disabled);
+  cursor: not-allowed;
+}
+.admin-ce-layout {
+  padding-bottom: var(--krds-gap-2);
+}
 .admin-ce-group {
+  /* KRDS 기본 fieldset은 min-width: 100% */
+  width: auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--krds-gap-2);
