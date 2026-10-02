@@ -66,7 +66,9 @@ export const PAGE_TEMPLATES: Record<PageTemplate, PageTemplateDef> = {
 export const PAGE_TITLE_MAX = 200;
 
 /** 본문이 비었는지 (게시글 isEmptyBody와 같다) */
-const isEmptyBody = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '') === '';
+const isEmptyBody = (html: string) =>
+  // 이미지·표가 있으면 글자가 없어도 내용이 있는 본문이다 (포스터 한 장짜리 공지 등 — 대체텍스트는 게시 전 검사가 확인)
+  !/<(img|table)\b/i.test(html) && html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '') === '';
 
 /** 받침에 따라 목적격 조사(을/를)를 붙인다 — "주소를", "본문을" */
 const withObject = (word: string) => {

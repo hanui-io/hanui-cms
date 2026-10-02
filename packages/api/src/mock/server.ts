@@ -41,7 +41,7 @@ import type {
 } from '../admin-types.ts';
 import { validateBoardInput } from '../board-validation.ts';
 import { validatePost } from '../post-validation.ts';
-import { checkFile, extensionOf } from '../file-policy.ts';
+import { checkFile, checkSignature, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
 import { sanitizeHtml } from '../html-policy.ts';
 import { parseHTML } from 'linkedom';
@@ -80,8 +80,6 @@ interface MockUser {
   hash: string;
   /** 올리면 기존 토큰이 모두 무효 */
   sessionVersion: number;
-  failedCount: number;
-  lockedUntil?: number;
   lastLoginAt?: string;
   createdAt: string;
   version: number;
@@ -116,7 +114,6 @@ const makeUser = (id: number, username: string, password: string, name: string, 
     salt: '',
     hash: '',
     sessionVersion: 1,
-    failedCount: 0,
     createdAt: '2026-09-01T00:00:00.000Z',
     version: 1,
   };
@@ -127,6 +124,10 @@ const makeUser = (id: number, username: string, password: string, name: string, 
 const users: MockUser[] = [makeUser(1, 'admin', 'admin1234!', '김관리', 'admin'), makeUser(2, 'editor', 'editor1234!', '이담당', 'editor')];
 let userSeq = 3;
 const LOGIN_MAX_FAILURES = 5;
+/** 로그인 실패·잠금 — 입력한 아이디 기준 (없는 아이디도 같은 규칙) */
+const loginTries = new Map<string, { count: number; lockedUntil: number }>();
+/** 없는 아이디에도 같은 해시 계산을 하기 위한 가짜 계정 */
+const DUMMY_USER = makeUser(0, '__dummy__', randomUUID(), '', 'editor');
 const LOCK_MINUTES = 10;
 
 const toSessionUser = (u: MockUser): AdminUser => ({
@@ -333,9 +334,12 @@ const pages: MockPage[] = pageSeed.map((seed, i) => {
   };
 });
 
+/** 태그 사이 공백(코드 정리의 줄 나눔·들여쓰기)만 다르면 같은 본문으로 본다 */
+const sameBody = (a: string, b: string) => a.replace(/>\s+</g, '><').trim() === b.replace(/>\s+</g, '><').trim();
+
 const samePage = (a: PageContent, b: PageContent) =>
   a.title === b.title &&
-  a.bodyHtml === b.bodyHtml &&
+  sameBody(a.bodyHtml, b.bodyHtml) &&
   a.attachments.map((f) => f.id).join(',') === b.attachments.map((f) => f.id).join(',') &&
   JSON.stringify(a.fields) === JSON.stringify(b.fields);
 
@@ -498,7 +502,7 @@ const sameContent = (a: PostContent, b: PostContent) =>
   a.title === b.title &&
   a.category === b.category &&
   a.pinned === b.pinned &&
-  a.bodyHtml === b.bodyHtml &&
+  sameBody(a.bodyHtml, b.bodyHtml) &&
   attachmentKey(a) === attachmentKey(b);
 
 const toAdminPost = (p: MockPost): AdminPost => ({
@@ -603,8 +607,13 @@ const toContent = (body: Record<string, unknown>, attachments: Attachment[]): Po
 });
 
 /** 게시 중인 공개본(게시글·고정 페이지)이 쓰는 파일인지 (첨부 또는 본문 이미지) */
+// 본문은 글자 포함 여부가 아니라 실제 img src·a href만 본다 (독립 검토 보안 Medium 4)
+const fileRefs = (html: string) =>
+  Array.from(bodyOf(html).querySelectorAll('img[src], a[href]'))
+    .map((el) => (el.getAttribute('src') ?? el.getAttribute('href') ?? '').match(/^(?:https?:\/\/[^/]+)?\/files\/([\w-]+)$/)?.[1])
+    .filter((x): x is string => !!x);
 const usesFile = (content: { attachments: Attachment[]; bodyHtml: string }, id: string) =>
-  content.attachments.some((f) => f.id === id) || content.bodyHtml.includes(`/files/${id}"`);
+  content.attachments.some((f) => f.id === id) || fileRefs(content.bodyHtml).includes(id);
 const isPublicFile = (id: string) =>
   settings.logo?.id === id ||
   posts.some((p) => p.status === 'published' && p.published && usesFile(p.published, id)) ||
@@ -817,26 +826,31 @@ const server = createServer(async (req, res) => {
   if (method === 'POST' && path === '/api/admin/auth/login') {
     const body = await readJson(req);
     const fail = { message: '아이디 또는 비밀번호가 올바르지 않습니다.' };
-    (res as AuditResponse).auditUsername = String(body.username ?? '').slice(0, 40);
-    const account = users.find((u) => u.username === String(body.username ?? ''));
-    if (!account) return send(res, 401, fail);
+    const username = String(body.username ?? '');
+    const account = users.find((u) => u.username === username);
+    // 감사 기록: 없는 아이디는 입력값을 남기지 않는다(비밀번호를 아이디 칸에 잘못 넣은 경우 등)
+    (res as AuditResponse).auditUsername = account ? account.username : '(등록되지 않은 아이디)';
+    // 있는 아이디·없는 아이디의 응답(시간·문구·잠금)을 같게 한다 — 계정 존재를 흘리지 않도록(독립 검토 보안 Medium 3)
     const now = Date.now();
-    if (account.lockedUntil && account.lockedUntil > now) {
-      const minutes = Math.ceil((account.lockedUntil - now) / 60000);
+    const tries = loginTries.get(username) ?? { count: 0, lockedUntil: 0 };
+    if (tries.lockedUntil > now) {
+      const minutes = Math.ceil((tries.lockedUntil - now) / 60000);
       return send(res, 429, {
         message: `로그인을 ${LOGIN_MAX_FAILURES}번 잘못해 잠시 잠겼습니다. ${minutes}분 뒤 다시 시도하거나 기관 관리자에게 비밀번호 초기화를 요청하세요.`,
       });
     }
-    if (!verifyPassword(account, String(body.password ?? ''))) {
-      account.failedCount += 1;
-      if (account.failedCount >= LOGIN_MAX_FAILURES) {
-        account.lockedUntil = now + LOCK_MINUTES * 60000;
-        account.failedCount = 0;
+    const ok = account ? verifyPassword(account, String(body.password ?? '')) : (verifyPassword(DUMMY_USER, String(body.password ?? '')), false);
+    if (!ok) {
+      tries.count += 1;
+      if (tries.count >= LOGIN_MAX_FAILURES) {
+        tries.lockedUntil = now + LOCK_MINUTES * 60000;
+        tries.count = 0;
       }
+      loginTries.set(username, tries);
       return send(res, 401, fail);
     }
-    account.failedCount = 0;
-    account.lockedUntil = undefined;
+    loginTries.delete(username);
+    if (!account) return send(res, 401, fail);
     // 비밀번호가 맞을 때만 사용 중지 여부를 알린다 (계정 존재를 흘리지 않도록)
     if (!account.active) return send(res, 403, { message: '사용이 중지된 계정입니다. 기관 관리자에게 문의하세요.' });
     account.lastLoginAt = new Date().toISOString();
@@ -920,8 +934,7 @@ const server = createServer(async (req, res) => {
       setPassword(target, temp);
       target.mustChangePassword = true;
       target.sessionVersion += 1;
-      target.failedCount = 0;
-      target.lockedUntil = undefined;
+      loginTries.delete(target.username);
       target.version += 1;
       return send(res, 200, { account: toAccount(target), temporaryPassword: temp });
     }
@@ -966,7 +979,11 @@ const server = createServer(async (req, res) => {
     if (!file || typeof file === 'string') return send(res, 400, { message: '파일을 선택하세요.' });
     const error = checkFile(file.name, file.size);
     if (error) return send(res, 400, { message: error });
-    return send(res, 201, storeFile(`up-${randomUUID()}`, file.name, Buffer.from(await file.arrayBuffer())));
+    const data = Buffer.from(await file.arrayBuffer());
+    // 확장자만 바꾼 파일을 거른다 (계약: 확장자와 내용 모두 확인)
+    const signatureError = checkSignature(file.name, new Uint8Array(data.subarray(0, 16)));
+    if (signatureError) return send(res, 400, { message: signatureError });
+    return send(res, 201, storeFile(`up-${randomUUID()}`, file.name, data));
   }
 
   if (method === 'GET' && path === '/api/admin/posts/recent') {
@@ -1123,6 +1140,7 @@ const server = createServer(async (req, res) => {
       return touch();
     }
     if (method === 'POST' && action === 'trash') {
+      if (post.status === 'trashed') return send(res, 409, { message: '이미 휴지통에 있는 글입니다.' });
       post.status = 'trashed';
       return touch();
     }
@@ -1238,7 +1256,8 @@ const server = createServer(async (req, res) => {
           const exists =
             item.target.kind === 'board'
               ? boards.some((b) => b.key === (item.target as { key: string }).key)
-              : pages.some((p) => p.path === (item.target as { path: string }).path && p.status !== 'trashed');
+              : // 휴지통 페이지도 연결은 유지한다 — 방문자에게만 숨겨진다(관리 화면 안내와 같은 정책)
+                pages.some((p) => p.path === (item.target as { path: string }).path);
           if (!exists) fieldErrors[`item-${gi}-${ii}`] = '연결한 게시판·페이지가 없습니다. 항목을 빼세요.';
           else if (seen.has(key)) fieldErrors[`item-${gi}-${ii}`] = '같은 게시판·페이지가 메뉴에 이미 있습니다.';
           seen.add(key);
@@ -1334,6 +1353,7 @@ const server = createServer(async (req, res) => {
       return touch();
     }
     if (method === 'POST' && action === 'trash') {
+      if (page.status === 'trashed') return send(res, 409, { message: '이미 휴지통에 있는 페이지입니다.' });
       page.status = 'trashed';
       return touch();
     }

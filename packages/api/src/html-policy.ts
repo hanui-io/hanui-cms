@@ -5,6 +5,9 @@
  * 화면(미리보기·저장 전 안내)과 서버(mock)가 같은 규칙을 쓴다. 실제 백엔드는 같은 목록을 Java 정리기(jsoup Safelist 등)로 구현한다.
  *
  * 파싱은 호출하는 쪽이 한다 — 브라우저는 DOMParser, Node는 linkedom. 이 파일은 표준 DOM API만 쓴다.
+ * 직렬화는 innerHTML에 맡기지 않고 직접 한다 — DOM 구현마다 속성값 이스케이프가 달라(linkedom은 &를 그대로 둠)
+ * 브라우저가 한 번 더 디코딩하면 정리를 통과한 값이 금지 주소로 바뀌는 문제(독립 검토 보안 High 1)를 막는다.
+ * id는 형식(영문으로 시작, 영문·숫자·-·_)만 허용하고, 공개 화면 틀·Nuxt가 쓰는 예약 id와 __로 시작하는 id는 지운다(DOM clobbering 방지).
  * mock 서버(Node 타입 제거 실행) 때문에 다른 규칙 파일에서 값을 import하지 않는다 (page-templates.ts 참고).
  */
 
@@ -40,6 +43,16 @@ const TAG_ATTRS: Record<string, Set<string>> = {
   q: new Set(['cite']),
   details: new Set(['open']),
 };
+
+/** 공개 화면 틀·Nuxt가 쓰는 id — 본문에서 쓰면 문서 요소를 가로챈다 */
+export const RESERVED_ID_LIST = [
+  'wrap', 'container', 'main-content', 'krds-header', 'krds-footer', 'krds-masthead', 'krds-skip-link', 'breadcrumb',
+  'mobile-nav', 'close-nav', 'teleports', 'app', '__nuxt', '__NUXT_DATA__', '__NUXT__', 'cms-post-files-title', 'cms-children-title',
+];
+const RESERVED_ID_PREFIX = /^(gnb-|mgnb-|lnb-|__)/i;
+const ID_FORMAT = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+export const isAllowedId = (id: string) =>
+  ID_FORMAT.test(id) && !RESERVED_ID_PREFIX.test(id) && !RESERVED_ID_LIST.some((r) => r.toLowerCase() === id.toLowerCase());
 
 const SAFE_HREF = /^(https?:|mailto:|tel:|\/|\.\.?\/|#|\?)/i;
 const SAFE_SRC = /^(https?:|\/|\.\.?\/)/i;
@@ -92,10 +105,17 @@ const cleanElement = (el: Element, report: SanitizeReport) => {
     } else if (name === 'tabindex' && !/^(0|-1)$/.test(attr.value.trim())) {
       el.removeAttribute(attr.name);
       bump(report.removedAttributes, 'tabindex');
+    } else if (name === 'id' && !isAllowedId(attr.value)) {
+      el.removeAttribute(attr.name);
+      bump(report.removedAttributes, 'id (예약·형식 위반)');
     }
   }
-  // 새 창 링크는 원래 페이지를 조작하지 못하게 한다
-  if (tag === 'a' && el.getAttribute('target') === '_blank') el.setAttribute('rel', 'noopener noreferrer');
+  // target이 있는 링크(새 창·이름 붙은 창)는 원래 페이지를 조작하지 못하게 한다 (대소문자 무관)
+  if (tag === 'a' && el.hasAttribute('target')) {
+    const target = el.getAttribute('target')!.trim().toLowerCase();
+    if (target === '_self' || target === '') el.removeAttribute('target');
+    else el.setAttribute('rel', 'noopener noreferrer');
+  }
 };
 
 const walk = (parent: Element, report: SanitizeReport) => {
@@ -129,11 +149,50 @@ const walk = (parent: Element, report: SanitizeReport) => {
  * 파싱한 문서의 body를 허용 목록대로 정리하고 HTML과 보고서를 돌려준다.
  * parse 예: 브라우저 `(h) => new DOMParser().parseFromString(h, 'text/html')`, Node `(h) => parseHTML(...)`(linkedom)
  */
-export const sanitizeHtml = (html: string, parse: (html: string) => Document): { html: string; report: SanitizeReport } => {
+// ---- 직렬화 (DOM 구현과 무관하게 같은 결과)
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\u00a0/g, '&nbsp;');
+const escapeAttr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\u00a0/g, '&nbsp;');
+
+export const serializeChildren = (parent: Node): string => {
+  let out = '';
+  for (const node of Array.from(parent.childNodes)) {
+    if (node.nodeType === 3) out += escapeText(node.textContent ?? '');
+    else if (node.nodeType === 1) {
+      const el = node as Element;
+      const tag = el.tagName.toLowerCase();
+      const attrs = Array.from(el.attributes)
+        .map((a) => ` ${a.name.toLowerCase()}="${escapeAttr(a.value)}"`)
+        .join('');
+      out += VOID_TAGS.has(tag) ? `<${tag}${attrs}>` : `<${tag}${attrs}>${serializeChildren(el)}</${tag}>`;
+    }
+  }
+  return out;
+};
+
+const sanitizeOnce = (html: string, parse: (html: string) => Document) => {
   const doc = parse(`<!doctype html><html><head></head><body>${html}</body></html>`);
   const report = emptyReport();
   walk(doc.body, report);
-  return { html: doc.body.innerHTML.trim(), report };
+  return { html: serializeChildren(doc.body).trim(), report };
+};
+
+/**
+ * 파싱한 문서의 body를 허용 목록대로 정리하고 HTML과 보고서를 돌려준다.
+ * parse 예: 브라우저 `(h) => new DOMParser().parseFromString(h, 'text/html')`, Node `(h) => parseHTML(...)`(linkedom)
+ * 결과는 멱등이다: 정리 결과를 다시 정리해도 같다. 혹시 달라지면(파서 차이) 같아질 때까지 다시 정리한다.
+ */
+export const sanitizeHtml = (html: string, parse: (html: string) => Document): { html: string; report: SanitizeReport } => {
+  const first = sanitizeOnce(html, parse);
+  let current = first.html;
+  for (let i = 0; i < 3; i++) {
+    const again = sanitizeOnce(current, parse).html;
+    if (again === current) return { html: current, report: first.report };
+    current = again;
+  }
+  // 수렴하지 않으면 안전하게 글자만 남긴다
+  const doc = parse(`<!doctype html><html><body>${current}</body></html>`);
+  return { html: escapeText(doc.body.textContent ?? ''), report: first.report };
 };
 
 /** 보고서를 사람이 읽을 문장 목록으로 */

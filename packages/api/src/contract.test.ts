@@ -20,7 +20,11 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 type Json = Record<string, any>;
 const doc = parse(readFileSync(`${root}openapi.yaml`, 'utf8')) as Json;
 
-const ajv = new Ajv2020({ strict: false, allErrors: true, validateSchema: false });
+// 엄격 모드: 스키마 키워드 오타(requird·tpye 등)를 모르는 키워드로 잡는다. OpenAPI 전용 키워드만 따로 허용
+const ajv = new Ajv2020({ strict: true, strictTypes: false, strictRequired: false, strictTuples: false, allErrors: true, validateSchema: false });
+ajv.addVocabulary(['example', 'discriminator', 'externalDocs', 'xml']);
+// 문서 최상위 구조(스키마가 아닌 칸) — 스키마 키워드로 해석하지 않게 등록만 한다
+ajv.addVocabulary(['openapi', 'info', 'servers', 'tags', 'paths', 'components', 'security']);
 addFormats(ajv);
 ajv.addFormat('binary', true);
 ajv.addFormat('password', true);
@@ -50,6 +54,9 @@ const validate = (schemaPointer: string, data: unknown, label: string) => {
   }
 };
 
+/** 호출한 (메서드 템플릿) — 끝에서 계약의 모든 동작이 한 번 이상 불렸는지 확인한다 */
+const called = new Set<string>();
+
 let token = '';
 const call = async (method: string, path: string, body?: unknown, opts: { auth?: string | null; expect?: number } = {}) => {
   const m = method.toLowerCase();
@@ -67,18 +74,21 @@ const call = async (method: string, path: string, body?: unknown, opts: { auth?:
   }
   const res = await fetch(`${BASE}${path}`, { method, headers, body: payload });
   const status = String(res.status);
+  called.add(`${m.toUpperCase()} ${template}`);
   if (opts.expect) expect(res.status, `${method} ${path}`).toBe(opts.expect);
   const response = op.responses[status];
   if (!response) throw new Error(`계약에 없는 응답 상태: ${method} ${template} → ${status}`);
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : undefined;
   const resolved = deref(response);
+  const isJson = (res.headers.get('content-type') ?? '').includes('application/json');
+  const text = isJson ? await res.text() : '';
+  const data = text ? JSON.parse(text) : undefined;
+  if (!isJson) return { status: res.status, data: undefined, headers: res.headers };
   if (resolved.content?.['application/json']) {
     // 응답 스키마 위치: $ref면 components/responses 쪽을 가리킨다
     const base = response.$ref ? response.$ref.slice(2) : pointer('paths', template, m, 'responses', status);
     validate(`${base}/content/application~1json/schema`, data, `응답 ${method} ${template} ${status}`);
   }
-  return { status: res.status, data };
+  return { status: res.status, data, headers: res.headers };
 };
 
 let server: ChildProcess;
@@ -97,6 +107,22 @@ beforeAll(async () => {
 }, 15000);
 afterAll(() => {
   server?.kill();
+});
+
+/** 계약의 모든 동작 */
+const allOperations = () =>
+  Object.entries(doc.paths as Json).flatMap(([template, item]) =>
+    ['get', 'put', 'post', 'delete'].filter((m) => (item as Json)[m]).map((m) => `${m.toUpperCase()} ${template}`)
+  );
+
+describe('계약 문서 자체', () => {
+  it('모든 스키마가 엄격 모드로 컴파일된다 (키워드 오타가 있으면 실패)', () => {
+    for (const name of Object.keys(doc.components.schemas)) {
+      expect(() => ajv.compile({ $ref: `openapi.json#/components/schemas/${name}` }), name).not.toThrow();
+    }
+    // 오타 감지 확인: 엄격 모드는 모르는 키워드를 거부한다
+    expect(() => ajv.compile({ type: 'object', requird: ['a'] })).toThrow();
+  });
 });
 
 const login = async (username: string, password: string) => {
@@ -245,5 +271,132 @@ describe('계약 테스트 — 관리자 API', () => {
 
   it('로그아웃', async () => {
     await call('POST', '/api/admin/auth/logout', undefined, { expect: 204 });
+  });
+});
+
+describe('계약 테스트 — 독립 검토 보강', () => {
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+  it('파일 내용이 확장자와 다르면 400 (시그니처 확인)', async () => {
+    token = await login('admin', 'admin1234!');
+    const fake = new FormData();
+    fake.append('file', new Blob(['MZfake']), 'fake.pdf');
+    await call('POST', '/api/admin/files', fake, { expect: 400 });
+  });
+
+  it('파일 공개 규칙: 업로드만 → 404, 게시본이 쓰면 200(public 캐시), 게시 중단 → 404', async () => {
+    token = await login('admin', 'admin1234!');
+    const form = new FormData();
+    form.append('file', new Blob([pngBytes], { type: 'image/png' }), '안내도.png');
+    const up = await call('POST', '/api/admin/files', form, { expect: 201 });
+    const fileId = up.data.id as string;
+    await call('GET', `/files/${fileId}`, undefined, { auth: null, expect: 404 });
+    const content = { title: '파일 공개 시험', pinned: false, bodyHtml: `<p><img src="/files/${fileId}" alt="안내도"></p>`, attachments: [] };
+    const created = await call('POST', '/api/admin/posts', { boardKey: 'notices', ...content }, { expect: 201 });
+    const published = await call('POST', `/api/admin/posts/${created.data.id}/publish`, { version: created.data.version }, { expect: 200 });
+    const open = await call('GET', `/files/${fileId}`, undefined, { auth: null, expect: 200 });
+    expect(open.headers.get('cache-control')).toContain('public');
+    // 본문 글자에만 id가 있으면(링크·이미지 아님) 공개 근거가 되지 않는다
+    const other = await call('POST', '/api/admin/files', (() => { const f = new FormData(); f.append('file', new Blob([pngBytes], { type: 'image/png' }), 'b.png'); return f; })(), { expect: 201 });
+    const textOnly = await call('POST', '/api/admin/posts', { boardKey: 'notices', ...content, bodyHtml: `<p>/files/${other.data.id}"</p>` }, { expect: 201 });
+    await call('POST', `/api/admin/posts/${textOnly.data.id}/publish`, { version: textOnly.data.version }, { expect: 200 });
+    await call('GET', `/files/${other.data.id}`, undefined, { auth: null, expect: 404 });
+    await call('POST', `/api/admin/posts/${created.data.id}/unpublish`, { version: published.data.version }, { expect: 200 });
+    await call('GET', `/files/${fileId}`, undefined, { auth: null, expect: 404 });
+  });
+
+  it('상단고정: 1쪽 맨 위 number 0, 2쪽·검색에서는 빠짐, 번호는 total-(page-1)*size-i', async () => {
+    const p1 = await call('GET', '/api/public/boards/notices/posts?page=1&size=10', undefined, { auth: null, expect: 200 });
+    const pinned = p1.data.items.filter((r: Json) => r.number === 0);
+    expect(pinned.length).toBeGreaterThan(0);
+    expect(p1.data.items[0].number).toBe(0);
+    const rest = p1.data.items.filter((r: Json) => r.number !== 0);
+    rest.forEach((r: Json, i: number) => expect(r.number).toBe(p1.data.total - i));
+    const p2 = await call('GET', '/api/public/boards/notices/posts?page=2&size=10', undefined, { auth: null, expect: 200 });
+    expect(p2.data.items.some((r: Json) => r.number === 0)).toBe(false);
+    p2.data.items.forEach((r: Json, i: number) => expect(r.number).toBe(p2.data.total - 10 - i));
+    const q = await call('GET', '/api/public/boards/notices/posts?q=' + encodeURIComponent('안내'), undefined, { auth: null, expect: 200 });
+    expect(q.data.items.some((r: Json) => r.number === 0)).toBe(false);
+  });
+
+  it('페이지: 템플릿에 없는 칸은 버리고, 저장 시 정리, 게시·게시 중단·휴지통·복원·재휴지통 409', async () => {
+    token = await login('admin', 'admin1234!');
+    const list = await call('GET', '/api/admin/pages', undefined, { expect: 200 });
+    const loc = list.data.find((p: Json) => p.path === 'about/location');
+    const page = await call('GET', `/api/admin/pages/${loc.id}`, undefined, { expect: 200 });
+    const saved = await call(
+      'PUT',
+      `/api/admin/pages/${loc.id}`,
+      { title: page.data.title, bodyHtml: '<p>교통 <a href="javascript:alert(1)">안내</a></p>', attachments: [], fields: { ...page.data.fields, evil: 'x' }, version: page.data.version },
+      { expect: 200 }
+    );
+    expect(saved.data.fields.evil).toBeUndefined();
+    expect(saved.data.bodyHtml).toBe('<p>교통 <a>안내</a></p>');
+
+    const edu = list.data.find((p: Json) => p.path === 'business/education');
+    let v = edu.version;
+    v = (await call('POST', `/api/admin/pages/${edu.id}/unpublish`, { version: v }, { expect: 200 })).data.version;
+    v = (await call('POST', `/api/admin/pages/${edu.id}/publish`, { version: v }, { expect: 200 })).data.version;
+    v = (await call('POST', `/api/admin/pages/${edu.id}/trash`, { version: v }, { expect: 200 })).data.version;
+    await call('POST', `/api/admin/pages/${edu.id}/trash`, { version: v }, { expect: 409 });
+    await call('POST', `/api/admin/pages/${edu.id}/restore`, { version: v }, { expect: 200 });
+  });
+
+  it('메뉴: 게시 중이 아닌 대상은 공개 메뉴에서 빠지고, 휴지통 페이지를 가리켜도 저장은 된다', async () => {
+    token = await login('admin', 'admin1234!');
+    const menu = await call('GET', '/api/admin/menu', undefined, { expect: 200 });
+    expect(menu.data.targets['page:business/archive'].available).toBe(false);
+    const groups = structuredClone(menu.data.groups);
+    groups[1].items.push({ id: 'new-archive', label: '지난 사업', visible: true, target: { kind: 'page', path: 'business/archive' } });
+    const saved = await call('PUT', '/api/admin/menu', { groups, version: menu.data.version }, { expect: 200 });
+    const pub = await call('GET', '/api/public/menu', undefined, { auth: null, expect: 200 });
+    expect(JSON.stringify(pub.data)).not.toContain('지난 사업');
+    const dup = structuredClone(saved.data.groups);
+    dup[0].items.push({ ...dup[0].items[0], id: 'dup' });
+    await call('PUT', '/api/admin/menu', { groups: dup, version: saved.data.version }, { expect: 400 });
+  });
+
+  it('로그인: 없는 아이디도 5번 실패하면 같은 잠금(429), 사용 중지 계정은 403', async () => {
+    for (let i = 0; i < 5; i++) await call('POST', '/api/admin/auth/login', { username: 'nobody', password: 'x' }, { auth: null, expect: 401 });
+    await call('POST', '/api/admin/auth/login', { username: 'nobody', password: 'x' }, { auth: null, expect: 429 });
+    token = await login('admin', 'admin1234!');
+    const issued = await call('POST', '/api/admin/users', { username: 'stopped', name: '중지', role: 'editor' }, { expect: 201 });
+    await call('PUT', `/api/admin/users/${issued.data.account.id}`, { name: '중지', role: 'editor', active: false, version: 1 }, { expect: 200 });
+    await call('POST', '/api/admin/auth/login', { username: 'stopped', password: issued.data.temporaryPassword }, { auth: null, expect: 403 });
+  });
+
+  it('없는 대상 404, 본인 초기화 409, 변경 기록 삭제 405', async () => {
+    token = await login('admin', 'admin1234!');
+    await call('PUT', '/api/admin/boards/zzzz', { name: 'x', listSize: 10, categories: [] }, { expect: 404 });
+    await call('PUT', '/api/admin/posts/99999', { title: 'x', pinned: false, bodyHtml: '', attachments: [], version: 1 }, { expect: 404 });
+    await call('POST', '/api/admin/posts/99999/publish', { version: 1 }, { expect: 404 });
+    await call('GET', '/api/admin/posts/99999/preview', undefined, { expect: 404 });
+    await call('PUT', '/api/admin/pages/99999', { title: 'x', bodyHtml: '', attachments: [], fields: {}, version: 1 }, { expect: 404 });
+    await call('POST', '/api/admin/pages/99999/publish', { version: 1 }, { expect: 404 });
+    await call('GET', '/api/admin/pages/99999/preview', undefined, { expect: 404 });
+    await call('PUT', '/api/admin/users/999', { name: 'x', role: 'editor', active: true, version: 1 }, { expect: 404 });
+    await call('POST', '/api/admin/users/999/reset-password', { version: 1 }, { expect: 404 });
+    const me = await call('GET', '/api/admin/users/1', undefined, { expect: 200 });
+    await call('POST', '/api/admin/users/1/reset-password', { version: me.data.version }, { expect: 409 });
+    await call('DELETE', '/api/admin/audit', undefined, { expect: 405 });
+  });
+
+  it('변경 기록: 행동·수행자·대상이 규칙대로 남는다', async () => {
+    token = await login('admin', 'admin1234!');
+    const audit = await call('GET', '/api/admin/audit?size=100', undefined, { expect: 200 });
+    const items = audit.data.items as Json[];
+    const find = (action: string) => items.find((e) => e.action === action);
+    expect(find('login.locked')?.actor?.username).toBe('(등록되지 않은 아이디)');
+    expect(find('login.inactive')?.result).toBe('denied');
+    expect(find('post.unpublish')?.target?.label).toContain('게시글 #');
+    expect(find('page.trash')?.target?.type).toBe('page');
+    expect(find('menu.save')?.actor?.username).toBe('admin');
+    expect(find('access.denied')?.target?.label).toMatch(/^GET \/api\/admin\//);
+    expect(find('account.update')?.detail).toContain('사용: 사용 중 → 사용 중지');
+  });
+
+  it('계약의 모든 동작을 한 번 이상 호출했다', () => {
+    const missing = allOperations().filter((op) => !called.has(op));
+    expect(missing).toEqual([]);
   });
 });

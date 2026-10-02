@@ -51,6 +51,50 @@ describe('sanitizeHtml — 허용 목록 정리', () => {
   });
 });
 
+describe('sanitizeHtml — 독립 검토(보안) 회귀', () => {
+  it('속성값의 &를 다시 이스케이프해 브라우저가 한 번 더 디코딩해도 값이 바뀌지 않는다', () => {
+    const { html } = sanitizeHtml('<a href="/search?a=1&amp;amp;b">검색</a>', parse);
+    expect(html).toBe('<a href="/search?a=1&amp;amp;b">검색</a>');
+    // 정리 결과를 다시 파싱해 얻는 값 = 정리기가 검사한 값
+    expect(parse(`<body>${html}</body>`).querySelector('a')?.getAttribute('href')).toBe('/search?a=1&amp;b');
+  });
+
+  it('엔티티로 한 겹 더 감싼 스킴도 다시 파싱하면 글자 그대로 남아 실행 주소가 되지 않는다', () => {
+    const { html } = sanitizeHtml('<a href="&amp;#106;avascript:void(0)">x</a>', parse);
+    const href = parse(`<body>${html}</body>`).querySelector('a')?.getAttribute('href') ?? '';
+    expect(href.toLowerCase().startsWith('javascript:')).toBe(false);
+  });
+
+  it('정리 결과는 멱등이다 (다시 정리해도 같다)', () => {
+    const inputs = [
+      '<div class="krds-section"><p title="a &quot;b&quot; &lt;c&gt;">가&amp;나 &lt;태그&gt;&nbsp;끝</p></div>',
+      '<a href="/a?x=1&amp;y=2" target="_BLANK">새 창</a><img src="/files/x" alt="">',
+      '<table><tr><th>구분</th></tr></table>',
+    ];
+    for (const input of inputs) {
+      const once = sanitizeHtml(input, parse).html;
+      expect(sanitizeHtml(once, parse).html).toBe(once);
+    }
+  });
+
+  it('예약 id·__로 시작·형식 위반 id는 지우고 일반 id는 남긴다', () => {
+    const { html, report } = sanitizeHtml(
+      '<div id="__NUXT_DATA__">a</div><div id="teleports">b</div><div id="gnb-x">c</div><div id="1abc">d</div><div id="intro">e</div>',
+      parse
+    );
+    expect(html).toBe('<div>a</div><div>b</div><div>c</div><div>d</div><div id="intro">e</div>');
+    expect(report.removedAttributes['id (예약·형식 위반)']).toBe(4);
+  });
+
+  it('target은 대소문자와 상관없이 rel을 붙이고, _self는 지운다', () => {
+    const upper = sanitizeHtml('<a href="/a" target="_BLANK">a</a>', parse).html;
+    expect(upper).toContain('rel="noopener noreferrer"');
+    const named = sanitizeHtml('<a href="/a" target="win">a</a>', parse).html;
+    expect(named).toContain('rel="noopener noreferrer"');
+    expect(sanitizeHtml('<a href="/a" target="_self">a</a>', parse).html).toBe('<a href="/a">a</a>');
+  });
+});
+
 describe('checkContent — 게시 전 본문 검사 (HTML)', () => {
   it('문제없는 SI 구조는 결과가 없다', () => {
     const html =

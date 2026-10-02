@@ -25,4 +25,8 @@ describe('validatePost', () => {
     expect(validatePost({ ...base, category: '없음' }, 'draft', ['일반']).category).toBeDefined();
     expect(validatePost({ ...base, category: '일반' }, 'draft', ['일반']).category).toBeUndefined();
   });
+
+  it('이미지·표만 있는 본문도 게시할 수 있다 (독립 검토 Medium 3)', () => {
+    expect(validatePost({ title: '포스터', bodyHtml: '<p><img src="/files/x" alt="행사 포스터: 10월 15일"></p>' }, 'publish')).toEqual({});
+  });
 });

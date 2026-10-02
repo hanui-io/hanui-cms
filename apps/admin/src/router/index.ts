@@ -77,8 +77,14 @@ export const routes: RouteRecordRaw[] = [
 export const createAdminRouter = (history = createWebHistory()) => {
   const router = createRouter({ history, routes });
 
-  router.beforeEach((to) => {
+  // 앱을 처음 열 때 한 번 서버의 현재 사용자로 맞춘다 (다른 관리자가 역할을 바꿨을 수 있다)
+  let refreshedOnce = false;
+  router.beforeEach(async (to) => {
     const auth = useAuth();
+    if (!refreshedOnce && auth.isLoggedIn.value && !to.meta.public) {
+      refreshedOnce = true;
+      await auth.refreshUser();
+    }
     if (to.meta.public) return auth.isLoggedIn.value && to.path === '/login' ? '/' : true;
     if (!auth.isLoggedIn.value) return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} };
     // 임시 비밀번호로 로그인했으면 비밀번호를 바꿀 때까지 내 계정 화면에만 둔다 (서버도 다른 API를 거부)

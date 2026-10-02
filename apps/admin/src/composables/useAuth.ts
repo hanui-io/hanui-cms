@@ -11,7 +11,8 @@ import { API_BASE } from '../config';
 const STORAGE_KEY = 'hanui-cms-admin-session';
 
 interface Session {
-  token: string;
+  /** mock 전용 (실제 백엔드는 HttpOnly 쿠키라 없음) */
+  token?: string;
   user: AdminUser;
 }
 
@@ -47,7 +48,27 @@ export const adminApi = createAdminApi(API_BASE, {
       persist(null);
     }
   },
+  // 403: 역할이 바뀌었거나(강등) 임시 비밀번호 상태일 수 있다 — 현재 사용자를 서버에서 다시 받아 메뉴·화면 권한을 맞춘다
+  onForbidden: () => {
+    void refreshUser();
+  },
 });
+
+/** 서버의 현재 사용자 정보로 세션을 맞춘다 (역할 변경·임시 비밀번호 상태 반영). 실패하면 그대로 둔다 */
+let refreshing: Promise<void> | null = null;
+export const refreshUser = () => {
+  if (!session.value) return Promise.resolve();
+  refreshing ??= adminApi
+    .me()
+    .then((user) => {
+      if (session.value) persist({ ...session.value, user });
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+};
 
 export const ROLE_LABEL: Record<AdminRole, string> = {
   admin: '기관 관리자',
@@ -68,6 +89,7 @@ export const useAuth = () => ({
   replaceSession(result: LoginResponse) {
     persist(result);
   },
+  refreshUser,
   /** 임시 비밀번호를 바꿔야 하는지 */
   mustChangePassword: computed(() => !!session.value?.user.mustChangePassword),
   logout() {

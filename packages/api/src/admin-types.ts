@@ -28,8 +28,8 @@ export interface LoginRequest {
 
 export interface LoginResponse {
   user: AdminUser;
-  /** mock 전용 토큰. 실제 백엔드는 HttpOnly 세션 쿠키 등으로 대체한다 */
-  token: string;
+  /** mock 전용 토큰. 실제 백엔드는 주지 않는다(HttpOnly 세션 쿠키) */
+  token?: string;
 }
 
 /** 게시판 설정 (그누보드 게시판관리 대응, v1 1차 범위) */
@@ -68,6 +68,8 @@ export interface ValidationErrorBody {
   fieldErrors?: Record<string, string>;
   /** 게시 전 본문 검사 결과 (게시 거부 시) */
   issues?: ContentIssue[];
+  /** 기계용 구분값 (예: password-change-required) */
+  code?: string;
 }
 
 // ------------------------------------------------------------------ 게시글 (M03·M04·M06)

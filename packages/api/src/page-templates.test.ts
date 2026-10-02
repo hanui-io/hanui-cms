@@ -29,7 +29,7 @@ describe('validatePage — 고정 페이지 검증', () => {
 
   it('제목 길이·빈 본문 기준이 게시글과 같다', () => {
     expect(PAGE_TITLE_MAX).toBe(POST_TITLE_MAX);
-    for (const bodyHtml of ['', '<p></p>', '<p>&nbsp; </p>', '<p>내용</p>']) {
+    for (const bodyHtml of ['', '<p></p>', '<p>&nbsp; </p>', '<p>내용</p>', '<p><img src="/files/x" alt="포스터"></p>', '<table><tr><th>a</th></tr></table>']) {
       const page = 'body' in validatePage({ ...base, title: 'a', bodyHtml }, 'basic', 'publish');
       const post = 'body' in validatePost({ title: 'a', pinned: false, bodyHtml, attachments: [] }, 'publish');
       expect(page).toBe(post);

@@ -40,7 +40,9 @@ export class ApiValidationError extends ApiError {
     message: string,
     public readonly fieldErrors: Record<string, string> = {},
     /** 게시 전 본문 검사 결과 */
-    public readonly issues: ContentIssue[] = []
+    public readonly issues: ContentIssue[] = [],
+    /** 기계용 구분값 (예: password-change-required) */
+    public readonly code?: string
   ) {
     super(status, message);
     this.name = 'ApiValidationError';
@@ -53,7 +55,13 @@ export class ApiValidationError extends ApiError {
  */
 export const createAdminApi = (
   baseUrl: string,
-  options: { getToken?: () => string | null; onUnauthorized?: (message: string) => void; fetchImpl?: FetchLike } = {}
+  options: {
+    getToken?: () => string | null;
+    onUnauthorized?: (message: string) => void;
+    /** 403 — 역할 변경·임시 비밀번호 상태 등. code로 구분 */
+    onForbidden?: (code?: string) => void;
+    fetchImpl?: FetchLike;
+  } = {}
 ) => {
   const fetchImpl = options.fetchImpl ?? fetch;
 
@@ -77,9 +85,11 @@ export const createAdminApi = (
       // 로그인 요청의 401은 "아이디·비밀번호 불일치"라 세션 만료로 처리하지 않는다
       if (res.status === 401 && path !== '/api/admin/auth/login') options.onUnauthorized?.(message);
       if (res.status === 400 || res.status === 409) {
-        throw new ApiValidationError(res.status, message, data.fieldErrors, data.issues);
+        throw new ApiValidationError(res.status, message, data.fieldErrors, data.issues, data.code);
       }
-      throw new ApiError(res.status, message);
+      // 403은 권한 문제 — 역할이 바뀌었을 수 있으니 알린다(화면이 현재 사용자를 다시 받는다)
+      if (res.status === 403) options.onForbidden?.(data.code);
+      throw new ApiValidationError(res.status, message, data.fieldErrors, data.issues, data.code);
     }
     return (res.status === 204 ? undefined : await res.json()) as T;
   };

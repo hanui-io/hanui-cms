@@ -4,10 +4,10 @@ import { createAdminRouter } from './index';
 import { __resetAuth, adminApi, useAuth } from '../composables/useAuth';
 
 const loginAs = async (role: 'admin' | 'editor') => {
-  vi.spyOn(adminApi, 'login').mockResolvedValue({
-    token: 'mock-1',
-    user: { id: 1, username: role, name: '테스트', role },
-  });
+  const user = { id: 1, username: role, name: '테스트', role };
+  vi.spyOn(adminApi, 'login').mockResolvedValue({ token: 'mock-1-1', user });
+  // 앱 시작 때 서버의 현재 사용자로 맞추는 요청 — 테스트에서는 같은 사용자를 돌려준다
+  vi.spyOn(adminApi, 'me').mockResolvedValue(user);
   await useAuth().login(role, 'pw');
 };
 
@@ -51,18 +51,28 @@ describe('관리자 라우터 접근 제어', () => {
   });
 
   it('임시 비밀번호로 로그인하면 비밀번호를 바꿀 때까지 내 계정 화면에만 둔다', async () => {
-    vi.spyOn(adminApi, 'login').mockResolvedValue({
-      token: 'mock-3-1',
-      user: { id: 3, username: 'kimstaff', name: '김직원', role: 'editor', mustChangePassword: true },
-    });
+    const tempUser = { id: 3, username: 'kimstaff', name: '김직원', role: 'editor' as const, mustChangePassword: true };
+    vi.spyOn(adminApi, 'login').mockResolvedValue({ token: 'mock-3-1', user: tempUser });
+    vi.spyOn(adminApi, 'me').mockResolvedValue(tempUser);
     await useAuth().login('kimstaff', 'temp');
     const router = createAdminRouter(createMemoryHistory());
     for (const path of ['/', '/posts', '/boards']) {
       await router.push(path);
       expect(router.currentRoute.value.path).toBe('/account');
     }
-    useAuth().replaceSession({ token: 'mock-3-2', user: { id: 3, username: 'kimstaff', name: '김직원', role: 'editor' } });
+    const changed = { id: 3, username: 'kimstaff', name: '김직원', role: 'editor' as const };
+    vi.spyOn(adminApi, 'me').mockResolvedValue(changed);
+    useAuth().replaceSession({ token: 'mock-3-2', user: changed });
     await router.push('/posts');
     expect(router.currentRoute.value.path).toBe('/posts');
+  });
+
+  it('앱을 열 때 서버의 현재 역할로 맞춘다 (다른 관리자가 강등한 경우 관리자 화면을 막는다)', async () => {
+    await loginAs('admin');
+    vi.spyOn(adminApi, 'me').mockResolvedValue({ id: 1, username: 'admin', name: '테스트', role: 'editor' });
+    const router = createAdminRouter(createMemoryHistory());
+    await router.push('/settings');
+    expect(router.currentRoute.value.path).toBe('/forbidden');
+    expect(useAuth().user.value?.role).toBe('editor');
   });
 });

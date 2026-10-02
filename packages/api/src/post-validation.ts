@@ -3,7 +3,9 @@ import type { PostContent } from './admin-types';
 export const POST_TITLE_MAX = 200;
 
 /** 편집기 문서가 비어 있는지 — 공백·빈 문단만 있으면 비어 있다 */
-export const isEmptyBody = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '') === '';
+export const isEmptyBody = (html: string) =>
+  // 이미지·표가 있으면 글자가 없어도 내용이 있는 본문이다 (포스터 한 장짜리 공지 등 — 대체텍스트는 게시 전 검사가 확인)
+  !/<(img|table)\b/i.test(html) && html.replace(/<[^>]+>/g, '').replace(/&nbsp;|\s/g, '') === '';
 
 /**
  * 게시글 검증. mode:

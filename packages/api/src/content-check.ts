@@ -55,7 +55,7 @@ const ALT_MAX = 150;
 /** 공개 레이아웃이 쓰는 id — 본문에서 쓰면 바로가기·스타일이 엉킨다 */
 export const RESERVED_IDS = [
   'wrap', 'container', 'main-content', 'krds-header', 'krds-footer', 'krds-masthead', 'krds-skip-link', 'breadcrumb',
-  'mobile-nav', 'close-nav', 'teleports', '__nuxt', '__NUXT_DATA__', 'cms-post-files-title', 'cms-children-title',
+  'mobile-nav', 'close-nav', 'teleports', 'app', '__nuxt', '__NUXT_DATA__', '__NUXT__', 'cms-post-files-title', 'cms-children-title',
 ];
 /** 메뉴 컴포넌트가 만드는 id 접두어 */
 export const RESERVED_ID_PREFIXES = ['gnb-', 'mGnb-', 'lnb-'];

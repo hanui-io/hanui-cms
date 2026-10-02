@@ -27,7 +27,14 @@ info:
     - 허용 목록: KRDS 클래스 기반. `class`·`id`·`title`·`lang`·`role`·`aria-*`·`data-*`·`tabindex(0·-1)`와 요소별 속성(a href·target, img src·alt, th scope 등) 허용.
       `script`·`style`·`iframe`·`form`·입력 요소·`svg` 등은 내용째, 인라인 `style`·`on*` 속성·`javascript:`·`data:` 주소는 제거. 목록 밖 태그는 벗기고 내용은 남긴다.
     - 게시할 때 본문 HTML을 검사하고(`src/content-check.ts`) error가 있으면 거부한다.
-    - 파일 형식은 확장자와 파일 내용(시그니처) 모두 확인한다.
+    - 파일 형식은 확장자와 파일 내용(시그니처) 모두 확인한다(mock도 머리 바이트 확인 — `src/file-policy.ts` checkSignature).
+
+    ## 실제 백엔드 추가 요구 (독립 검토 2026-10-02)
+    - 정리 결과는 멱등이어야 한다(정리→직렬화→재정리 결과 같음). 속성값의 `& " < >`를 반드시 이스케이프한다. `contract.test.ts`·`content-check.test.ts`의 회귀 사례를 같은 입력으로 돌린다.
+    - 본문 id는 형식(영문 시작, 영문·숫자·-·_)만 허용하고 예약 id(`__NUXT_DATA__`·`__nuxt`·`teleports`·`main-content` 등, `__`·`gnb-`·`mgnb-`·`lnb-` 접두어)는 지운다.
+    - 로그인: 없는 아이디도 같은 해시 계산·같은 문구·같은 잠금 규칙. 계정 단위 잠금과 함께 IP 단위 제한. 세션 ID는 무작위.
+    - 파일 공개 판정은 문자열 포함이 아니라 게시본-파일 참조 관계(본문 img src·a href, 첨부)로 한다. 업로드는 스트림 단계 크기 제한.
+    - 공개 사이트에 CSP(`script-src 'self'` + nonce 등)와 보안 헤더를 둔다 — 정리기 우회 시 피해를 줄인다.
 
     ## 권한
     기관 관리자(`admin`)·콘텐츠 담당자(`editor`). 표시 `[admin]`은 기관 관리자만. 서버는 화면 숨김과 별개로 요청마다 권한을 확인한다.
@@ -316,6 +323,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ------------------------------------------------------------------ 게시글
   /api/admin/posts/recent:
@@ -403,6 +411,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/admin/posts/{id}/{action}:
     parameters:
       - $ref: '#/components/parameters/NumericId'
@@ -432,6 +441,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/admin/posts/{id}/preview:
     parameters:
       - $ref: '#/components/parameters/NumericId'
@@ -447,6 +457,7 @@ paths:
               schema: { $ref: '#/components/schemas/PublicPostDetail' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ------------------------------------------------------------------ 고정 페이지
   /api/admin/pages:
@@ -499,6 +510,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/admin/pages/{id}/{action}:
     parameters:
       - $ref: '#/components/parameters/NumericId'
@@ -526,6 +538,7 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/admin/pages/{id}/preview:
     parameters:
       - $ref: '#/components/parameters/NumericId'
@@ -541,6 +554,7 @@ paths:
               schema: { $ref: '#/components/schemas/PublicPage' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ------------------------------------------------------------------ 메뉴·사이트 설정
   /api/admin/menu:
@@ -679,6 +693,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/admin/users/{id}/reset-password:
     parameters:
       - $ref: '#/components/parameters/NumericId'
@@ -701,9 +716,18 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ------------------------------------------------------------------ 변경 기록
   /api/admin/audit:
+    delete:
+      tags: [audit]
+      summary: (허용하지 않음) 변경 기록 삭제
+      description: 변경 기록은 고치거나 지울 수 없다. 조회(GET) 외의 메서드와 `/api/admin/audit/*` 하위 경로는 405.
+      operationId: deleteAuditNotAllowed
+      responses:
+        '403': { $ref: '#/components/responses/Error' }
+        '405': { $ref: '#/components/responses/Error' }
     get:
       tags: [audit]
       summary: 변경 기록 [admin] (조회 전용, 최신순)
@@ -1225,7 +1249,10 @@ components:
                 username: { type: string }
                 name: { type: string }
             - type: 'null'
-        action: { type: string, description: 'src/audit-labels.ts AUDIT_ACTIONS 키' }
+        action:
+          type: string
+          description: 'src/audit-labels.ts AUDIT_ACTIONS 키'
+          enum: [login, login.failed, login.locked, login.inactive, logout, password.change, account.create, account.update, account.reset-password, post.create, post.save, post.publish, post.unpublish, post.trash, post.restore, page.save, page.publish, page.unpublish, page.trash, page.restore, file.upload, board.create, board.update, menu.save, settings.save, access.denied]
         target:
           type: object
           required: [type, label]
