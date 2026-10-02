@@ -111,6 +111,7 @@ const richRef = ref<InstanceType<typeof RichEditor> | null>(null);
 const textRef = ref<InstanceType<typeof TextOnlyEditor> | null>(null);
 const sourceRef = ref<{ focus: () => void; select: (from: number, to: number) => void } | null>(null);
 const previewRef = ref<HTMLElement | null>(null);
+const previewEditRef = ref<InstanceType<typeof TextOnlyEditor> | null>(null);
 
 const focus = () => {
   if (mode.value === 'simple') richRef.value?.focus();
@@ -133,7 +134,7 @@ const findInSource = (snippet: string) => {
 const flashPreview = (path: number[]) => {
   const root = previewRef.value;
   const plain = root?.querySelector<HTMLElement>('.admin-preview-root');
-  const visible = root?.querySelector<HTMLElement>('.admin-ce-preview-body');
+  const visible = previewEditRef.value?.root() ?? root?.querySelector<HTMLElement>('.admin-ce-preview-body');
   const source = plain ? elementAtPath(plain, path) : null;
   if (!source || !visible || !plain) return;
   // 보이는 미리보기는 표를 KRDS 틀로 감싸 경로가 달라지므로, 같은 태그 중 몇 번째인지로 찾는다
@@ -248,8 +249,19 @@ defineExpose({ focus, focusIssue, flush: body.flush });
         <!-- 영역 이름은 aria-label로 화면낭독기에 알린다(보이는 제목은 두지 않음 — 점선 테두리·보기 전환으로 구분) -->
         <!-- 경로(path) 찾기용 정리 원본(숨김)과 보이는 미리보기 -->
         <div class="admin-preview-root" hidden v-html="body.sanitized.value.html"></div>
+        <!-- HTML 소스 탭: 미리보기에서 글자를 고치면 소스에 반영 (텍스트 수정과 같은 편집기·같은 제한) -->
+        <TextOnlyEditor
+          v-if="mode === 'source' && previewHtml"
+          ref="previewEditRef"
+          :model-value="body.sanitized.value.html"
+          public-look
+          label="본문 미리보기 — 글자를 고치면 HTML 소스에 반영됩니다"
+          :labelledby="labelledby"
+          hint="미리보기에서 글자를 고치면 HTML 소스에 반영됩니다(대체텍스트는 소스에서). 구조는 소스에서 바꿉니다. 저장하면 지워질 HTML(style 등)은 이때 함께 빠집니다."
+          @update:model-value="html = $event"
+        />
         <!-- eslint-disable-next-line vue/no-v-html -- 허용 목록으로 정리한 HTML -->
-        <div v-if="previewHtml" class="cms-post-body admin-ce-preview-body" v-html="previewHtml"></div>
+        <div v-else-if="previewHtml" class="cms-post-body admin-ce-preview-body" v-html="previewHtml"></div>
         <p v-else class="admin-ce-empty">본문을 쓰면 여기에 공개 화면 모양으로 보입니다.</p>
       </section>
     </div>
@@ -349,6 +361,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
   position: sticky;
   top: var(--krds-gap-5);
   max-height: 80vh;
+  height: 100%;
   overflow: auto;
   padding: var(--krds-padding-6);
   border: 0.2rem dashed var(--krds-light-color-border-gray);

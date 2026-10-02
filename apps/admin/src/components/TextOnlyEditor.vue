@@ -5,10 +5,12 @@
  *
  * - 같은 글자 덩어리 안의 입력·삭제만 허용한다. Enter(새 문단)·서식·덩어리를 넘는 삭제·끌어 놓기는 막는다.
  * - 붙여넣기는 글자만 넣는다(서식·태그 제거).
- * - 이미지는 편집 영역에서 고를 수 없어(키보드 접근 불가) 아래 "이미지 대체텍스트" 목록에서 고친다.
+ * - 이미지는 편집 영역에서 고를 수 없어(키보드 접근 불가) 아래 "이미지 대체텍스트" 목록에서 고친다(소스 미리보기에서는 소스에서).
  * - 한글 조합 입력(IME)은 막을 수 없는 입력이라 그대로 두고, 덩어리를 넘는 조합은 브라우저 동작에 맡긴다 — 실제 기기 확인 필요.
+ * - publicLook: HTML 소스 탭의 미리보기로 쓸 때 공개 화면처럼 class 없는 표에 KRDS 틀을 입힌다.
+ *   편집기가 입힌 틀에는 data-ce-added 표시를 해 두고, 내보낼 때 그것만 걷어낸다(소스에 섞이지 않게).
  */
-import { nextTick, onMounted, ref, watch } from 'vue';
+import { nextTick, onMounted, ref, useId, watch } from 'vue';
 import { FormField, Input } from '@hanui/vue';
 
 const props = defineProps<{
@@ -17,10 +19,19 @@ const props = defineProps<{
   labelledby: string;
   describedby?: string;
   invalid?: boolean;
+  /** 공개 화면 모양으로 보이기 (class 없는 표에 KRDS 틀) */
+  publicLook?: boolean;
+  /** 도움말 문구 (없으면 기본) */
+  hint?: string;
+  /** 영역 이름 — labelledby 대신 쓸 때 */
+  label?: string;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [html: string] }>();
 
 const surfaceRef = ref<HTMLElement | null>(null);
+// 한 화면에 텍스트 수정 편집기가 둘(텍스트 수정 탭·소스 미리보기) 있어도 id가 겹치지 않게
+const uid = `text-${useId()}`;
+const hintId = `${uid}-hint`;
 const notice = ref('');
 const images = ref<{ index: number; src: string; alt: string }[]>([]);
 /** 이 컴포넌트가 내보낸 값 — 다시 들어와도 다시 그리지 않는다(커서 유지) */
@@ -34,26 +45,60 @@ const readImages = () => {
   }));
 };
 
+/** 공개 화면처럼 class 없는 표를 KRDS 틀로 감싼다 (표시용 — 내보낼 때 걷어냄) */
+const decorate = (root: HTMLElement) => {
+  root.querySelectorAll('table:not([class])').forEach((table) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'krds-table-wrap';
+    wrap.setAttribute('data-ce-added', 'wrap');
+    table.parentNode?.insertBefore(wrap, table);
+    wrap.appendChild(table);
+    table.className = 'tbl col data';
+    table.setAttribute('data-ce-added', 'class');
+  });
+};
+const undecorate = (root: HTMLElement) => {
+  root.querySelectorAll('[data-ce-added="class"]').forEach((el) => {
+    el.removeAttribute('class');
+    el.removeAttribute('data-ce-added');
+  });
+  root.querySelectorAll('[data-ce-added="wrap"]').forEach((wrap) => {
+    while (wrap.firstChild) wrap.parentNode?.insertBefore(wrap.firstChild, wrap);
+    wrap.remove();
+  });
+};
+
 const render = (html: string) => {
   if (!surfaceRef.value) return;
   surfaceRef.value.innerHTML = html;
+  if (props.publicLook) decorate(surfaceRef.value);
   // 편집 영역 안의 링크는 눌러도 이동하지 않게 (글자만 고친다)
   surfaceRef.value.querySelectorAll('a').forEach((a) => a.setAttribute('draggable', 'false'));
   readImages();
 };
 
 onMounted(() => render(props.modelValue));
+// 편집 중(초점 있음)에는 밖에서 들어온 값으로 다시 그리지 않는다 — 커서가 튀지 않게. 초점이 빠질 때 최신 값으로 맞춘다
+let pending: string | null = null;
+const editing = () => !!surfaceRef.value && surfaceRef.value.contains(document.activeElement);
 watch(
   () => props.modelValue,
   (value) => {
-    if (value !== lastEmitted) render(value);
+    if (value === lastEmitted) return;
+    if (editing()) pending = value;
+    else render(value);
   }
 );
+const onFocusOut = () => {
+  if (pending !== null && pending !== lastEmitted) render(pending);
+  pending = null;
+};
 
 const sync = () => {
   if (!surfaceRef.value) return;
   const clone = surfaceRef.value.cloneNode(true) as HTMLElement;
   clone.querySelectorAll('[draggable="false"]').forEach((el) => el.removeAttribute('draggable'));
+  undecorate(clone);
   lastEmitted = clone.innerHTML;
   emit('update:modelValue', lastEmitted);
 };
@@ -161,7 +206,7 @@ const focusPath = async (path: number[]) => {
   if (target.tagName === 'IMG') {
     const index = Array.from(root.querySelectorAll('img')).indexOf(target as HTMLImageElement);
     await nextTick();
-    document.getElementById(`text-alt-${index}`)?.focus();
+    document.getElementById(`${uid}-alt-${index}`)?.focus();
     return;
   }
   target.scrollIntoView({ block: 'center' });
@@ -176,7 +221,8 @@ const focusPath = async (path: number[]) => {
   sel?.addRange(range);
 };
 
-defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath });
+/** 미리보기 강조용 — 보이는 편집 영역 */
+defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath, root: () => surfaceRef.value });
 </script>
 
 <template>
@@ -184,31 +230,34 @@ defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath });
     <div
       ref="surfaceRef"
       class="cms-post-body admin-text-surface"
-      :class="{ 'is-invalid': invalid }"
+      :class="{ 'is-invalid': invalid, 'is-public': publicLook }"
       contenteditable="true"
       role="textbox"
       aria-multiline="true"
-      :aria-labelledby="labelledby"
-      :aria-describedby="['text-editor-hint', describedby].filter(Boolean).join(' ')"
+      :aria-labelledby="label ? undefined : labelledby"
+      :aria-label="label"
+      :aria-describedby="[hintId, describedby].filter(Boolean).join(' ')"
       :aria-invalid="invalid ? 'true' : undefined"
       spellcheck="true"
       @beforeinput="onBeforeInput"
       @input="sync"
       @click="onClick"
       @dragstart.prevent
+      @focusout="onFocusOut"
     ></div>
-    <p id="text-editor-hint" class="form-hint">
-      글자와 이미지 대체텍스트만 고칠 수 있습니다. 문단·제목·표 같은 구조는 바뀌지 않습니다. 구조를 바꾸려면 HTML 소스를 쓰세요.
+    <p :id="hintId" class="form-hint">
+      {{ hint ?? '글자와 이미지 대체텍스트만 고칠 수 있습니다. 문단·제목·표 같은 구조는 바뀌지 않습니다. 구조를 바꾸려면 HTML 소스를 쓰세요.' }}
     </p>
     <p class="sr-only" aria-live="polite">{{ notice }}</p>
     <p v-if="notice" class="admin-text-notice" aria-hidden="true">{{ notice }}</p>
 
-    <fieldset v-if="images.length" class="admin-fieldset admin-text-images">
+    <!-- 소스 미리보기(publicLook)에서는 대체텍스트를 소스에서 고친다 — 미리보기를 깔끔하게 둔다 -->
+    <fieldset v-if="images.length && !publicLook" class="admin-fieldset admin-text-images">
       <legend>이미지 대체텍스트 ({{ images.length }}개)</legend>
       <ul>
         <li v-for="img in images" :key="img.index">
           <img :src="img.src" alt="" class="admin-text-thumb" />
-          <FormField :id="`text-alt-${img.index}`" :label="`이미지 ${img.index + 1}`" hint="꾸밈용 이미지면 비워 둡니다.">
+          <FormField :id="`${uid}-alt-${img.index}`" :label="`이미지 ${img.index + 1}`" hint="꾸밈용 이미지면 비워 둡니다.">
             <Input :model-value="img.alt" @update:model-value="setAlt(img.index, $event)" />
           </FormField>
         </li>
@@ -224,6 +273,12 @@ defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath });
   border: 0.1rem solid var(--krds-light-color-border-gray);
   border-radius: var(--krds-radius-medium3);
   border-bottom-width: 0.1rem;
+}
+.admin-text-surface.is-public {
+  /* 미리보기 칸 안에서는 바깥 점선 테두리만 쓴다 */
+  min-height: 12rem;
+  padding: 0;
+  border: 0;
 }
 .admin-text-surface:focus {
   outline: 0.2rem solid var(--krds-light-color-border-primary);
