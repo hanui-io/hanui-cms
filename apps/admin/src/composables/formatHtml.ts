@@ -72,5 +72,9 @@ export const formatHtml = (html: string, parse: (html: string) => Document, inde
   };
 
   block(body, 0);
+  // 앞뒤 빈 문단(간편 편집기가 입력용으로 두는 것)은 뺀다 — 화면에 나타나지 않고 공개 출력에서도 빠진다
+  const empty = /^<p>(<br>)?<\/p>$/;
+  while (lines.length && empty.test(lines[0]!)) lines.shift();
+  while (lines.length && empty.test(lines[lines.length - 1]!)) lines.pop();
   return lines.join('\n');
 };

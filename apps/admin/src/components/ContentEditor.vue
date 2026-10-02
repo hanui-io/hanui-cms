@@ -3,8 +3,8 @@
  * 본문 편집 — HTML이 원본이다 (decisions.md 2026-10-02). 편집 방식 셋 + 좌우 분할 실시간 미리보기.
  *
  * - 간편 편집: 제한 편집기(Tiptap). SI 구조(class·div 등)가 있으면 구조가 사라지므로 쓸 수 없게 하고 이유를 보인다.
- * - HTML 소스: 코드 편집기(CodeMirror, 탭을 열 때만 불러옴) — 구문 색·줄 번호·자동 닫기·찾기, 밝은/어두운 테마(기본 밝게, 선택 기억).
- *   "코드 정리"로 블록을 줄 나눔·들여쓰기. 한 줄짜리 HTML은 탭을 열 때 자동 정리(화면 모양은 같다).
+ * - HTML 소스: 코드 편집기(CodeMirror, 탭을 열 때만 불러옴, 어두운 테마) — 구문 색·줄 번호·자동 닫기·찾기.
+ *   탭을 열 때와 붙여 넣을 때 자동으로 코드 정리(블록 줄 나눔·들여쓰기, 화면 모양은 같다).
  * - 텍스트 수정: 구조는 잠그고 글자·대체텍스트만 고친다(운영자용).
  * - 미리보기: 서버와 같은 허용 목록으로 정리한 결과를 공개 본문과 같은 모양(.cms-post-body)으로 보인다.
  *   배치: 나란히 / 편집만 / 미리보기만 — 좁은 화면(1023px 이하)에서는 나란히 대신 위아래로 쌓인다.
@@ -18,7 +18,6 @@ import RichEditor from './RichEditor.vue';
 import TextOnlyEditor from './TextOnlyEditor.vue';
 import { parseDocument, useHtmlBody } from '../composables/htmlBody';
 import { formatHtml } from '../composables/formatHtml';
-import type { CodeTheme } from './HtmlCodeEditor.vue';
 import HtmlSourceTextarea from './HtmlSourceTextarea.vue';
 
 // 코드 편집기는 HTML 소스 탭을 열 때만 내려받는다
@@ -84,7 +83,7 @@ const switchMode = async (next: Mode) => {
   if (props.readonly || (next === 'simple' && !canSimple.value) || next === mode.value) return;
   body.flush();
   // 한 줄로 붙은 HTML(서버 저장 결과 등)은 읽기 쉽게 정리해서 연다
-  if (next === 'source' && html.value && !html.value.includes('\n') && html.value.length > 80) formatCode();
+  if (next === 'source' && html.value) formatCode();
   mode.value = next;
   if (layout.value === 'preview') layout.value = 'split';
   // 탭에 초점을 둔다 (편집기로 자동 이동하면 탭을 둘러보는 키보드 사용자가 길을 잃는다)
@@ -95,30 +94,10 @@ watch(canSimple, (ok) => {
   if (!ok && mode.value === 'simple') mode.value = 'text';
 });
 
-// ---------------- 코드 편집기 도구
-const THEME_KEY = 'hanui-cms-code-theme';
-const readTheme = (): CodeTheme => {
-  try {
-    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-};
-const codeTheme = ref<CodeTheme>(readTheme());
-const toggleTheme = () => {
-  codeTheme.value = codeTheme.value === 'dark' ? 'light' : 'dark';
-  try {
-    localStorage.setItem(THEME_KEY, codeTheme.value);
-  } catch {
-    /* 저장소를 쓸 수 없으면 이번 화면에서만 */
-  }
-};
-const codeNotice = ref('');
+// ---------------- 코드 정리 (소스 탭을 열 때·붙여 넣을 때 자동 — 사용자 결정)
 function formatCode() {
   const formatted = formatHtml(html.value, parseDocument);
   if (formatted !== html.value) html.value = formatted;
-  codeNotice.value = '';
-  nextTick(() => (codeNotice.value = '코드를 줄 나눔·들여쓰기로 정리했습니다. 화면 모양은 같습니다.'));
 }
 
 const report = computed(() => body.sanitized.value.report);
@@ -237,23 +216,12 @@ defineExpose({ focus, focusIssue, flush: body.flush });
           :upload-image="uploadImage"
         />
         <div v-else-if="mode === 'source'" class="admin-source">
-          <div class="admin-source-tools">
-            <Button size="small" variant="secondary" :disabled="readonly" @click="formatCode">코드 정리</Button>
-            <button
-              type="button"
-              class="krds-btn small tertiary"
-              :aria-pressed="codeTheme === 'dark' ? 'true' : 'false'"
-              @click="toggleTheme"
-            >
-              어두운 테마
-            </button>
-            <span class="sr-only" aria-live="polite">{{ codeNotice }}</span>
-          </div>
           <Suspense>
             <HtmlCodeEditor
               ref="sourceRef"
               v-model="html"
-              :theme="codeTheme"
+              theme="dark"
+              :format="(code: string) => formatHtml(code, parseDocument)"
               :readonly="readonly"
               :labelledby="labelledby"
               :describedby="['ce-source-hint', describedby].filter(Boolean).join(' ')"
@@ -262,7 +230,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
             <template #fallback><Spinner label="코드 편집기를 불러오는 중" /></template>
           </Suspense>
           <p id="ce-source-hint" class="form-hint">
-            HTML을 직접 쓰거나 붙여 넣습니다. Tab은 들여쓰기, 편집기 밖으로 나가려면 Esc 다음 Tab을 누르세요. 찾기는 Ctrl(⌘)+F.
+            HTML을 직접 쓰거나 붙여 넣습니다(붙여 넣으면 줄 나눔·들여쓰기로 자동 정리). Tab은 들여쓰기, 편집기 밖으로 나가려면 Esc 다음 Tab을 누르세요. 찾기는 Ctrl(⌘)+F.
             KRDS 클래스로 모양을 정하고 style 속성은 쓰지 않습니다(저장할 때 지워짐). 이미지는 파일을 올린 뒤 그 주소를 씁니다.
           </p>
         </div>
@@ -277,7 +245,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
       </div>
 
       <section v-if="showPreview" ref="previewRef" class="admin-ce-preview" aria-label="본문 미리보기 (공개 화면 모양)">
-        <p class="admin-ce-preview-title" aria-hidden="true">미리보기</p>
+        <!-- 영역 이름은 aria-label로 화면낭독기에 알린다(보이는 제목은 두지 않음 — 점선 테두리·보기 전환으로 구분) -->
         <!-- 경로(path) 찾기용 정리 원본(숨김)과 보이는 미리보기 -->
         <div class="admin-preview-root" hidden v-html="body.sanitized.value.html"></div>
         <!-- eslint-disable-next-line vue/no-v-html -- 허용 목록으로 정리한 HTML -->
@@ -292,7 +260,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
         <li v-for="line in reportLines" :key="line">{{ line }}</li>
       </ul>
       <p v-if="mode === 'source'">
-        <Button size="small" variant="secondary" @click="html = body.sanitized.value.html">지금 정리된 HTML로 바꾸기</Button>
+        <Button size="small" variant="secondary" @click="html = formatHtml(body.sanitized.value.html, parseDocument)">지금 정리된 HTML로 바꾸기</Button>
       </p>
     </div>
   </div>
@@ -386,23 +354,11 @@ defineExpose({ focus, focusIssue, flush: body.flush });
   border: 0.2rem dashed var(--krds-light-color-border-gray);
   border-radius: var(--krds-radius-medium3);
 }
-.admin-ce-preview-title {
-  margin-bottom: var(--krds-gap-3);
-  font-size: var(--krds-pc-font-size-body-small);
-  font-weight: var(--krds-font-weight-bold);
-  color: var(--krds-light-color-text-subtle);
-}
 .admin-ce-preview-body {
   border-bottom: 0;
 }
 .admin-ce-empty {
   color: var(--krds-light-color-text-subtle);
-}
-.admin-source-tools {
-  display: flex;
-  align-items: center;
-  gap: var(--krds-gap-2);
-  margin-bottom: var(--krds-gap-2);
 }
 .admin-ce-report {
   padding: var(--krds-padding-5) var(--krds-padding-6);

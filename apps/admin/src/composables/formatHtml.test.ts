@@ -60,4 +60,8 @@ describe('formatHtml — HTML 코드 정리', () => {
   it('pre는 그대로 둔다, 빈 alt는 남긴다', () => {
     expect(fmt('<pre>  a\n  b</pre><img src="/x" alt="">')).toBe('<pre>  a\n  b</pre>\n<img src="/x" alt="">');
   });
+
+  it('앞뒤 빈 문단은 빼고 가운데 빈 문단은 둔다', () => {
+    expect(fmt('<p></p><h2>제목</h2><p></p><p>본문</p><p><br></p>')).toBe('<h2>제목</h2>\n<p></p>\n<p>본문</p>');
+  });
 });

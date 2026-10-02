@@ -6,7 +6,7 @@
  * 접근성
  * - Tab은 들여쓰기(VS Code와 같음). 편집기 밖으로 나가려면 Esc 다음 Tab (CodeMirror 기본 동작 — 키보드 갇힘 방지). 도움말로 알린다.
  * - 레이블·도움말·오류 상태는 편집 영역(contenteditable)에 aria로 연결한다.
- * - 밝은·어두운 테마 모두 코드 글자색 대비 4.5:1 이상 (아래 색 주석).
+ * - 밝은·어두운 테마 모두 코드 글자색 대비 4.5:1 이상 (아래 색 주석). 관리자 화면은 어두운 테마를 쓴다(사용자 결정).
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { basicSetup } from 'codemirror';
@@ -26,6 +26,8 @@ const props = defineProps<{
   invalid?: boolean;
   readonly?: boolean;
   theme: CodeTheme;
+  /** 붙여 넣은 뒤 문서 전체를 정리하는 함수 (없으면 정리하지 않음) */
+  format?: (code: string) => string;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 
@@ -118,6 +120,15 @@ onMounted(() => {
         readonlySlot.of(EditorState.readOnly.of(!!props.readonly)),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
+          // 붙여 넣기 직후 전체 코드 정리 (입력 중에는 정리하지 않는다 — 커서가 튀지 않게)
+          if (props.format && update.transactions.some((tr) => tr.isUserEvent('input.paste'))) {
+            const current = update.state.doc.toString();
+            const formatted = props.format(current);
+            if (formatted !== current) {
+              queueMicrotask(() => view?.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } }));
+              return;
+            }
+          }
           lastEmitted = update.state.doc.toString();
           emit('update:modelValue', lastEmitted);
         }),
