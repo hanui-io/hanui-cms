@@ -1,44 +1,50 @@
 /**
- * 게시 전 본문 검사 — 기계적으로 확인할 수 있는 접근성 오류를 찾는다.
+ * 게시 전 본문 검사 — 본문 HTML에서 기계적으로 확인할 수 있는 접근성 오류를 찾는다.
  * 기준: docs/project-notes/first-delivery.md §4 "편집기는 대체텍스트 누락 등 기계적으로 확인 가능한 오류를 게시 전에 알리고 차단한다."
+ *       decisions.md 2026-10-02 · 본문은 HTML이 원본
  *
  * - error는 게시를 막는다(서버도 같은 함수로 다시 검사). warning은 알리기만 한다.
  * - 내용이 적절한지(대체텍스트가 이미지를 제대로 설명하는지 등)는 판단하지 않는다 — 담당자 확인·교육으로 보완한다.
- * - 입력은 편집기 문서(Tiptap JSON). nodeIndex는 문서를 앞에서부터 차례로 훑을 때(doc 제외, 텍스트 포함)의 순번이라
- *   편집기에서 같은 순서로 세어 해당 위치로 이동할 수 있다.
+ * - 입력은 파싱한 본문 요소(body 등). 파싱은 호출하는 쪽이 한다(브라우저 DOMParser, Node linkedom).
+ * - 위치: path(본문 기준 요소 순번 경로 — 미리보기에서 요소 찾기)와 snippet(여는 태그 — 소스에서 찾기).
+ * mock 서버(Node 타입 제거 실행) 때문에 다른 규칙 파일에서 값을 import하지 않는다.
  */
 
 export type ContentIssueSeverity = 'error' | 'warning';
 
+export type ContentIssueRule =
+  | 'image-alt-missing'
+  | 'image-alt-filename'
+  | 'image-alt-generic'
+  | 'image-alt-long'
+  | 'image-external'
+  | 'table-no-header'
+  | 'table-empty-header'
+  | 'table-no-caption'
+  | 'heading-h1'
+  | 'heading-skip'
+  | 'heading-empty'
+  | 'link-empty'
+  | 'link-text-generic'
+  | 'link-text-url'
+  | 'link-new-window'
+  | 'id-duplicate'
+  | 'id-reserved'
+  | 'aria-ref-missing';
+
 export interface ContentIssue {
-  rule:
-    | 'image-alt-missing'
-    | 'image-alt-filename'
-    | 'image-alt-generic'
-    | 'image-alt-long'
-    | 'image-external'
-    | 'table-no-header'
-    | 'table-empty-header'
-    | 'heading-empty'
-    | 'heading-order'
-    | 'link-text-generic'
-    | 'link-text-url';
+  rule: ContentIssueRule;
   severity: ContentIssueSeverity;
   /** 사용자에게 보일 문구 (대상 + 문제 + 고칠 방법) */
   message: string;
-  nodeIndex: number;
-}
-
-interface DocNode {
-  type?: string;
-  attrs?: Record<string, unknown>;
-  content?: DocNode[];
-  text?: string;
-  marks?: { type: string; attrs?: Record<string, unknown> }[];
+  /** 본문 요소 기준 자식 요소 순번 경로 (예: [2, 0] = 셋째 요소의 첫 자식) */
+  path: number[];
+  /** 문제 요소의 여는 태그 (소스에서 찾기용, 최대 120자) */
+  snippet: string;
 }
 
 export interface ContentCheckOptions {
-  /** 업로드한 파일 주소인지 — 외부 이미지(붙여넣기 등)를 막는다 */
+  /** 업로드한 파일 주소인지 — 외부 이미지를 막는다 */
   isUploadedSrc?: (src: string) => boolean;
 }
 
@@ -46,105 +52,142 @@ const GENERIC_ALT = ['이미지', '사진', '그림', 'image', 'photo', 'picture
 const GENERIC_LINK = ['여기', '여기를 클릭', '여기 클릭', '클릭', '클릭하세요', '바로가기', '더보기', '자세히', '자세히 보기', '링크', 'click', 'here', 'click here', 'more'];
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif|bmp|svg)$/i;
 const ALT_MAX = 150;
+/** 공개 레이아웃이 쓰는 id — 본문에서 쓰면 바로가기·스타일이 엉킨다 */
+export const RESERVED_IDS = [
+  'wrap', 'container', 'main-content', 'krds-header', 'krds-footer', 'krds-masthead', 'krds-skip-link', 'breadcrumb',
+  'mobile-nav', 'close-nav', 'teleports', '__nuxt', '__NUXT_DATA__', 'cms-post-files-title', 'cms-children-title',
+];
+/** 메뉴 컴포넌트가 만드는 id 접두어 */
+export const RESERVED_ID_PREFIXES = ['gnb-', 'mGnb-', 'lnb-'];
+const isReservedId = (id: string) => RESERVED_IDS.includes(id) || RESERVED_ID_PREFIXES.some((p) => id.startsWith(p));
 
 const defaultUploadedSrc = (src: string) => /\/files\/[\w-]+$/.test(src);
+const normalize = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
-const textOf = (node: DocNode): string =>
-  node.type === 'text' ? (node.text ?? '') : (node.content ?? []).map(textOf).join('');
+const openTag = (el: Element) => {
+  const html = el.outerHTML;
+  const end = html.indexOf('>');
+  return (end > 0 ? html.slice(0, end + 1) : html).slice(0, 120);
+};
 
-const normalize = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+const pathOf = (el: Element, root: Element) => {
+  const path: number[] = [];
+  let cur: Element | null = el;
+  while (cur && cur !== root) {
+    const parent: Element | null = cur.parentElement;
+    if (!parent) break;
+    path.unshift(Array.prototype.indexOf.call(parent.children, cur));
+    cur = parent;
+  }
+  return path;
+};
 
-export const checkContent = (doc: unknown, options: ContentCheckOptions = {}): ContentIssue[] => {
-  const root = doc as DocNode | null;
-  if (!root || typeof root !== 'object' || !Array.isArray(root.content)) return [];
+/** 링크 이름 — 글자, 안의 이미지 대체텍스트, aria-label, title 순 */
+const linkName = (a: Element) =>
+  normalize(
+    a.getAttribute('aria-label') ||
+      [a.textContent, ...Array.from(a.querySelectorAll('img')).map((img) => img.getAttribute('alt') ?? '')].join(' ') ||
+      a.getAttribute('title')
+  );
+
+export const checkContent = (root: Element | null | undefined, options: ContentCheckOptions = {}): ContentIssue[] => {
+  if (!root) return [];
   const isUploadedSrc = options.isUploadedSrc ?? defaultUploadedSrc;
-
   const issues: ContentIssue[] = [];
-  const add = (rule: ContentIssue['rule'], severity: ContentIssueSeverity, message: string, nodeIndex: number) =>
-    issues.push({ rule, severity, message, nodeIndex });
+  const add = (rule: ContentIssueRule, severity: ContentIssueSeverity, message: string, el: Element) =>
+    issues.push({ rule, severity, message, path: pathOf(el, root), snippet: openTag(el) });
 
-  let index = -1;
+  // 문서 순서대로 훑는다
+  const all = Array.from(root.querySelectorAll('*'));
+
+  // ---- 이미지
   let imageNo = 0;
+  // ---- 표
   let tableNo = 0;
+  // ---- 제목
+  let prevLevel = 1; // 페이지 제목(h1) 다음
+  // ---- 링크
   let linkNo = 0;
-  let seenH2 = false;
+  // ---- id
+  const ids = new Map<string, number>();
+  for (const el of all) {
+    const id = el.getAttribute('id');
+    if (id) ids.set(id, (ids.get(id) ?? 0) + 1);
+  }
+  const reportedIds = new Set<string>();
 
-  /** 같은 주소로 이어진 텍스트를 링크 하나로 묶어 문구를 검사한다 */
-  const checkLinks = (children: DocNode[], startIndex: number) => {
-    let current: { href: string; text: string; nodeIndex: number } | null = null;
-    const flush = () => {
-      if (!current) return;
-      linkNo += 1;
-      const text = normalize(current.text);
-      const label = `링크 ${linkNo}`;
-      if (GENERIC_LINK.includes(text)) {
-        add('link-text-generic', 'error', `${label} "${current.text.trim()}": 문구만으로 목적을 알 수 없습니다. 어디로 가는지 알 수 있게 바꾸세요 (예: 정부24 바로가기).`, current.nodeIndex);
-      } else if (/^(https?:\/\/|www\.)/i.test(text)) {
-        add('link-text-url', 'warning', `${label}: 주소가 그대로 링크 문구입니다. 화면낭독기가 주소를 한 글자씩 읽을 수 있으니 목적을 알 수 있는 문구를 권장합니다.`, current.nodeIndex);
-      }
-      current = null;
-    };
-    children.forEach((child, i) => {
-      const href = child.type === 'text' ? child.marks?.find((m) => m.type === 'link')?.attrs?.href : undefined;
-      if (typeof href === 'string') {
-        if (current && current.href === href) current.text += child.text ?? '';
-        else {
-          flush();
-          current = { href, text: child.text ?? '', nodeIndex: startIndex + i };
-        }
-      } else flush();
-    });
-    flush();
-  };
+  for (const el of all) {
+    const tag = el.tagName.toLowerCase();
 
-  const visit = (node: DocNode) => {
-    index += 1;
-    const nodeIndex = index;
-    const type = node.type;
-
-    if (type === 'image') {
+    if (tag === 'img') {
       imageNo += 1;
       const label = `이미지 ${imageNo}`;
-      const alt = String(node.attrs?.alt ?? '').trim();
-      const src = String(node.attrs?.src ?? '');
-      if (!isUploadedSrc(src)) {
-        add('image-external', 'error', `${label}: 업로드하지 않은 외부 이미지입니다. 이미지 버튼으로 파일을 올려 다시 넣으세요.`, nodeIndex);
+      const src = el.getAttribute('src') ?? '';
+      if (!isUploadedSrc(src)) add('image-external', 'error', `${label}: 업로드하지 않은 이미지(${src.slice(0, 40) || '주소 없음'})입니다. 파일을 올린 뒤 그 주소를 쓰세요.`, el);
+      if (!el.hasAttribute('alt')) {
+        add('image-alt-missing', 'error', `${label}: alt 속성이 없습니다. 내용이 있는 이미지는 대체텍스트를, 꾸밈용이면 alt=""를 넣으세요.`, el);
+      } else {
+        const alt = normalize(el.getAttribute('alt'));
+        if (alt && IMAGE_FILE.test(alt)) add('image-alt-filename', 'error', `${label}: 대체텍스트가 파일 이름입니다. 이미지 내용을 설명하는 문구로 바꾸세요.`, el);
+        else if (GENERIC_ALT.includes(alt.toLowerCase())) add('image-alt-generic', 'error', `${label}: 대체텍스트 "${alt}"만으로는 내용을 알 수 없습니다. 이미지가 전달하는 내용을 쓰세요.`, el);
+        else if (alt.length > ALT_MAX) add('image-alt-long', 'warning', `${label}: 대체텍스트가 ${ALT_MAX}자를 넘습니다. 긴 설명은 본문에 쓰기를 권장합니다.`, el);
       }
-      if (!alt) add('image-alt-missing', 'error', `${label}: 대체텍스트가 없습니다. 이미지가 전달하는 내용을 입력하세요.`, nodeIndex);
-      else if (IMAGE_FILE.test(alt)) add('image-alt-filename', 'error', `${label}: 대체텍스트가 파일 이름입니다. 이미지 내용을 설명하는 문구로 바꾸세요.`, nodeIndex);
-      else if (GENERIC_ALT.includes(alt.toLowerCase())) add('image-alt-generic', 'error', `${label}: 대체텍스트 "${alt}"만으로는 내용을 알 수 없습니다. 이미지가 전달하는 내용을 입력하세요.`, nodeIndex);
-      else if (alt.length > ALT_MAX) add('image-alt-long', 'warning', `${label}: 대체텍스트가 ${ALT_MAX}자를 넘습니다. 긴 설명은 본문에 쓰고 대체텍스트는 짧게 줄이기를 권장합니다.`, nodeIndex);
     }
 
-    if (type === 'table') {
+    if (tag === 'table') {
       tableNo += 1;
       const label = `표 ${tableNo}`;
-      const cells = (node.content ?? []).flatMap((row) => row.content ?? []);
-      const headers = cells.filter((cell) => cell.type === 'tableHeader');
-      if (!headers.length) {
-        add('table-no-header', 'error', `${label}: 제목 셀이 없습니다. 표 안에서 "첫 행 제목 셀" 또는 "첫 열 제목 셀"을 켜세요.`, nodeIndex);
-      } else if (headers.some((cell) => !textOf(cell).trim())) {
-        add('table-empty-header', 'error', `${label}: 비어 있는 제목 셀이 있습니다. 각 열(행)이 무엇인지 입력하세요.`, nodeIndex);
+      const headers = Array.from(el.querySelectorAll('th'));
+      const layoutTable = el.getAttribute('role') === 'presentation';
+      if (!layoutTable) {
+        if (!headers.length) add('table-no-header', 'error', `${label}: 제목 셀(th)이 없습니다. 각 열·행의 제목을 th로 쓰세요.`, el);
+        else if (headers.some((th) => !normalize(th.textContent) && !th.getAttribute('aria-label'))) {
+          add('table-empty-header', 'error', `${label}: 비어 있는 제목 셀(th)이 있습니다. 각 열(행)이 무엇인지 쓰세요.`, el);
+        }
+        if (!normalize(el.querySelector('caption')?.textContent)) add('table-no-caption', 'warning', `${label}: 표 제목(caption)이 없습니다. 표가 무엇인지 caption으로 알려 주세요.`, el);
       }
     }
 
-    if (type === 'heading') {
-      const level = Number(node.attrs?.level);
-      if (!textOf(node).trim()) {
-        add('heading-empty', 'error', `빈 ${level === 2 ? '본문 제목' : '소제목'}이 있습니다. 내용을 입력하거나 일반 문단으로 바꾸세요.`, nodeIndex);
-      } else if (level === 3 && !seenH2) {
-        add('heading-order', 'error', `소제목 "${textOf(node).trim().slice(0, 20)}"이 본문 제목보다 먼저 나옵니다. 본문 제목으로 바꾸거나 앞에 본문 제목을 넣으세요.`, nodeIndex);
-      }
-      if (level === 2) seenH2 = true;
+    const heading = /^h([1-6])$/.exec(tag);
+    if (heading) {
+      const level = Number(heading[1]);
+      const text = normalize(el.textContent);
+      if (!text) add('heading-empty', 'error', `빈 제목(h${level})이 있습니다. 내용을 쓰거나 일반 문단으로 바꾸세요.`, el);
+      if (level === 1) add('heading-h1', 'error', `본문에 1단계 제목(h1) "${text.slice(0, 20)}"이 있습니다. 페이지 제목이 h1이므로 본문은 h2부터 쓰세요.`, el);
+      else if (level > prevLevel + 1) add('heading-skip', 'error', `제목 "${text.slice(0, 20)}"이 h${prevLevel}에서 h${level}로 건너뜁니다. 단계를 차례대로 쓰세요(h${prevLevel + 1}).`, el);
+      prevLevel = level;
     }
 
-    const children = node.content ?? [];
-    if (children.some((child) => child.type === 'text')) checkLinks(children, index + 1);
-    children.forEach(visit);
-  };
+    if (tag === 'a' && el.hasAttribute('href')) {
+      linkNo += 1;
+      const label = `링크 ${linkNo}`;
+      const name = linkName(el);
+      if (!name) add('link-empty', 'error', `${label}: 링크 이름이 없습니다. 글자를 넣거나 안의 이미지에 대체텍스트를 쓰세요.`, el);
+      else if (GENERIC_LINK.includes(name.toLowerCase())) add('link-text-generic', 'error', `${label} "${name}": 문구만으로 목적을 알 수 없습니다. 어디로 가는지 알 수 있게 바꾸세요.`, el);
+      else if (/^(https?:\/\/|www\.)/i.test(name)) add('link-text-url', 'warning', `${label}: 주소가 그대로 링크 문구입니다. 목적을 알 수 있는 문구를 권장합니다.`, el);
+      if (el.getAttribute('target') === '_blank' && !/새\s*창/.test(`${name} ${el.getAttribute('title') ?? ''}`)) {
+        add('link-new-window', 'warning', `${label}: 새 창으로 열리는데 안내가 없습니다. 문구나 title에 "새 창"을 넣으세요.`, el);
+      }
+    }
 
-  root.content.forEach(visit);
+    const id = el.getAttribute('id');
+    if (id && !reportedIds.has(id)) {
+      if (isReservedId(id)) add('id-reserved', 'error', `id "${id}"는 공개 화면 틀이 쓰는 이름입니다. 다른 이름으로 바꾸세요.`, el);
+      else if ((ids.get(id) ?? 0) > 1) add('id-duplicate', 'error', `id "${id}"가 ${ids.get(id)}번 쓰였습니다. id는 한 번만 써야 합니다.`, el);
+      reportedIds.add(id);
+    }
+
+    for (const attr of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'headers']) {
+      const refs = (el.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean);
+      const missing = refs.filter((ref) => !ids.has(ref));
+      if (missing.length) add('aria-ref-missing', 'warning', `${attr}="${missing.join(' ')}"가 가리키는 id가 본문에 없습니다.`, el);
+    }
+  }
   return issues;
 };
 
 export const hasBlockingIssues = (issues: ContentIssue[]) => issues.some((issue) => issue.severity === 'error');
+
+/** 경로로 요소 찾기 (미리보기에서 문제 위치 표시) */
+export const elementAtPath = (root: Element, path: number[]): Element | null =>
+  path.reduce<Element | null>((el, index) => (el ? (el.children[index] ?? null) : null), root);

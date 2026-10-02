@@ -1,0 +1,354 @@
+<script setup lang="ts">
+/**
+ * 본문 편집 — HTML이 원본이다 (decisions.md 2026-10-02). 편집 방식 셋 + 좌우 분할 실시간 미리보기.
+ *
+ * - 간편 편집: 제한 편집기(Tiptap). SI 구조(class·div 등)가 있으면 구조가 사라지므로 쓸 수 없게 하고 이유를 보인다.
+ * - HTML 소스: 고정폭 글자 입력칸. Tab은 칸 밖으로 나간다(키보드 갇힘 없음). SI가 퍼블리싱한 소스를 붙여 넣는다.
+ * - 텍스트 수정: 구조는 잠그고 글자·대체텍스트만 고친다(운영자용).
+ * - 미리보기: 서버와 같은 허용 목록으로 정리한 결과를 공개 본문과 같은 모양(.cms-post-body)으로 보인다.
+ *   배치: 나란히 / 편집만 / 미리보기만 — 좁은 화면(1023px 이하)에서는 나란히 대신 위아래로 쌓인다.
+ * - 저장하면 지워질 HTML(script·style 속성 등)이 있으면 목록으로 알린다.
+ */
+import { computed, nextTick, ref, toRef, watch } from 'vue';
+import { Button } from '@hanui/vue';
+import { describeReport, elementAtPath, hasChanges, type ContentIssue } from '@hanui-cms/api';
+import { toKrdsBody } from '@hanui-cms/views';
+import RichEditor from './RichEditor.vue';
+import TextOnlyEditor from './TextOnlyEditor.vue';
+import { useHtmlBody } from '../composables/htmlBody';
+
+type Mode = 'simple' | 'source' | 'text';
+type Layout = 'split' | 'edit' | 'preview';
+
+const props = defineProps<{
+  modelValue: string;
+  /** 본문 레이블 요소 id */
+  labelledby: string;
+  describedby?: string;
+  invalid?: boolean;
+  uploadImage: (file: File) => Promise<{ url: string }>;
+  readonly?: boolean;
+  /** 부모가 같은 본문으로 계산한 결과 (없으면 여기서 계산) */
+  analysis?: ReturnType<typeof useHtmlBody>;
+}>();
+const emit = defineEmits<{ 'update:modelValue': [html: string] }>();
+
+const html = computed({
+  get: () => props.modelValue,
+  set: (value: string) => emit('update:modelValue', value),
+});
+const body = props.analysis ?? useHtmlBody(toRef(props, 'modelValue'));
+const canSimple = computed(() => body.blockers.value.length === 0);
+
+// 처음 방식: 단순한 글이면 간편 편집, SI 구조가 있으면 텍스트 수정(운영자가 구조를 실수로 깨지 않게)
+const mode = ref<Mode>(canSimple.value ? 'simple' : 'text');
+const layout = ref<Layout>('split');
+const MODE_LABEL: Record<Mode, string> = { simple: '간편 편집', source: 'HTML 소스', text: '텍스트 수정' };
+const LAYOUT_LABEL: Record<Layout, string> = { split: '나란히', edit: '편집만', preview: '미리보기만' };
+
+/** 다른 방식으로 바꿀 때 지금 입력을 바로 반영한다 */
+const switchMode = async (next: Mode) => {
+  if (next === 'simple' && !canSimple.value) return;
+  body.flush();
+  mode.value = next;
+  if (layout.value === 'preview') layout.value = 'split';
+  await nextTick();
+  focus();
+};
+
+// 간편 편집 중 SI 구조가 생기는 일은 없지만, 외부에서 값이 바뀌면(최신 내용 불러오기 등) 다시 판단한다
+watch(canSimple, (ok) => {
+  if (!ok && mode.value === 'simple') mode.value = 'text';
+});
+
+const report = computed(() => body.sanitized.value.report);
+const reportLines = computed(() => (hasChanges(report.value) ? describeReport(report.value) : []));
+const previewHtml = computed(() => toKrdsBody(body.sanitized.value.html));
+const showEditor = computed(() => mode.value === 'text' || layout.value !== 'preview');
+const showPreview = computed(() => mode.value !== 'text' && layout.value !== 'edit');
+
+// ---------------- 이동·초점
+const richRef = ref<InstanceType<typeof RichEditor> | null>(null);
+const textRef = ref<InstanceType<typeof TextOnlyEditor> | null>(null);
+const sourceRef = ref<HTMLTextAreaElement | null>(null);
+const previewRef = ref<HTMLElement | null>(null);
+
+const focus = () => {
+  if (mode.value === 'simple') richRef.value?.focus();
+  else if (mode.value === 'text') textRef.value?.focus();
+  else sourceRef.value?.focus();
+};
+
+/** 소스에서 문제 요소 찾기 — 정리된 여는 태그 그대로, 없으면 주요 속성 값으로 */
+const findInSource = (snippet: string) => {
+  const source = html.value;
+  const exact = source.indexOf(snippet);
+  if (exact >= 0) return { start: exact, end: exact + snippet.length };
+  const tag = /^<([a-z0-9]+)/i.exec(snippet)?.[1] ?? '';
+  const attr = /(?:src|href|id)="([^"]+)"/.exec(snippet)?.[1];
+  const needle = attr ?? `<${tag}`;
+  const at = source.indexOf(needle);
+  return at >= 0 ? { start: at, end: at + needle.length } : null;
+};
+
+const flashPreview = (path: number[]) => {
+  const root = previewRef.value;
+  const plain = root?.querySelector<HTMLElement>('.admin-preview-root');
+  const visible = root?.querySelector<HTMLElement>('.admin-ce-preview-body');
+  const source = plain ? elementAtPath(plain, path) : null;
+  if (!source || !visible || !plain) return;
+  // 보이는 미리보기는 표를 KRDS 틀로 감싸 경로가 달라지므로, 같은 태그 중 몇 번째인지로 찾는다
+  const tag = source.tagName.toLowerCase();
+  const index = Array.from(plain.querySelectorAll(tag)).indexOf(source);
+  const target = visible.querySelectorAll<HTMLElement>(tag)[index];
+  if (!target) return;
+  target.scrollIntoView({ block: 'center' });
+  target.classList.add('admin-issue-flash');
+  setTimeout(() => target.classList.remove('admin-issue-flash'), 1600);
+};
+
+const focusIssue = async (issue: ContentIssue) => {
+  if (layout.value === 'preview') layout.value = 'split';
+  await nextTick();
+  if (mode.value === 'simple') richRef.value?.focusPath(issue.path);
+  else if (mode.value === 'text') textRef.value?.focusPath(issue.path);
+  else if (sourceRef.value) {
+    const found = findInSource(issue.snippet);
+    const el = sourceRef.value;
+    el.focus();
+    if (found) {
+      el.setSelectionRange(found.start, found.end);
+      // 선택한 줄이 보이게 스크롤
+      const line = html.value.slice(0, found.start).split('\n').length - 1;
+      const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24;
+      el.scrollTop = Math.max(0, line * lineHeight - el.clientHeight / 3);
+    }
+  }
+  flashPreview(issue.path);
+};
+
+defineExpose({ focus, focusIssue, flush: body.flush });
+</script>
+
+<template>
+  <div class="admin-content-editor">
+    <div class="admin-ce-controls">
+      <fieldset class="admin-ce-group">
+        <legend class="sr-only">편집 방식</legend>
+        <span class="admin-ce-group-label" aria-hidden="true">편집 방식</span>
+        <label v-for="m in (['simple', 'source', 'text'] as Mode[])" :key="m" class="admin-ce-option" :class="{ 'is-on': mode === m, 'is-disabled': m === 'simple' && !canSimple }">
+          <input
+            type="radio"
+            name="ce-mode"
+            :value="m"
+            :checked="mode === m"
+            :disabled="readonly || (m === 'simple' && !canSimple)"
+            :aria-describedby="m === 'simple' && !canSimple ? 'ce-simple-blocked' : undefined"
+            @change="switchMode(m)"
+          />
+          {{ MODE_LABEL[m] }}
+        </label>
+      </fieldset>
+      <fieldset v-if="mode !== 'text'" class="admin-ce-group">
+        <legend class="sr-only">미리보기 배치</legend>
+        <span class="admin-ce-group-label" aria-hidden="true">보기</span>
+        <label v-for="l in (['split', 'edit', 'preview'] as Layout[])" :key="l" class="admin-ce-option" :class="{ 'is-on': layout === l }">
+          <input v-model="layout" type="radio" name="ce-layout" :value="l" />
+          {{ LAYOUT_LABEL[l] }}
+        </label>
+      </fieldset>
+    </div>
+    <p v-if="!canSimple" id="ce-simple-blocked" class="admin-ce-note">
+      이 본문에는 간편 편집기가 다루지 못하는 구조({{ body.blockers.value.slice(0, 4).join(', ') }}{{ body.blockers.value.length > 4 ? ' 등' : '' }})가 있어
+      간편 편집을 쓸 수 없습니다(열면 구조가 사라집니다). HTML 소스나 텍스트 수정을 쓰세요.
+    </p>
+
+    <div :class="['admin-ce-panes', `is-${mode === 'text' ? 'edit' : layout}`]">
+      <div v-if="showEditor" class="admin-ce-edit">
+        <RichEditor
+          v-if="mode === 'simple'"
+          ref="richRef"
+          v-model="html"
+          :labelledby="labelledby"
+          :describedby="describedby"
+          :invalid="invalid"
+          :upload-image="uploadImage"
+        />
+        <div v-else-if="mode === 'source'" class="admin-source">
+          <textarea
+            id="ce-source"
+            ref="sourceRef"
+            v-model="html"
+            class="admin-source-input"
+            :class="{ 'is-invalid': invalid }"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            :readonly="readonly"
+            :aria-labelledby="labelledby"
+            :aria-describedby="['ce-source-hint', describedby].filter(Boolean).join(' ')"
+            :aria-invalid="invalid ? 'true' : undefined"
+          ></textarea>
+          <p id="ce-source-hint" class="form-hint">
+            HTML을 직접 쓰거나 붙여 넣습니다. KRDS 클래스로 모양을 정하고 style 속성은 쓰지 않습니다(저장할 때 지워짐). 이미지는 파일을 올린 뒤 그 주소를 씁니다.
+          </p>
+        </div>
+        <TextOnlyEditor
+          v-else
+          ref="textRef"
+          v-model="html"
+          :labelledby="labelledby"
+          :describedby="describedby"
+          :invalid="invalid"
+        />
+      </div>
+
+      <section v-if="showPreview" ref="previewRef" class="admin-ce-preview" aria-label="본문 미리보기 (공개 화면 모양)">
+        <p class="admin-ce-preview-title" aria-hidden="true">미리보기</p>
+        <!-- 경로(path) 찾기용 정리 원본(숨김)과 보이는 미리보기 -->
+        <div class="admin-preview-root" hidden v-html="body.sanitized.value.html"></div>
+        <!-- eslint-disable-next-line vue/no-v-html -- 허용 목록으로 정리한 HTML -->
+        <div v-if="previewHtml" class="cms-post-body admin-ce-preview-body" v-html="previewHtml"></div>
+        <p v-else class="admin-ce-empty">본문을 쓰면 여기에 공개 화면 모양으로 보입니다.</p>
+      </section>
+    </div>
+
+    <div v-if="reportLines.length" class="admin-ce-report">
+      <p><strong>저장하면 지워지는 HTML이 있습니다.</strong> 허용하지 않는 요소·속성은 서버가 지웁니다.</p>
+      <ul>
+        <li v-for="line in reportLines" :key="line">{{ line }}</li>
+      </ul>
+      <p v-if="mode === 'source'">
+        <Button size="small" variant="secondary" @click="html = body.sanitized.value.html">지금 정리된 HTML로 바꾸기</Button>
+      </p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.admin-content-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--krds-gap-3);
+}
+.admin-ce-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--krds-gap-5);
+}
+.admin-ce-group {
+  display: flex;
+  align-items: center;
+  gap: var(--krds-gap-2);
+}
+.admin-ce-group-label {
+  margin-right: var(--krds-gap-1);
+  font-size: var(--krds-pc-font-size-body-small);
+  color: var(--krds-light-color-text-subtle);
+}
+.admin-ce-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--krds-gap-1);
+  padding: var(--krds-padding-2) var(--krds-padding-4);
+  border: 0.1rem solid var(--krds-light-color-border-gray);
+  border-radius: var(--krds-radius-medium2);
+  cursor: pointer;
+  font-size: var(--krds-pc-font-size-body-small);
+}
+.admin-ce-option.is-on {
+  border-color: var(--krds-light-color-border-primary);
+  background-color: var(--krds-light-color-action-secondary-selected);
+  font-weight: var(--krds-font-weight-bold);
+}
+.admin-ce-option.is-disabled {
+  cursor: not-allowed;
+  color: var(--krds-light-color-text-disabled, var(--krds-light-color-text-subtle));
+}
+.admin-ce-option:focus-within {
+  outline: 0.2rem solid var(--krds-light-color-border-primary);
+  outline-offset: 0.1rem;
+}
+.admin-ce-note {
+  padding: var(--krds-padding-4) var(--krds-padding-5);
+  border-radius: var(--krds-radius-medium2);
+  background-color: var(--krds-light-color-surface-secondary-subtler);
+  font-size: var(--krds-pc-font-size-body-small);
+}
+.admin-ce-panes {
+  display: grid;
+  gap: var(--krds-gap-5);
+  align-items: start;
+}
+.admin-ce-panes.is-split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.admin-ce-panes.is-edit,
+.admin-ce-panes.is-preview {
+  grid-template-columns: minmax(0, 1fr);
+}
+.admin-ce-preview {
+  position: sticky;
+  top: var(--krds-gap-5);
+  max-height: 80vh;
+  overflow: auto;
+  padding: var(--krds-padding-6);
+  border: 0.2rem dashed var(--krds-light-color-border-gray);
+  border-radius: var(--krds-radius-medium3);
+}
+.admin-ce-preview-title {
+  margin-bottom: var(--krds-gap-3);
+  font-size: var(--krds-pc-font-size-body-small);
+  font-weight: var(--krds-font-weight-bold);
+  color: var(--krds-light-color-text-subtle);
+}
+.admin-ce-preview-body {
+  border-bottom: 0;
+}
+.admin-ce-empty {
+  color: var(--krds-light-color-text-subtle);
+}
+.admin-source-input {
+  display: block;
+  width: 100%;
+  min-height: 42rem;
+  padding: var(--krds-padding-5);
+  border: 0.1rem solid var(--krds-light-color-border-gray);
+  border-radius: var(--krds-radius-medium3);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.4rem;
+  line-height: 1.6;
+  resize: vertical;
+  tab-size: 2;
+  /* 나란히 보기에서 가로 스크롤 없이 읽도록 줄을 바꾼다 */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+.admin-source-input:focus {
+  outline: 0.2rem solid var(--krds-light-color-border-primary);
+  outline-offset: 0.1rem;
+}
+.admin-source-input.is-invalid {
+  border-color: var(--krds-light-color-border-danger);
+}
+.admin-ce-report {
+  padding: var(--krds-padding-5) var(--krds-padding-6);
+  border-radius: var(--krds-radius-medium2);
+  background-color: var(--krds-light-color-surface-warning-subtler);
+}
+.admin-ce-report ul {
+  margin: var(--krds-gap-2) 0;
+  padding-left: var(--krds-gap-5);
+  list-style: disc;
+}
+@media (max-width: 1023px) {
+  .admin-ce-panes.is-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-ce-preview {
+    position: static;
+    max-height: none;
+  }
+}
+</style>

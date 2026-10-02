@@ -10,12 +10,13 @@ import type { ContentIssue } from '@hanui-cms/api';
 
 const props = defineProps<{ issues: ContentIssue[] }>();
 const shown = defineModel<boolean>('shown', { required: true });
-const emit = defineEmits<{ go: [issue: ContentIssue] }>();
+const emit = defineEmits<{ go: [issue: ContentIssue]; run: [] }>();
 
 const panelRef = ref<HTMLElement | null>(null);
 const status = ref('');
 
 const run = async () => {
+  emit('run'); // 부모가 최신 본문으로 다시 계산
   shown.value = true;
   const errorCount = props.issues.filter((i) => i.severity === 'error').length;
   status.value = '';
@@ -35,14 +36,14 @@ const run = async () => {
       <Button size="small" variant="secondary" @click="run">검사하기</Button>
     </div>
     <p v-if="!shown" class="admin-check-desc">
-      대체텍스트 누락, 제목 셀 없는 표, 목적을 알 수 없는 링크 문구 등 기계적으로 확인할 수 있는 문제를 찾습니다. 게시할 때도 자동으로 검사합니다.
+      대체텍스트 누락, 제목 셀 없는 표, 제목 단계 건너뜀, 목적을 알 수 없는 링크 문구, 중복 id 등 기계적으로 확인할 수 있는 문제를 찾습니다. 게시할 때도 자동으로 검사합니다.
     </p>
     <template v-else>
       <p v-if="!issues.length" class="admin-check-ok">
         기계적으로 확인할 수 있는 문제가 없습니다. 대체텍스트·링크 문구가 내용에 맞는지는 직접 확인하세요.
       </p>
       <ul v-else class="admin-check-list">
-        <li v-for="(issue, i) in issues" :key="`${issue.rule}-${issue.nodeIndex}-${i}`">
+        <li v-for="(issue, i) in issues" :key="`${issue.rule}-${issue.path.join('.')}-${i}`">
           <Badge variant="bg-light" :color="issue.severity === 'error' ? 'danger' : 'warning'" size="small">
             {{ issue.severity === 'error' ? '고칠 항목' : '권고' }}
           </Badge>

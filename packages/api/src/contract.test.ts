@@ -146,20 +146,22 @@ describe('계약 테스트 — 관리자 API', () => {
   it('게시글 — 작성·저장·충돌·게시 전 검사·게시·미리보기·상태', async () => {
     await call('GET', '/api/admin/posts/recent', undefined, { expect: 200 });
     await call('GET', '/api/admin/posts?board=notices&page=1', undefined, { expect: 200 });
-    const content = { title: '계약 시험', pinned: false, bodyJson: null, bodyHtml: '', attachments: [] };
+    const content = { title: '계약 시험', pinned: false, bodyHtml: '', attachments: [] };
     const created = await call('POST', '/api/admin/posts', { boardKey: 'notices', ...content }, { expect: 201 });
     const id = created.data.id;
     await call('GET', `/api/admin/posts/${id}`, undefined, { expect: 200 });
     await call('POST', `/api/admin/posts/${id}/publish`, { version: 1 }, { expect: 400 }); // 본문 없음
-    const badDoc = { type: 'doc', content: [{ type: 'image', attrs: { src: 'https://example.com/a.png', alt: '' } }] };
-    const saved = await call('PUT', `/api/admin/posts/${id}`, { ...content, bodyJson: badDoc, bodyHtml: '<p>본문</p>', version: 1 }, { expect: 200 });
+    const badHtml = '<p onclick="x()" style="color:red">본문</p><script>alert(1)</script><img src="https://example.com/a.png">';
+    const saved = await call('PUT', `/api/admin/posts/${id}`, { ...content, bodyHtml: badHtml, version: 1 }, { expect: 200 });
+    // 서버가 정리해 저장한다
+    expect(saved.data.bodyHtml).toBe('<p>본문</p><img src="https://example.com/a.png">');
     const blocked = await call('POST', `/api/admin/posts/${id}/publish`, { version: saved.data.version }, { expect: 400 });
     expect(blocked.data.issues.length).toBeGreaterThan(0);
     await call('PUT', `/api/admin/posts/${id}`, { ...content, version: 1 }, { expect: 409 });
     const fixed = await call(
       'PUT',
       `/api/admin/posts/${id}`,
-      { ...content, bodyJson: { type: 'doc', content: [] }, bodyHtml: '<p>본문</p>', version: saved.data.version },
+      { ...content, bodyHtml: '<div class="krds-section"><h2>개요</h2><p>본문</p></div>', version: saved.data.version },
       { expect: 200 }
     );
     const published = await call('POST', `/api/admin/posts/${id}/publish`, { version: fixed.data.version }, { expect: 200 });
@@ -183,7 +185,6 @@ describe('계약 테스트 — 관리자 API', () => {
     const page = await call('GET', `/api/admin/pages/${location.id}`, undefined, { expect: 200 });
     const input = {
       title: page.data.title,
-      bodyJson: page.data.bodyJson,
       bodyHtml: page.data.bodyHtml,
       attachments: [],
       fields: { ...page.data.fields, phone: '000-0000-9999' },

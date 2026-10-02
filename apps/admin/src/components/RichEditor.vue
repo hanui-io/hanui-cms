@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /**
- * 제한된 편집기 (F08) — Tiptap 기반. 제목(2·3단계)·문단·굵게·목록·링크·이미지(대체텍스트 필수)·단순 표(제목 셀).
+ * 간편 편집기 — Tiptap 기반. 입력·출력은 HTML(본문 원본, decisions.md 2026-10-02).
+ * SI 구조(class·div 등)가 있는 HTML은 이 편집기로 열지 않는다(구조가 사라짐) — ContentEditor가 막는다.
+ * 제한된 편집기 (F08) — 제목(2·3단계)·문단·굵게·목록·링크·이미지(대체텍스트 필수)·단순 표(제목 셀).
  * 코드·인용·가로줄·취소선·임의 HTML은 허용하지 않는다. 붙여넣은 내용도 허용한 형식만 남는다(편집기 스키마).
  *
  * 접근성: 본문 영역은 role="textbox" aria-multiline, 레이블·도움말·오류를 외부 요소와 연결한다.
@@ -12,17 +14,16 @@ import { EditorContent, useEditor } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
-import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Selection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { Button, FormField, Input, Modal, Select } from '@hanui/vue';
 import { acceptOf, checkContent, checkFile } from '@hanui-cms/api';
 import { isAllowedLink } from './link-url';
+import { parseBody } from '../composables/htmlBody';
 
 const props = defineProps<{
   /** 편집기 HTML */
   modelValue: string;
-  /** 초기 문서(JSON). 있으면 HTML보다 우선 */
-  initialJson?: unknown;
   /** 레이블 요소 id (aria-labelledby) */
   labelledby: string;
   /** 도움말·오류 요소 id (aria-describedby) */
@@ -34,7 +35,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [html: string];
-  'update:json': [json: unknown];
 }>();
 
 const toolbarRef = ref<HTMLElement | null>(null);
@@ -56,7 +56,7 @@ const SimpleTable = Table.configure({ resizable: false }).extend({
 });
 
 const editor = useEditor({
-  content: (props.initialJson as object | null) ?? props.modelValue,
+  content: props.modelValue,
   extensions: [
     StarterKit.configure({
       heading: { levels: [2, 3] },
@@ -92,7 +92,6 @@ const editor = useEditor({
   },
   onUpdate: ({ editor: e }) => {
     emit('update:modelValue', e.isEmpty ? '' : e.getHTML());
-    emit('update:json', e.getJSON());
   },
 });
 
@@ -193,9 +192,16 @@ watch(
   },
   { immediate: true }
 );
+/** 편집기(본문·도구 모음) 안에 초점이 있을 때만 현재 서식을 눌린 상태로 보인다 — 밖에 있으면 커서 위치 서식이 오해를 준다 */
+const hasFocus = ref(false);
+const rootRef = ref<HTMLElement | null>(null);
+const onFocusOut = (event: FocusEvent) => {
+  if (!rootRef.value?.contains(event.relatedTarget as Node | null)) hasFocus.value = false;
+};
 const pressed = (tool: Tool) => {
   void tick.value;
-  return tool.active ? (tool.active() ? 'true' : 'false') : undefined;
+  if (!tool.active) return undefined;
+  return hasFocus.value && tool.active() ? 'true' : 'false';
 };
 
 const focusIndex = ref<Record<string, number>>({ main: 0, table: 0 });
@@ -297,9 +303,13 @@ const onImageFile = (event: Event) => {
 
 /** 대체텍스트 검사 — 게시 전 검사와 같은 규칙(content-check)을 쓴다 */
 const altError = (alt: string) => {
-  const issue = checkContent({ type: 'doc', content: [{ type: 'image', attrs: { src: '/files/x', alt } }] }).find(
-    (i) => i.severity === 'error'
-  );
+  const body = parseBody('');
+  const img = body.ownerDocument.createElement('img');
+  img.setAttribute('src', '/files/x');
+  img.setAttribute('alt', alt);
+  body.appendChild(img);
+  if (!alt.trim()) return '대체텍스트를 입력하세요. 이미지가 전달하는 내용을 짧게 씁니다.';
+  const issue = checkContent(body).find((i) => i.severity === 'error');
   return issue ? issue.message.replace(/^이미지 \d+: /, '') : undefined;
 };
 
@@ -370,34 +380,23 @@ const applyTable = () => {
 };
 
 // ---------------- 외부에서 쓰는 기능
-/** 문서를 앞에서부터 센 순번(content-check의 nodeIndex) 위치로 커서를 옮긴다 */
-const focusNode = (target: number) => {
+/** 본문 요소 경로(content-check의 path) 위치로 커서를 옮긴다 — 편집기 DOM은 HTML 구조와 같다 */
+const focusPath = (path: number[]) => {
   const e = editor.value;
   if (!e) return;
-  let index = -1;
-  let found = -1;
-  e.state.doc.descendants((_node, pos) => {
-    if (found >= 0) return false;
-    index += 1;
-    if (index === target) {
-      found = pos;
-      return false;
-    }
-    return true;
-  });
-  if (found < 0) {
+  const target = path.reduce<Element | null>((el, i) => (el ? (el.children[i] ?? null) : null), e.view.dom);
+  if (!target) {
     e.commands.focus();
     return;
   }
-  const pos = found;
+  const pos = e.view.posAtDOM(target, 0);
   e.chain()
     .focus()
     .command(({ tr }) => {
-      const node = tr.doc.nodeAt(pos);
-      if (!node) return false;
-      if (node.isText) tr.setSelection(TextSelection.create(tr.doc, pos, pos + node.nodeSize));
-      else if (node.isAtom) tr.setSelection(NodeSelection.create(tr.doc, pos));
-      else tr.setSelection(Selection.near(tr.doc.resolve(pos + 1)));
+      const resolved = tr.doc.resolve(Math.min(pos, tr.doc.content.size));
+      const node = tr.doc.nodeAt(Math.max(0, pos - 1));
+      if (node?.isAtom) tr.setSelection(NodeSelection.create(tr.doc, pos - 1));
+      else tr.setSelection(Selection.near(resolved));
       return true;
     })
     .scrollIntoView()
@@ -406,12 +405,12 @@ const focusNode = (target: number) => {
 
 defineExpose({
   focus: () => editor.value?.commands.focus(),
-  focusNode,
+  focusPath,
 });
 </script>
 
 <template>
-  <div :class="['admin-editor', { 'is-invalid': invalid }]">
+  <div ref="rootRef" :class="['admin-editor', { 'is-invalid': invalid }]" @focusin="hasFocus = true" @focusout="onFocusOut">
     <div
       ref="toolbarRef"
       class="admin-editor-toolbar"

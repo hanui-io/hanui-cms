@@ -1,4 +1,6 @@
 /*
+ * 본문 기본 모양은 class 없는 요소(간편 편집기 결과)에만 준다 — SI가 KRDS 클래스로 만든 요소는 KRDS 스타일을 그대로 따른다.
+ *
  * 공개 화면 본문 레이아웃 — KRDS 컴포넌트 킷에 없는 페이지 단위 배치만 둔다.
  * 값은 KRDS 토큰만 쓴다. 공개 앱과 관리자 미리보기가 함께 불러온다.
  */
@@ -58,19 +60,19 @@
   padding: var(--krds-pc-gap-layout-h2-h3) 0;
   border-bottom: 0.1rem solid var(--krds-light-color-divider-gray);
 }
-.cms-post-body h2 {
+.cms-post-body h2:not([class]) {
   font-size: var(--krds-pc-font-size-heading-medium);
   font-weight: var(--krds-font-weight-bold);
 }
-.cms-post-body h3 {
+.cms-post-body h3:not([class]) {
   font-size: var(--krds-pc-font-size-heading-small);
   font-weight: var(--krds-font-weight-bold);
 }
-.cms-post-body ul {
+.cms-post-body ul:not([class]) {
   list-style: disc;
   padding-left: var(--krds-gap-7);
 }
-.cms-post-body ol {
+.cms-post-body ol:not([class]) {
   list-style: decimal;
   padding-left: var(--krds-gap-7);
 }
@@ -78,7 +80,7 @@
   max-width: 100%;
   height: auto;
 }
-.cms-post-body a {
+.cms-post-body a:not([class]) {
   color: var(--krds-light-color-text-primary);
   text-decoration: underline;
 }

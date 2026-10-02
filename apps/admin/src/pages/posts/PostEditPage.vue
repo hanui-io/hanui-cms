@@ -17,7 +17,6 @@ import {
   ApiError,
   ApiValidationError,
   POST_TITLE_MAX,
-  checkContent,
   hasBlockingIssues,
   validatePost,
   type AdminBoard,
@@ -28,7 +27,8 @@ import {
 import { adminApi } from '../../composables/useAuth';
 import { useFlash } from '../../composables/useFlash';
 import { POST_STATUS } from '../../composables/postStatus';
-import RichEditor from '../../components/RichEditor.vue';
+import ContentEditor from '../../components/ContentEditor.vue';
+import { useHtmlBody } from '../../composables/htmlBody';
 import AttachmentField from '../../components/AttachmentField.vue';
 import ContentCheckPanel from '../../components/ContentCheckPanel.vue';
 import { useAttachments } from '../../composables/useAttachments';
@@ -43,7 +43,7 @@ const post = ref<AdminPost | null>(null);
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 
-const form = ref({ boardKey: '', category: '', title: '', pinned: false, bodyHtml: '', bodyJson: null as unknown });
+const form = ref({ boardKey: '', category: '', title: '', pinned: false, bodyHtml: '' });
 
 // ---------------- 첨부
 const attachments = useAttachments();
@@ -54,7 +54,7 @@ const uploadImage = (file: File) => adminApi.uploadFile(file);
 /** 마지막으로 저장된 상태 — 변경 여부 판단 */
 const savedSnapshot = ref('');
 const snapshot = () =>
-  JSON.stringify({ ...form.value, bodyJson: undefined, attachments: doneIds.value });
+  JSON.stringify({ ...form.value, attachments: doneIds.value });
 const dirty = computed(() => snapshot() !== savedSnapshot.value);
 
 const errors = ref<Record<string, string>>({});
@@ -87,7 +87,6 @@ const applyPost = (p: AdminPost) => {
     title: p.title,
     pinned: p.pinned,
     bodyHtml: p.bodyHtml,
-    bodyJson: p.bodyJson,
   };
   attachments.syncFromServer(p.attachments);
   savedSnapshot.value = snapshot();
@@ -116,7 +115,7 @@ onMounted(async () => {
 // ---------------- 검증 · 초점
 const FIELD_ORDER = ['boardKey', 'category', 'title', 'body', 'attachments'];
 const FIELD_LABEL: Record<string, string> = { boardKey: '게시판', category: '분류', title: '제목', body: '본문', attachments: '첨부파일' };
-const editorRef = ref<InstanceType<typeof RichEditor> | null>(null);
+const editorRef = ref<InstanceType<typeof ContentEditor> | null>(null);
 
 const focusField = async (field: string) => {
   await nextTick();
@@ -137,16 +136,16 @@ const content = (): PostContent => ({
   category: form.value.category || undefined,
   pinned: form.value.pinned,
   bodyHtml: form.value.bodyHtml,
-  bodyJson: form.value.bodyJson,
   attachments: attachments.toAttachments(),
 });
 
 // ---------------- 게시 전 본문 검사
 /** 검사 결과를 보여 줄지 (검사 버튼·게시 시도 후). 결과는 본문이 바뀌면 바로 다시 계산한다 */
 const checkShown = ref(false);
-const issues = computed<ContentIssue[]>(() => checkContent(form.value.bodyJson));
+const bodyAnalysis = useHtmlBody(computed(() => form.value.bodyHtml));
+const issues = computed<ContentIssue[]>(() => bodyAnalysis.issues.value);
 const blockingIssues = computed(() => issues.value.filter((i) => i.severity === 'error'));
-const goIssue = (issue: ContentIssue) => editorRef.value?.focusNode(issue.nodeIndex);
+const goIssue = (issue: ContentIssue) => editorRef.value?.focusIssue(issue);
 
 const validate = (mode: 'draft' | 'publish') => {
   const next = validatePost(content(), mode, categories.value);
@@ -201,6 +200,7 @@ const saveDraft = async () => {
 
 const publish = async () => {
   busy.value = 'publish';
+  bodyAnalysis.flush(); // 입력 직후 눌러도 최신 본문으로 검사
   try {
     if (hasBlockingIssues(issues.value)) {
       // 저장은 하지 않는다 — 입력은 그대로 두고 고칠 항목만 알린다
@@ -368,17 +368,16 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
           <span id="post-body-label">본문 <span class="sr-only">(필수)</span></span>
         </div>
         <div id="post-body" class="form-conts" style="width: 100%">
-          <RichEditor
+          <ContentEditor
             v-if="!isTrashed"
             ref="editorRef"
             :key="editorKey"
             v-model="form.bodyHtml"
-            :initial-json="form.bodyJson"
+            :analysis="bodyAnalysis"
             labelledby="post-body-label"
             :describedby="errors.body ? 'post-body-error' : 'post-body-hint'"
             :invalid="!!errors.body"
             :upload-image="uploadImage"
-            @update:json="form.bodyJson = $event"
           />
           <!-- eslint-disable-next-line vue/no-v-html -- 서버가 허용 태그만 남긴 편집본 -->
           <div v-else class="admin-editor-content admin-readonly-body" v-html="form.bodyHtml"></div>
@@ -387,7 +386,7 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
         <p v-else id="post-body-hint" class="form-hint">게시할 때 필수입니다. 초안은 본문 없이 저장할 수 있습니다.</p>
       </div>
 
-      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" @go="goIssue" />
+      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" @run="bodyAnalysis.flush()" @go="goIssue" />
 
       <AttachmentField v-model="fileItems" :disabled="isTrashed" :error="errors.attachments" @add="attachments.onAdd" />
 

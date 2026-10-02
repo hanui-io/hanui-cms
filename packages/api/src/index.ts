@@ -8,8 +8,10 @@ export { BOARD_KEY_PATTERN, LIST_SIZES, parseCategories, validateBoardInput } fr
 export { POST_TITLE_MAX, isEmptyBody, validatePost } from './post-validation';
 export { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, acceptOf, checkFile, extensionOf, fileKindOf } from './file-policy';
 export type { FileKind } from './file-policy';
-export { checkContent, hasBlockingIssues } from './content-check';
-export type { ContentCheckOptions, ContentIssue, ContentIssueSeverity } from './content-check';
+export { RESERVED_IDS, checkContent, elementAtPath, hasBlockingIssues } from './content-check';
+export type { ContentCheckOptions, ContentIssue, ContentIssueRule, ContentIssueSeverity } from './content-check';
+export { ALLOWED_TAGS, DROP_WITH_CONTENT, describeReport, emptyReport, hasChanges, sanitizeHtml } from './html-policy';
+export type { SanitizeReport } from './html-policy';
 export { PAGE_TEMPLATES, validatePage } from './page-templates';
 export type { PageField, PageTemplate, PageTemplateDef } from './page-templates';
 export { MENU_LABEL_MAX, menuTargetPath, validateMenu } from './menu-validation';

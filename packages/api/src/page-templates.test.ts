@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PAGE_TITLE_MAX, validatePage } from './page-templates';
 import { POST_TITLE_MAX, validatePost } from './post-validation';
 
-const base = { title: '오시는 길', bodyHtml: '', bodyJson: null, attachments: [], fields: {} };
+const base = { title: '오시는 길', bodyHtml: '', attachments: [], fields: {} };
 
 describe('validatePage — 고정 페이지 검증', () => {
   it('초안은 제목만 있으면 저장된다 (필수 칸이 비어도)', () => {
@@ -31,7 +31,7 @@ describe('validatePage — 고정 페이지 검증', () => {
     expect(PAGE_TITLE_MAX).toBe(POST_TITLE_MAX);
     for (const bodyHtml of ['', '<p></p>', '<p>&nbsp; </p>', '<p>내용</p>']) {
       const page = 'body' in validatePage({ ...base, title: 'a', bodyHtml }, 'basic', 'publish');
-      const post = 'body' in validatePost({ title: 'a', pinned: false, bodyHtml, bodyJson: null, attachments: [] }, 'publish');
+      const post = 'body' in validatePost({ title: 'a', pinned: false, bodyHtml, attachments: [] }, 'publish');
       expect(page).toBe(post);
     }
   });

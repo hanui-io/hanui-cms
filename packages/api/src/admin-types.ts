@@ -82,9 +82,7 @@ export interface PostContent {
   category?: string;
   /** 공지 상단고정 */
   pinned: boolean;
-  /** 편집기 문서 (Tiptap JSON). 서버는 허용 노드·마크만 남겨 저장한다 */
-  bodyJson: unknown;
-  /** 문서에서 만든 HTML. 실제 백엔드는 bodyJson에서 직접 만들고 허용 태그만 남긴다 */
+  /** 본문 HTML (원본). 서버가 허용 목록(html-policy.ts)으로 정리해 저장한다 */
   bodyHtml: string;
   /** 첨부파일 — 저장 때는 업로드 API가 돌려준 항목(id)을 보낸다. 서버는 id로 다시 찾아 쓴다 */
   attachments: Attachment[];
@@ -131,7 +129,7 @@ export interface PostCreateInput extends PostContent {
 /** 편집 가능한 칸 (편집본) */
 export interface PageContent {
   title: string;
-  bodyJson: unknown;
+  /** 본문 HTML (원본). 서버가 허용 목록으로 정리해 저장한다 */
   bodyHtml: string;
   attachments: Attachment[];
   /** 템플릿 칸 값 */

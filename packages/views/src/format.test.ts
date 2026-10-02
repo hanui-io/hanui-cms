@@ -40,4 +40,12 @@ describe('toKrdsBody', () => {
   it('앞뒤 빈 문단은 빼고 가운데 빈 문단은 둔다', () => {
     expect(toKrdsBody('<p></p><p>a</p><p></p><p>b</p><p></p><p><br></p>')).toBe('<p>a</p><p></p><p>b</p>');
   });
+
+  it('class가 있는 표(SI 구조)는 그대로 두고, scope가 이미 있으면 바꾸지 않는다', () => {
+    const si = '<div class="krds-table-wrap"><table class="tbl row"><tr><th scope="row">구분</th><td>a</td></tr></table></div>';
+    expect(toKrdsBody(si)).toBe(si);
+    expect(toKrdsBody('<table><tr><th scope="row">구분</th><td>a</td></tr></table>')).toBe(
+      '<div class="krds-table-wrap"><table class="tbl col data"><tr><th scope="row">구분</th><td>a</td></tr></table></div>'
+    );
+  });
 });

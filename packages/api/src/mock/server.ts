@@ -12,7 +12,7 @@
  * 게시글은 편집본(draft)과 공개본(published)을 따로 둔다 — 공개 API는 공개본만, 관리자 API는 편집본을 다룬다.
  * 파일(/files/:id)은 게시 중인 공개본이 쓰는 것만 방문자에게 열린다. 그 밖의 파일은 로그인 때 받은
  * mock 쿠키(HttpOnly)가 있어야 열린다 — 실제 백엔드는 세션 쿠키로 같은 규칙을 적용한다.
- * 보안 주의: 실제 백엔드는 bodyJson에서 HTML을 직접 만들고 허용 태그만 남긴다. mock은 받은 bodyHtml을 그대로 쓴다.
+ * 본문은 HTML이 원본이다. 저장할 때 허용 목록(html-policy.ts)으로 정리하고, 게시할 때 HTML을 검사한다(content-check.ts).
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -43,6 +43,8 @@ import { validateBoardInput } from '../board-validation.ts';
 import { validatePost } from '../post-validation.ts';
 import { checkFile, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
+import { sanitizeHtml } from '../html-policy.ts';
+import { parseHTML } from 'linkedom';
 import { PAGE_TEMPLATES, validatePage, type PageTemplate } from '../page-templates.ts';
 import { validateMenu } from '../menu-validation.ts';
 import { SNS_KINDS, validateSettings, type SnsKind } from '../settings-validation.ts';
@@ -216,7 +218,6 @@ for (const board of Object.keys(titles)) {
       title: i < list.length ? base : `${base} (${Math.floor(i / list.length) + 1})`,
       category: board === 'notices' ? ['일반', '채용', '입찰'][i % 3] : undefined,
       pinned: board === 'notices' && i === 4, // "2026 사업 안내"를 상단고정 예시로
-      bodyJson: null,
       bodyHtml: sampleHtml(base),
       attachments: makeAttachments(seq),
     };
@@ -316,7 +317,7 @@ const pageSeed: { path: string; template: PageTemplate; protected: boolean; titl
 ];
 
 const pages: MockPage[] = pageSeed.map((seed, i) => {
-  const content: PageContent = { title: seed.title, bodyJson: null, bodyHtml: seed.html, attachments: [], fields: seed.fields ?? {} };
+  const content: PageContent = { title: seed.title, bodyHtml: seed.html, attachments: [], fields: seed.fields ?? {} };
   const date = new Date(Date.UTC(2026, 8, 1 + i, 1)).toISOString();
   return {
     id: i + 1,
@@ -579,6 +580,11 @@ const toBoardInput = (body: Record<string, unknown>): AdminBoardInput => ({
   categories: Array.isArray(body.categories) ? body.categories.map((c) => String(c).trim()).filter(Boolean) : [],
 });
 
+// ---- 본문 HTML: 저장할 때 정리, 게시할 때 검사 (화면과 같은 규칙)
+const parseDoc = (html: string) => parseHTML(html).document as unknown as Document;
+const cleanHtml = (value: unknown) => sanitizeHtml(String(value ?? ''), parseDoc).html;
+const bodyOf = (html: string) => parseDoc(`<!doctype html><html><body>${html}</body></html>`).body;
+
 /** 저장 요청의 첨부 id를 서버에 있는 파일로 바꾼다. 모르는 id나 개수 초과면 오류 문구 */
 const resolveAttachments = (value: unknown): { list: Attachment[]; error?: string } => {
   const ids = Array.isArray(value) ? value.map((item) => String((item as { id?: unknown })?.id ?? '')) : [];
@@ -592,8 +598,7 @@ const toContent = (body: Record<string, unknown>, attachments: Attachment[]): Po
   title: String(body.title ?? '').trim(),
   category: body.category ? String(body.category) : undefined,
   pinned: body.pinned === true,
-  bodyJson: body.bodyJson ?? null,
-  bodyHtml: String(body.bodyHtml ?? ''),
+  bodyHtml: cleanHtml(body.bodyHtml),
   attachments,
 });
 
@@ -606,7 +611,8 @@ const isPublicFile = (id: string) =>
   pages.some((p) => isLivePage(p) && usesFile(p.published!, id));
 
 const isUploadedSrc = (src: string) => {
-  const match = src.match(/^http:\/\/localhost:\d+\/files\/([\w-]+)$/);
+  // 업로드 결과 주소(http://…/files/id) 또는 사이트 경로(/files/id)
+  const match = src.match(/^(?:http:\/\/localhost:\d+)?\/files\/([\w-]+)$/);
   return !!match && files.has(match[1]!);
 };
 
@@ -1098,7 +1104,7 @@ const server = createServer(async (req, res) => {
       const fieldErrors = validatePost(post.draft, 'publish', board?.categories);
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '게시하려면 입력 내용을 확인하세요.', fieldErrors });
       // 게시 전 본문 검사 — 오류가 있으면 상태를 바꾸지 않고 기존 공개본을 유지한다
-      const issues = checkContent(post.draft.bodyJson, { isUploadedSrc });
+      const issues = checkContent(bodyOf(post.draft.bodyHtml), { isUploadedSrc });
       if (hasBlockingIssues(issues)) {
         const count = issues.filter((i) => i.severity === 'error').length;
         return send(res, 400, {
@@ -1292,8 +1298,7 @@ const server = createServer(async (req, res) => {
       );
       const content: PageContent = {
         title: String(body.title ?? '').trim(),
-        bodyJson: body.bodyJson ?? null,
-        bodyHtml: String(body.bodyHtml ?? ''),
+        bodyHtml: cleanHtml(body.bodyHtml),
         attachments: attachments.list,
         fields,
       };
@@ -1307,7 +1312,7 @@ const server = createServer(async (req, res) => {
       if (page.status === 'trashed') return send(res, 409, { message: '휴지통의 페이지는 게시할 수 없습니다.' });
       const fieldErrors = validatePage(page.draft, page.template, 'publish');
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '게시하려면 입력 내용을 확인하세요.', fieldErrors });
-      const issues = checkContent(page.draft.bodyJson, { isUploadedSrc });
+      const issues = checkContent(bodyOf(page.draft.bodyHtml), { isUploadedSrc });
       if (hasBlockingIssues(issues)) {
         const count = issues.filter((i) => i.severity === 'error').length;
         return send(res, 400, {

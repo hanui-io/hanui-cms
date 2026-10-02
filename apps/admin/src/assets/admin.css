@@ -218,7 +218,8 @@
 
 /* 콘텐츠 편집 화면 공통 (게시글·고정 페이지) */
 .admin-post-form {
-  max-width: 96rem;
+  /* 본문 나란히 보기(편집 | 미리보기)에 넓게 쓴다 */
+  max-width: 140rem;
 }
 .admin-post-state {
   display: flex;
@@ -304,4 +305,11 @@
 .admin-check-list a {
   color: inherit;
   text-decoration: underline;
+}
+
+/* 게시 전 검사 항목으로 이동했을 때 잠깐 강조 */
+.admin-issue-flash {
+  outline: 0.3rem solid var(--krds-light-color-border-warning, #c25700) !important;
+  outline-offset: 0.2rem;
+  transition: outline-color 0.3s;
 }

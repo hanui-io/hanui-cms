@@ -23,8 +23,10 @@ info:
     - **mock 전용:** 개발용 mock 서버는 `Authorization: Bearer mock-<id>-<세션 버전>` 토큰을 쓰고 로그인 응답에 `token`을 준다. 실제 백엔드는 `token`을 주지 않는다.
 
     ## 콘텐츠 보안
-    - 편집기 본문은 `bodyJson`(Tiptap 문서)이 원본이다. 서버는 `bodyJson`에서 허용 노드·마크만으로 `bodyHtml`을 다시 만들고, 브라우저가 보낸 `bodyHtml`은 믿지 않는다.
-    - 허용: 문단·제목(h2·h3)·굵게·목록·링크(http/https·사이트 경로·mailto·tel)·이미지(업로드 파일만, 대체텍스트)·표(제목 셀). 스크립트·iframe·style·이벤트 속성 불가.
+    - 본문은 **`bodyHtml`이 원본**이다(SI 퍼블리싱 소스 투입·운영자 텍스트 수정 — decisions.md 2026-10-02). 서버는 저장할 때 허용 목록(`src/html-policy.ts`)으로 정리한 HTML을 저장·응답한다.
+    - 허용 목록: KRDS 클래스 기반. `class`·`id`·`title`·`lang`·`role`·`aria-*`·`data-*`·`tabindex(0·-1)`와 요소별 속성(a href·target, img src·alt, th scope 등) 허용.
+      `script`·`style`·`iframe`·`form`·입력 요소·`svg` 등은 내용째, 인라인 `style`·`on*` 속성·`javascript:`·`data:` 주소는 제거. 목록 밖 태그는 벗기고 내용은 남긴다.
+    - 게시할 때 본문 HTML을 검사하고(`src/content-check.ts`) error가 있으면 거부한다.
     - 파일 형식은 확장자와 파일 내용(시그니처) 모두 확인한다.
 
     ## 권한
@@ -781,15 +783,16 @@ components:
         code: { type: string, description: '기계용 구분값 (예: password-change-required)' }
     ContentIssue:
       type: object
-      required: [rule, severity, message, nodeIndex]
+      required: [rule, severity, message, path, snippet]
       properties:
         rule:
           type: string
           enum:
-            [image-alt-missing, image-alt-filename, image-alt-generic, image-alt-long, image-external, table-no-header, table-empty-header, heading-empty, heading-order, link-text-generic, link-text-url]
+            [image-alt-missing, image-alt-filename, image-alt-generic, image-alt-long, image-external, table-no-header, table-empty-header, table-no-caption, heading-h1, heading-skip, heading-empty, link-empty, link-text-generic, link-text-url, link-new-window, id-duplicate, id-reserved, aria-ref-missing]
         severity: { type: string, enum: [error, warning], description: error는 게시를 막는다 }
         message: { type: string }
-        nodeIndex: { type: integer, minimum: 0, description: 편집기 문서를 앞에서부터 센 순번 }
+        path: { type: array, items: { type: integer, minimum: 0 }, description: 본문 요소 기준 자식 요소 순번 경로 }
+        snippet: { type: string, description: 문제 요소의 여는 태그(소스에서 찾기용) }
     VersionInput:
       type: object
       required: [version]
@@ -855,7 +858,7 @@ components:
         id: { type: integer }
         title: { type: string }
         publishedAt: { type: string, format: date-time }
-        bodyHtml: { type: string, description: 서버가 허용 태그만으로 만든 HTML }
+        bodyHtml: { type: string, description: 허용 목록으로 정리된 HTML }
         attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
         category: { type: string }
     PublicPage:
@@ -1015,13 +1018,12 @@ components:
     # ---------------- 게시글
     PostContent:
       type: object
-      required: [title, pinned, bodyJson, bodyHtml, attachments]
+      required: [title, pinned, bodyHtml, attachments]
       properties:
         title: { type: string, maxLength: 200 }
         category: { type: string }
         pinned: { type: boolean, description: 공지 상단고정 }
-        bodyJson: { description: 편집기 문서(Tiptap JSON). 원본 }
-        bodyHtml: { type: string, description: 서버가 bodyJson에서 다시 만든다(요청 값은 믿지 않는다) }
+        bodyHtml: { type: string, description: 본문 HTML(원본). 서버가 허용 목록으로 정리해 저장 }
         attachments:
           type: array
           description: 요청에는 업로드 결과의 id만 있으면 된다
@@ -1075,11 +1077,10 @@ components:
     # ---------------- 고정 페이지
     PageContent:
       type: object
-      required: [title, bodyJson, bodyHtml, attachments, fields]
+      required: [title, bodyHtml, attachments, fields]
       properties:
         title: { type: string, maxLength: 200 }
-        bodyJson: {}
-        bodyHtml: { type: string }
+        bodyHtml: { type: string, description: 본문 HTML(원본). 서버가 허용 목록으로 정리해 저장 }
         attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
         fields: { type: object, additionalProperties: { type: string }, description: 템플릿 칸 값 (src/page-templates.ts) }
     AdminPage:

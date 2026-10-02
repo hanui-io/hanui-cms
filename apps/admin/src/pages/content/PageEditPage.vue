@@ -11,7 +11,6 @@ import {
   ApiError,
   ApiValidationError,
   PAGE_TEMPLATES,
-  checkContent,
   hasBlockingIssues,
   validatePage,
   type AdminPage,
@@ -22,7 +21,8 @@ import { adminApi } from '../../composables/useAuth';
 import { useFlash } from '../../composables/useFlash';
 import { POST_STATUS } from '../../composables/postStatus';
 import { useAttachments } from '../../composables/useAttachments';
-import RichEditor from '../../components/RichEditor.vue';
+import ContentEditor from '../../components/ContentEditor.vue';
+import { useHtmlBody } from '../../composables/htmlBody';
 import AttachmentField from '../../components/AttachmentField.vue';
 import ContentCheckPanel from '../../components/ContentCheckPanel.vue';
 
@@ -34,13 +34,13 @@ const page = ref<AdminPage | null>(null);
 const loading = ref(true);
 const loadError = ref<string | null>(null);
 
-const form = ref({ title: '', fields: {} as Record<string, string>, bodyHtml: '', bodyJson: null as unknown });
+const form = ref({ title: '', fields: {} as Record<string, string>, bodyHtml: '' });
 const attachments = useAttachments();
 const { items: fileItems, doneIds, uploading } = attachments;
 const uploadImage = (file: File) => adminApi.uploadFile(file);
 
 const savedSnapshot = ref('');
-const snapshot = () => JSON.stringify({ ...form.value, bodyJson: undefined, attachments: doneIds.value });
+const snapshot = () => JSON.stringify({ ...form.value, attachments: doneIds.value });
 const dirty = computed(() => snapshot() !== savedSnapshot.value);
 
 const errors = ref<Record<string, string>>({});
@@ -62,7 +62,6 @@ const applyPage = (p: AdminPage) => {
     // 템플릿 칸을 모두 두어 입력 연결을 고정한다
     fields: Object.fromEntries(def.fields.map((f) => [f.key, p.fields[f.key] ?? ''])),
     bodyHtml: p.bodyHtml,
-    bodyJson: p.bodyJson,
   };
   attachments.syncFromServer(p.attachments);
   savedSnapshot.value = snapshot();
@@ -87,7 +86,7 @@ const fieldLabel = (key: string) => {
   if (key === 'attachments') return '첨부파일';
   return template.value?.fields.find((f) => f.key === key)?.label ?? key;
 };
-const editorRef = ref<InstanceType<typeof RichEditor> | null>(null);
+const editorRef = ref<InstanceType<typeof ContentEditor> | null>(null);
 
 const focusField = async (field: string) => {
   await nextTick();
@@ -107,14 +106,14 @@ const content = (): PageContent => ({
   title: form.value.title.trim(),
   fields: Object.fromEntries(Object.entries(form.value.fields).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)),
   bodyHtml: form.value.bodyHtml,
-  bodyJson: form.value.bodyJson,
   attachments: attachments.toAttachments(),
 });
 
 const checkShown = ref(false);
-const issues = computed<ContentIssue[]>(() => checkContent(form.value.bodyJson));
+const bodyAnalysis = useHtmlBody(computed(() => form.value.bodyHtml));
+const issues = computed<ContentIssue[]>(() => bodyAnalysis.issues.value);
 const blockingIssues = computed(() => issues.value.filter((i) => i.severity === 'error'));
-const goIssue = (issue: ContentIssue) => editorRef.value?.focusNode(issue.nodeIndex);
+const goIssue = (issue: ContentIssue) => editorRef.value?.focusIssue(issue);
 
 const validate = (mode: 'draft' | 'publish') => (page.value ? validatePage(content(), page.value.template, mode) : {});
 
@@ -159,6 +158,7 @@ const saveDraft = async () => {
 
 const publish = async () => {
   busy.value = 'publish';
+  bodyAnalysis.flush(); // 입력 직후 눌러도 최신 본문으로 검사
   try {
     if (hasBlockingIssues(issues.value)) {
       checkShown.value = true;
@@ -318,17 +318,16 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
           <span id="post-body-label">{{ template.bodyLabel }}<span v-if="template.bodyRequired" class="sr-only"> (필수)</span></span>
         </div>
         <div id="post-body" class="form-conts" style="width: 100%">
-          <RichEditor
+          <ContentEditor
             v-if="!isTrashed"
             ref="editorRef"
             :key="editorKey"
             v-model="form.bodyHtml"
-            :initial-json="form.bodyJson"
+            :analysis="bodyAnalysis"
             labelledby="post-body-label"
             :describedby="errors.body ? 'post-body-error' : 'post-body-hint'"
             :invalid="!!errors.body"
             :upload-image="uploadImage"
-            @update:json="form.bodyJson = $event"
           />
           <!-- eslint-disable-next-line vue/no-v-html -- 서버가 허용 태그만 남긴 편집본 -->
           <div v-else class="admin-editor-content admin-readonly-body" v-html="form.bodyHtml"></div>
@@ -340,7 +339,7 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
         </p>
       </div>
 
-      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" @go="goIssue" />
+      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" @run="bodyAnalysis.flush()" @go="goIssue" />
 
       <AttachmentField v-model="fileItems" :disabled="isTrashed" :error="errors.attachments" @add="attachments.onAdd" />
 
