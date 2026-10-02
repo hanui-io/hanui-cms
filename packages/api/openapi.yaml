@@ -1,0 +1,1243 @@
+openapi: 3.1.0
+info:
+  title: HANUI CMS API
+  version: 0.1.0
+  description: |
+    공개 홈페이지(Nuxt)와 관리자(Vite)가 쓰는 API 계약. 백엔드(전자정부 표준프레임워크 v5)는 이 계약을 구현한다.
+    TypeScript 타입(`src/types.ts`, `src/admin-types.ts`)과 같은 내용이며, `src/contract.test.ts`가 mock 서버 응답을 이 문서로 검사한다.
+
+    ## 공통 규칙
+    - 문자 인코딩 UTF-8, 날짜·시각은 ISO 8601(UTC, 예: `2026-10-02T01:16:06.332Z`). 화면은 한국 시간으로 표시한다.
+    - 목록은 `PageResult` 모양(`page`는 1부터).
+    - 오류 응답은 `ErrorBody`. 입력 오류는 `fieldErrors`(칸 이름 → 안내 문구), 게시 전 검사 오류는 `issues`.
+    - 상태 코드: 400 입력 오류, 401 로그인 필요·세션 끝남(로그인 요청은 아이디·비밀번호 불일치), 403 권한 없음·임시 비밀번호 변경 전(`code: password-change-required`),
+      404 없음(비공개 대상도 404 — 존재를 알리지 않는다), 405 허용하지 않는 동작, 409 충돌(낙관적 잠금 `version` 불일치·상태 규칙 위반), 429 로그인 잠김.
+    - 관리자 API는 모두 401(세션 없음·끝남)과 403(임시 비밀번호 변경 전 — 내 정보·비밀번호 변경 제외)을 돌려줄 수 있다.
+    - 낙관적 잠금: 저장·상태 변경 요청은 받은 `version`을 그대로 보내고, 서버 값과 다르면 409로 거부한다(조용한 덮어쓰기 금지).
+
+    ## 인증 (실제 백엔드)
+    - 로그인 성공 시 **HttpOnly·Secure·SameSite=Lax 세션 쿠키**를 발급한다. 스크립트가 인증값을 읽지 못하게 한다(first-delivery G04).
+    - 상태를 바꾸는 요청(POST·PUT·DELETE)은 CSRF 토큰을 확인한다 — Spring Security 쿠키 방식(`XSRF-TOKEN` 쿠키 → `X-XSRF-TOKEN` 헤더).
+    - 관리자·공개 화면과 API는 같은 사이트(리버스 프록시 아래 같은 도메인)에 둔다. 세션은 일정 시간 미사용 시 만료한다.
+    - 비밀번호는 적응형 해시(bcrypt·scrypt·Argon2)로만 저장한다. 비밀번호 초기화·변경·계정 사용 중지 때 해당 계정의 기존 세션을 무효화한다.
+    - **mock 전용:** 개발용 mock 서버는 `Authorization: Bearer mock-<id>-<세션 버전>` 토큰을 쓰고 로그인 응답에 `token`을 준다. 실제 백엔드는 `token`을 주지 않는다.
+
+    ## 콘텐츠 보안
+    - 편집기 본문은 `bodyJson`(Tiptap 문서)이 원본이다. 서버는 `bodyJson`에서 허용 노드·마크만으로 `bodyHtml`을 다시 만들고, 브라우저가 보낸 `bodyHtml`은 믿지 않는다.
+    - 허용: 문단·제목(h2·h3)·굵게·목록·링크(http/https·사이트 경로·mailto·tel)·이미지(업로드 파일만, 대체텍스트)·표(제목 셀). 스크립트·iframe·style·이벤트 속성 불가.
+    - 파일 형식은 확장자와 파일 내용(시그니처) 모두 확인한다.
+
+    ## 권한
+    기관 관리자(`admin`)·콘텐츠 담당자(`editor`). 표시 `[admin]`은 기관 관리자만. 서버는 화면 숨김과 별개로 요청마다 권한을 확인한다.
+    상세: docs/project-notes/sitemap-and-permissions.md
+servers:
+  - url: http://localhost:4010
+    description: 개발용 mock 서버 (pnpm mock)
+tags:
+  - name: public
+    description: 방문자용 (로그인 불필요, 게시본만)
+  - name: auth
+    description: 로그인·세션·내 계정
+  - name: files
+    description: 파일 업로드·내려받기
+  - name: boards
+    description: 게시판 설정 (그누보드 게시판관리 대응)
+  - name: posts
+    description: 게시글 편집본·상태 (M03·M04·M06·M08)
+  - name: pages
+    description: 고정 페이지 (M05)
+  - name: menu
+    description: 메뉴 설정 (M10)
+  - name: settings
+    description: 사이트 설정 (M09)
+  - name: users
+    description: 계정 관리 (M11)
+  - name: audit
+    description: 변경 기록 (M12)
+
+paths:
+  # ------------------------------------------------------------------ 공개
+  /api/public/boards:
+    get:
+      tags: [public]
+      summary: 게시판 목록
+      operationId: listPublicBoards
+      responses:
+        '200':
+          description: 게시판 목록
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PublicBoard' } }
+  /api/public/boards/{board}/posts:
+    get:
+      tags: [public]
+      summary: 게시글 목록 (게시본)
+      description: 첫 페이지이고 검색어·분류가 없으면 상단고정 글을 맨 위에 따로 붙인다(`number` 0).
+      operationId: listPublicPosts
+      parameters:
+        - $ref: '#/components/parameters/BoardKey'
+        - { name: q, in: query, schema: { type: string }, description: 제목 검색어 }
+        - { name: category, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50 }, description: 없으면 게시판 목록 수 }
+      responses:
+        '200':
+          description: 목록
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicPostPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/public/boards/{board}/posts/{id}:
+    get:
+      tags: [public]
+      summary: 게시글 상세 (게시본)
+      operationId: getPublicPost
+      parameters:
+        - $ref: '#/components/parameters/BoardKey'
+        - $ref: '#/components/parameters/NumericId'
+      responses:
+        '200':
+          description: 상세
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicPostDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/public/pages:
+    get:
+      tags: [public]
+      summary: 고정 페이지 (게시본)
+      operationId: getPublicPage
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string }, example: about/overview, description: 앞 / 없는 사이트 안 주소 }
+      responses:
+        '200':
+          description: 페이지
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/public/menu:
+    get:
+      tags: [public]
+      summary: 공개 메뉴
+      description: 숨긴 분류·항목, 게시 중이 아닌 페이지·없는 게시판을 가리키는 항목, 빈 분류를 뺀 결과.
+      operationId: getPublicMenu
+      responses:
+        '200':
+          description: 메뉴
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/PublicMenuNode' } }
+  /api/public/site:
+    get:
+      tags: [public]
+      summary: 기관 정보 (머리글·바닥글)
+      operationId: getPublicSite
+      responses:
+        '200':
+          description: 기관 정보
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicSite' }
+  /files/{fileId}:
+    get:
+      tags: [public, files]
+      summary: 파일 내려받기·이미지
+      description: |
+        게시 중인 공개본(게시글·페이지)이 쓰거나 로고인 파일은 누구나, 그 밖의 파일은 로그인한 사용자만 받을 수 있다. 권한이 없으면 404.
+        이미지는 `inline`, 문서는 `attachment`(RFC 5987 파일명). 비공개 파일은 `Cache-Control: private, no-store`.
+      operationId: getFile
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 파일
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ------------------------------------------------------------------ 인증·내 계정
+  /api/admin/auth/login:
+    post:
+      tags: [auth]
+      summary: 로그인
+      description: |
+        5번 연속 실패하면 10분 잠금(429). 아이디·비밀번호 중 무엇이 틀렸는지 알리지 않는다(401).
+        비밀번호가 맞고 계정이 사용 중지면 403. 성공하면 세션 쿠키를 발급한다.
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: 로그인됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/admin/auth/logout:
+    post:
+      tags: [auth]
+      summary: 로그아웃 (세션·쿠키 삭제)
+      operationId: logout
+      security: []
+      responses:
+        '204': { description: 로그아웃됨 }
+  /api/admin/auth/me:
+    get:
+      tags: [auth]
+      summary: 현재 사용자
+      operationId: me
+      responses:
+        '200':
+          description: 사용자
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/account/password:
+    post:
+      tags: [auth]
+      summary: 내 비밀번호 변경
+      description: 다른 세션은 끊고 이 세션은 이어 간다(실제 백엔드는 세션 ID를 새로 발급). 임시 비밀번호 상태에서도 호출할 수 있다.
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordChangeInput' }
+      responses:
+        '200':
+          description: 변경됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  # ------------------------------------------------------------------ 파일
+  /api/admin/files:
+    post:
+      tags: [files]
+      summary: 파일 업로드 (첨부·본문 이미지·로고)
+      description: 허용 형식 PNG·JPG·WebP·PDF·HWP·HWPX·DOCX·XLSX, 20MB 이하 (src/file-policy.ts).
+      operationId: uploadFile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: 업로드됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Attachment' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  # ------------------------------------------------------------------ 게시판
+  /api/admin/boards:
+    get:
+      tags: [boards]
+      summary: 게시판 목록
+      operationId: listBoards
+      responses:
+        '200':
+          description: 목록
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminBoard' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [boards]
+      summary: 게시판 추가 [admin]
+      operationId: createBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminBoardInput' }
+      responses:
+        '201':
+          description: 추가됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBoard' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/boards/{board}:
+    parameters:
+      - $ref: '#/components/parameters/BoardKey'
+    get:
+      tags: [boards]
+      summary: 게시판
+      operationId: getBoard
+      responses:
+        '200':
+          description: 게시판
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBoard' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [boards]
+      summary: 게시판 수정 [admin] (주소는 바꿀 수 없다)
+      operationId: updateBoard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminBoardUpdateInput' }
+      responses:
+        '200':
+          description: 수정됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBoard' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  # ------------------------------------------------------------------ 게시글
+  /api/admin/posts/recent:
+    get:
+      tags: [posts]
+      summary: 최근 수정한 글 5건 (대시보드)
+      operationId: recentPosts
+      responses:
+        '200':
+          description: 목록
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminRecentPost' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/posts:
+    get:
+      tags: [posts]
+      summary: 게시글 목록 (편집본)
+      operationId: listPosts
+      parameters:
+        - { name: board, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/PostStatus' }, description: 없으면 휴지통 제외 전체 }
+        - { name: q, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: 목록
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPostPage' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [posts]
+      summary: 게시글 작성 (초안)
+      operationId: createPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PostCreateInput' }
+      responses:
+        '201':
+          description: 작성됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPost' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/posts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+    get:
+      tags: [posts]
+      summary: 게시글 (편집본)
+      operationId: getPost
+      responses:
+        '200':
+          description: 게시글
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPost' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [posts]
+      summary: 편집본 저장 (공개본은 바뀌지 않는다)
+      operationId: savePost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PostSaveInput' }
+      responses:
+        '200':
+          description: 저장됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPost' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/posts/{id}/{action}:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+      - name: action
+        in: path
+        required: true
+        schema: { type: string, enum: [publish, unpublish, trash, restore] }
+        description: |
+          publish: 편집본을 검증(제목·본문·게시 전 검사)해 공개본으로 교체 / unpublish: 게시 중단 /
+          trash: 휴지통 / restore: 휴지통에서 초안으로 (자동 재게시 없음)
+    post:
+      tags: [posts]
+      summary: 게시·게시 중단·휴지통·복원
+      operationId: changePostStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionInput' }
+      responses:
+        '200':
+          description: 바뀐 게시글
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPost' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/posts/{id}/preview:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+    get:
+      tags: [posts]
+      summary: 편집본 미리보기 (공개 상세와 같은 모양)
+      operationId: previewPost
+      responses:
+        '200':
+          description: 미리보기
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicPostDetail' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  # ------------------------------------------------------------------ 고정 페이지
+  /api/admin/pages:
+    get:
+      tags: [pages]
+      summary: 페이지 목록 (납품 구성 순서)
+      operationId: listPages
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/PostStatus' }, description: 없으면 휴지통 제외 }
+      responses:
+        '200':
+          description: 목록
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminPageSummary' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/pages/{id}:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+    get:
+      tags: [pages]
+      summary: 페이지 (편집본)
+      operationId: getPage
+      responses:
+        '200':
+          description: 페이지
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPage' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [pages]
+      summary: 편집본 저장 (템플릿에 없는 칸은 버린다)
+      operationId: savePage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PageSaveInput' }
+      responses:
+        '200':
+          description: 저장됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPage' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/pages/{id}/{action}:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+      - name: action
+        in: path
+        required: true
+        schema: { type: string, enum: [publish, unpublish, trash, restore] }
+        description: 보호 페이지는 unpublish·trash를 409로 거부한다.
+    post:
+      tags: [pages]
+      summary: 게시·게시 중단·휴지통·복원
+      operationId: changePageStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionInput' }
+      responses:
+        '200':
+          description: 바뀐 페이지
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPage' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/pages/{id}/preview:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+    get:
+      tags: [pages]
+      summary: 편집본 미리보기
+      operationId: previewPage
+      responses:
+        '200':
+          description: 미리보기
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicPage' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  # ------------------------------------------------------------------ 메뉴·사이트 설정
+  /api/admin/menu:
+    get:
+      tags: [menu]
+      summary: 메뉴 설정 [admin]
+      operationId: getMenu
+      responses:
+        '200':
+          description: 메뉴
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMenu' }
+        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [menu]
+      summary: 메뉴 저장 [admin] (분류 추가·삭제 불가)
+      operationId: saveMenu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminMenuSaveInput' }
+      responses:
+        '200':
+          description: 저장됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMenu' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/settings:
+    get:
+      tags: [settings]
+      summary: 사이트 설정 [admin]
+      operationId: getSettings
+      responses:
+        '200':
+          description: 설정
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminSiteSettings' }
+        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [settings]
+      summary: 사이트 설정 저장 [admin]
+      operationId: saveSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SiteSettingsInput'
+                - $ref: '#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: 저장됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminSiteSettings' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  # ------------------------------------------------------------------ 계정
+  /api/admin/users:
+    get:
+      tags: [users]
+      summary: 계정 목록 [admin]
+      operationId: listAccounts
+      responses:
+        '200':
+          description: 목록
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AdminAccount' } }
+        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [users]
+      summary: 계정 발급 [admin] — 임시 비밀번호는 이 응답에서만
+      operationId: createAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountCreateInput' }
+      responses:
+        '201':
+          description: 발급됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountIssueResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+    get:
+      tags: [users]
+      summary: 계정 [admin]
+      operationId: getAccount
+      responses:
+        '200':
+          description: 계정
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAccount' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [users]
+      summary: 계정 수정 [admin]
+      description: 마지막 활성 기관 관리자 강등·사용 중지, 본인 사용 중지는 409. 사용 중지하면 그 계정의 세션을 무효화한다.
+      operationId: updateAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountUpdateInput' }
+      responses:
+        '200':
+          description: 수정됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAccount' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/users/{id}/reset-password:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+    post:
+      tags: [users]
+      summary: 비밀번호 초기화 [admin] — 기존 세션 무효화, 임시 비밀번호는 이 응답에서만
+      description: 본인 계정은 409 (내 계정에서 변경).
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VersionInput' }
+      responses:
+        '200':
+          description: 초기화됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountIssueResult' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  # ------------------------------------------------------------------ 변경 기록
+  /api/admin/audit:
+    get:
+      tags: [audit]
+      summary: 변경 기록 [admin] (조회 전용, 최신순)
+      description: 수정·삭제 API는 두지 않는다. 비밀번호·임시 비밀번호·토큰은 기록하지 않는다.
+      operationId: listAudit
+      parameters:
+        - { name: category, in: query, schema: { type: string, enum: [auth, account, content, settings, denied] } }
+        - { name: actor, in: query, schema: { type: string }, description: 아이디·이름 일부 }
+        - { name: result, in: query, schema: { type: string, enum: [success, failure, denied] } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: 한국 시간 날짜 }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - $ref: '#/components/parameters/Page'
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        '200':
+          description: 목록
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditPage' }
+        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+security:
+  - session: []
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: HANUI_SESSION
+      description: 실제 백엔드의 HttpOnly 세션 쿠키. (mock은 Bearer 토큰 — info 설명 참고)
+
+  parameters:
+    BoardKey:
+      name: board
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z][a-z0-9-]{1,29}$' }
+      example: notices
+    NumericId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+
+  responses:
+    Error:
+      description: 오류
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    NotFound:
+      description: 없음 (또는 비공개)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+
+  schemas:
+    # ---------------- 공통
+    ErrorBody:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, description: 사용자에게 보일 안내 문구 }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+          description: 칸 이름 → 안내 문구
+        issues:
+          type: array
+          items: { $ref: '#/components/schemas/ContentIssue' }
+        code: { type: string, description: '기계용 구분값 (예: password-change-required)' }
+    ContentIssue:
+      type: object
+      required: [rule, severity, message, nodeIndex]
+      properties:
+        rule:
+          type: string
+          enum:
+            [image-alt-missing, image-alt-filename, image-alt-generic, image-alt-long, image-external, table-no-header, table-empty-header, heading-empty, heading-order, link-text-generic, link-text-url]
+        severity: { type: string, enum: [error, warning], description: error는 게시를 막는다 }
+        message: { type: string }
+        nodeIndex: { type: integer, minimum: 0, description: 편집기 문서를 앞에서부터 센 순번 }
+    VersionInput:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+    Attachment:
+      type: object
+      required: [id, name, size, mimeType, url]
+      properties:
+        id: { type: string }
+        name: { type: string, description: 원본 파일명 }
+        size: { type: integer, minimum: 0, description: 바이트 }
+        mimeType: { type: string }
+        url: { type: string, format: uri }
+    PostStatus:
+      type: string
+      enum: [draft, published, unpublished, trashed]
+    PageTemplate:
+      type: string
+      enum: [basic, location, business-index]
+    AdminRole:
+      type: string
+      enum: [admin, editor]
+    PageResultBase:
+      type: object
+      required: [items, page, size, total, totalPages]
+      properties:
+        page: { type: integer, minimum: 1 }
+        size: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 1 }
+
+    # ---------------- 공개
+    PublicBoard:
+      type: object
+      required: [key, name, listSize, categories]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        listSize: { type: integer }
+        categories: { type: array, items: { type: string } }
+    PublicPostSummary:
+      type: object
+      required: [id, number, title, publishedAt, hasAttachment]
+      properties:
+        id: { type: integer }
+        number: { type: integer, minimum: 0, description: 화면 번호. 상단고정 줄은 0 }
+        title: { type: string }
+        publishedAt: { type: string, format: date-time }
+        hasAttachment: { type: boolean }
+        category: { type: string }
+        pinned: { type: boolean }
+    PublicPostPage:
+      allOf:
+        - $ref: '#/components/schemas/PageResultBase'
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/PublicPostSummary' } }
+    PublicPostDetail:
+      type: object
+      required: [id, title, publishedAt, bodyHtml, attachments]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        publishedAt: { type: string, format: date-time }
+        bodyHtml: { type: string, description: 서버가 허용 태그만으로 만든 HTML }
+        attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+        category: { type: string }
+    PublicPage:
+      type: object
+      required: [path, title, template, bodyHtml, fields, attachments, updatedAt, children]
+      properties:
+        path: { type: string, example: about/overview }
+        title: { type: string }
+        template: { $ref: '#/components/schemas/PageTemplate' }
+        bodyHtml: { type: string }
+        fields: { type: object, additionalProperties: { type: string } }
+        attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+        updatedAt: { type: string, format: date-time }
+        children:
+          type: array
+          description: 게시 중인 바로 아래 페이지
+          items:
+            type: object
+            required: [path, title]
+            properties:
+              path: { type: string }
+              title: { type: string }
+    PublicMenuNode:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string }
+        path: { type: string }
+        children: { type: array, items: { $ref: '#/components/schemas/PublicMenuNode' } }
+    PublicSite:
+      type: object
+      required: [name, address, contacts, copyright, sns]
+      properties:
+        name: { type: string }
+        logoSrc: { type: string, format: uri }
+        address: { type: string }
+        contacts:
+          type: array
+          items:
+            type: object
+            required: [title]
+            properties:
+              title: { type: string }
+              note: { type: string }
+        copyright: { type: string }
+        identifier: { type: string }
+        sns:
+          type: array
+          items:
+            type: object
+            required: [label, href, icon]
+            properties:
+              label: { type: string }
+              href: { type: string, format: uri }
+              icon: { type: string, enum: [instagram, youtube, sns-x, facebook, blog] }
+
+    # ---------------- 인증·계정
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+    AdminUser:
+      type: object
+      required: [id, username, name, role]
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/AdminRole' }
+        mustChangePassword: { type: boolean, description: 임시 비밀번호 상태 — 비밀번호 변경 전 다른 API는 403 }
+    LoginResponse:
+      type: object
+      required: [user]
+      properties:
+        user: { $ref: '#/components/schemas/AdminUser' }
+        token: { type: string, description: mock 전용. 실제 백엔드는 주지 않는다(세션 쿠키) }
+    PasswordChangeInput:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, format: password }
+        newPassword: { type: string, format: password, description: 'src/account-policy.ts 규칙' }
+    AdminAccount:
+      type: object
+      required: [id, username, name, role, active, mustChangePassword, createdAt, version]
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/AdminRole' }
+        active: { type: boolean }
+        mustChangePassword: { type: boolean }
+        lastLoginAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer }
+    AccountCreateInput:
+      type: object
+      required: [username, name, role]
+      properties:
+        username: { type: string, pattern: '^[a-z][a-z0-9]{3,19}$' }
+        name: { type: string, maxLength: 20 }
+        role: { $ref: '#/components/schemas/AdminRole' }
+    AccountUpdateInput:
+      type: object
+      required: [name, role, active, version]
+      properties:
+        name: { type: string, maxLength: 20 }
+        role: { $ref: '#/components/schemas/AdminRole' }
+        active: { type: boolean }
+        version: { type: integer }
+    AccountIssueResult:
+      type: object
+      required: [account, temporaryPassword]
+      properties:
+        account: { $ref: '#/components/schemas/AdminAccount' }
+        temporaryPassword: { type: string, description: 이 응답에서만 볼 수 있다. 서버는 해시만 저장 }
+
+    # ---------------- 게시판
+    AdminBoard:
+      type: object
+      required: [key, name, listSize, categories, postCount, createdAt]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        listSize: { type: integer, enum: [10, 15, 20, 30] }
+        categories: { type: array, items: { type: string } }
+        postCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    AdminBoardInput:
+      type: object
+      required: [key, name, listSize, categories]
+      properties:
+        key: { type: string, pattern: '^[a-z][a-z0-9-]{1,29}$' }
+        name: { type: string }
+        listSize: { type: integer, enum: [10, 15, 20, 30] }
+        categories: { type: array, items: { type: string } }
+    AdminBoardUpdateInput:
+      type: object
+      required: [name, listSize, categories]
+      properties:
+        name: { type: string }
+        listSize: { type: integer, enum: [10, 15, 20, 30] }
+        categories: { type: array, items: { type: string } }
+    AdminRecentPost:
+      type: object
+      required: [id, boardKey, boardName, title, status, updatedAt]
+      properties:
+        id: { type: integer }
+        boardKey: { type: string }
+        boardName: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [draft, published, unpublished] }
+        updatedAt: { type: string, format: date-time }
+
+    # ---------------- 게시글
+    PostContent:
+      type: object
+      required: [title, pinned, bodyJson, bodyHtml, attachments]
+      properties:
+        title: { type: string, maxLength: 200 }
+        category: { type: string }
+        pinned: { type: boolean, description: 공지 상단고정 }
+        bodyJson: { description: 편집기 문서(Tiptap JSON). 원본 }
+        bodyHtml: { type: string, description: 서버가 bodyJson에서 다시 만든다(요청 값은 믿지 않는다) }
+        attachments:
+          type: array
+          description: 요청에는 업로드 결과의 id만 있으면 된다
+          items: { $ref: '#/components/schemas/Attachment' }
+    AdminPost:
+      allOf:
+        - $ref: '#/components/schemas/PostContent'
+        - type: object
+          required: [id, boardKey, status, hasUnpublishedChanges, version, updatedAt, updatedBy]
+          properties:
+            id: { type: integer }
+            boardKey: { type: string }
+            status: { $ref: '#/components/schemas/PostStatus' }
+            hasUnpublishedChanges: { type: boolean, description: 게시 중인데 편집본이 공개본과 다름 }
+            version: { type: integer }
+            updatedAt: { type: string, format: date-time }
+            updatedBy: { type: string }
+            publishedAt: { type: string, format: date-time }
+    AdminPostSummary:
+      type: object
+      required: [id, boardKey, title, pinned, status, hasUnpublishedChanges, version, updatedAt, updatedBy]
+      properties:
+        id: { type: integer }
+        boardKey: { type: string }
+        title: { type: string }
+        category: { type: string }
+        pinned: { type: boolean }
+        status: { $ref: '#/components/schemas/PostStatus' }
+        hasUnpublishedChanges: { type: boolean }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+    AdminPostPage:
+      allOf:
+        - $ref: '#/components/schemas/PageResultBase'
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/AdminPostSummary' } }
+    PostCreateInput:
+      allOf:
+        - $ref: '#/components/schemas/PostContent'
+        - type: object
+          required: [boardKey]
+          properties:
+            boardKey: { type: string }
+    PostSaveInput:
+      allOf:
+        - $ref: '#/components/schemas/PostContent'
+        - $ref: '#/components/schemas/VersionInput'
+
+    # ---------------- 고정 페이지
+    PageContent:
+      type: object
+      required: [title, bodyJson, bodyHtml, attachments, fields]
+      properties:
+        title: { type: string, maxLength: 200 }
+        bodyJson: {}
+        bodyHtml: { type: string }
+        attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+        fields: { type: object, additionalProperties: { type: string }, description: 템플릿 칸 값 (src/page-templates.ts) }
+    AdminPage:
+      allOf:
+        - $ref: '#/components/schemas/PageContent'
+        - type: object
+          required: [id, path, template, protected, status, hasUnpublishedChanges, version, updatedAt, updatedBy]
+          properties:
+            id: { type: integer }
+            path: { type: string }
+            template: { $ref: '#/components/schemas/PageTemplate' }
+            protected: { type: boolean, description: 게시 중단·휴지통 불가 }
+            status: { $ref: '#/components/schemas/PostStatus' }
+            hasUnpublishedChanges: { type: boolean }
+            version: { type: integer }
+            updatedAt: { type: string, format: date-time }
+            updatedBy: { type: string }
+            publishedAt: { type: string, format: date-time }
+    AdminPageSummary:
+      type: object
+      required: [id, path, title, template, protected, status, hasUnpublishedChanges, version, updatedAt, updatedBy]
+      properties:
+        id: { type: integer }
+        path: { type: string }
+        title: { type: string }
+        template: { $ref: '#/components/schemas/PageTemplate' }
+        protected: { type: boolean }
+        status: { $ref: '#/components/schemas/PostStatus' }
+        hasUnpublishedChanges: { type: boolean }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+    PageSaveInput:
+      allOf:
+        - $ref: '#/components/schemas/PageContent'
+        - $ref: '#/components/schemas/VersionInput'
+
+    # ---------------- 메뉴
+    MenuTarget:
+      oneOf:
+        - type: object
+          required: [kind, key]
+          properties:
+            kind: { const: board }
+            key: { type: string }
+        - type: object
+          required: [kind, path]
+          properties:
+            kind: { const: page }
+            path: { type: string }
+    AdminMenuItem:
+      type: object
+      required: [id, label, visible, target]
+      properties:
+        id: { type: string }
+        label: { type: string, maxLength: 20 }
+        visible: { type: boolean }
+        target: { $ref: '#/components/schemas/MenuTarget' }
+    AdminMenuGroup:
+      type: object
+      required: [id, label, visible, items]
+      properties:
+        id: { type: string }
+        label: { type: string, maxLength: 20 }
+        visible: { type: boolean }
+        items: { type: array, items: { $ref: '#/components/schemas/AdminMenuItem' } }
+    MenuTargetInfo:
+      type: object
+      required: [label, path, available]
+      properties:
+        label: { type: string }
+        path: { type: string }
+        available: { type: boolean, description: false면 방문자에게 숨겨진다 }
+        reason: { type: string }
+    AdminMenu:
+      type: object
+      required: [groups, version, updatedAt, updatedBy, targets]
+      properties:
+        groups: { type: array, items: { $ref: '#/components/schemas/AdminMenuGroup' } }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+        targets:
+          type: object
+          description: '대상 키(board:notices, page:about/overview) → 상태'
+          additionalProperties: { $ref: '#/components/schemas/MenuTargetInfo' }
+    AdminMenuSaveInput:
+      type: object
+      required: [groups, version]
+      properties:
+        groups: { type: array, items: { $ref: '#/components/schemas/AdminMenuGroup' } }
+        version: { type: integer }
+
+    # ---------------- 사이트 설정
+    SiteSettingsInput:
+      type: object
+      required: [name, logo, address, phone, hours, fax, copyright, identifier, sns]
+      properties:
+        name: { type: string, maxLength: 40 }
+        logo:
+          oneOf:
+            - $ref: '#/components/schemas/Attachment'
+            - type: 'null'
+        address: { type: string, maxLength: 100 }
+        phone: { type: string }
+        hours: { type: string, maxLength: 40 }
+        fax: { type: string }
+        copyright: { type: string, maxLength: 100 }
+        identifier: { type: string, maxLength: 80 }
+        sns:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [kind, url]
+            properties:
+              kind: { type: string, enum: [instagram, youtube, sns-x, facebook, blog] }
+              url: { type: string, format: uri }
+    AdminSiteSettings:
+      allOf:
+        - $ref: '#/components/schemas/SiteSettingsInput'
+        - type: object
+          required: [version, updatedAt, updatedBy]
+          properties:
+            version: { type: integer }
+            updatedAt: { type: string, format: date-time }
+            updatedBy: { type: string }
+
+    # ---------------- 변경 기록
+    AuditEvent:
+      type: object
+      required: [id, at, actor, action, result]
+      properties:
+        id: { type: integer }
+        at: { type: string, format: date-time }
+        actor:
+          oneOf:
+            - type: object
+              required: [username]
+              properties:
+                id: { type: integer }
+                username: { type: string }
+                name: { type: string }
+            - type: 'null'
+        action: { type: string, description: 'src/audit-labels.ts AUDIT_ACTIONS 키' }
+        target:
+          type: object
+          required: [type, label]
+          properties:
+            type: { type: string, enum: [post, page, board, account, menu, settings, file, request] }
+            id: { type: string }
+            label: { type: string }
+        result: { type: string, enum: [success, denied, failure] }
+        detail: { type: string }
+        ip: { type: string }
+    AuditPage:
+      allOf:
+        - $ref: '#/components/schemas/PageResultBase'
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }
