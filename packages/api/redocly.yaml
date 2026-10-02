@@ -1,4 +1,4 @@
-# OpenAPI 검사 설정 — npx @redocly/cli lint openapi.yaml
+# OpenAPI 검사 설정 — pnpm lint:contract (pnpm test에 포함). 의도한 예외는 .redocly.lint-ignore.yaml
 extends:
   - recommended
 rules:

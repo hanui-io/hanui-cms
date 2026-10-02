@@ -9,10 +9,11 @@
   "scripts": {
     "mock": "node src/mock/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
-    "lint:contract": "npx -y @redocly/cli@latest lint openapi.yaml"
+    "test": "pnpm lint:contract && vitest run",
+    "lint:contract": "redocly lint openapi.yaml"
   },
   "devDependencies": {
+    "@redocly/cli": "2.57.0",
     "@types/node": "^22.10.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
