@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue';
 import { createAdminApi } from '@hanui-cms/api';
-import type { AdminRole, AdminUser } from '@hanui-cms/api';
+import type { AdminRole, AdminUser, LoginResponse } from '@hanui-cms/api';
 import { API_BASE } from '../config';
 
 /**
@@ -40,9 +40,10 @@ const persist = (value: Session | null) => {
 
 export const adminApi = createAdminApi(API_BASE, {
   getToken: () => session.value?.token ?? null,
-  onUnauthorized: () => {
+  // 세션 만료·계정 사용 중지·비밀번호 변경 등 — 서버가 알려 준 이유를 로그인 화면에 보인다
+  onUnauthorized: (message) => {
     if (session.value) {
-      logoutReason.value = '로그인 시간이 만료되었습니다. 다시 로그인해 주세요.';
+      logoutReason.value = message || '로그인 시간이 만료되었습니다. 다시 로그인해 주세요.';
       persist(null);
     }
   },
@@ -63,6 +64,12 @@ export const useAuth = () => ({
     persist(result);
     return result.user;
   },
+  /** 비밀번호 변경 등으로 서버가 새 토큰을 주면 세션을 바꾼다 */
+  replaceSession(result: LoginResponse) {
+    persist(result);
+  },
+  /** 임시 비밀번호를 바꿔야 하는지 */
+  mustChangePassword: computed(() => !!session.value?.user.mustChangePassword),
   logout() {
     // 파일 열람용 mock 쿠키도 지운다. 실패해도 화면 로그아웃은 진행한다
     adminApi.logout().catch(() => undefined);

@@ -2,6 +2,11 @@ import { ApiError } from './client';
 import type { Attachment, PageResult, PublicPage, PublicPostDetail } from './types';
 import type { ContentIssue } from './content-check';
 import type {
+  AdminAccount,
+  AccountCreateInput,
+  AccountIssueResult,
+  AccountUpdateInput,
+  PasswordChangeInput,
   AdminSiteSettings,
   SiteSettingsInput,
   AdminMenu,
@@ -46,7 +51,7 @@ export class ApiValidationError extends ApiError {
  */
 export const createAdminApi = (
   baseUrl: string,
-  options: { getToken?: () => string | null; onUnauthorized?: () => void; fetchImpl?: FetchLike } = {}
+  options: { getToken?: () => string | null; onUnauthorized?: (message: string) => void; fetchImpl?: FetchLike } = {}
 ) => {
   const fetchImpl = options.fetchImpl ?? fetch;
 
@@ -64,10 +69,11 @@ export const createAdminApi = (
       // mock: 로그인 때 파일 열람용 쿠키를 받는다. 실제 백엔드는 세션 쿠키로 인증한다(G04)
       credentials: 'include',
     });
-    if (res.status === 401) options.onUnauthorized?.();
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as Partial<ValidationErrorBody>;
       const message = data.message ?? `요청 실패 (${res.status})`;
+      // 로그인 요청의 401은 "아이디·비밀번호 불일치"라 세션 만료로 처리하지 않는다
+      if (res.status === 401 && path !== '/api/admin/auth/login') options.onUnauthorized?.(message);
       if (res.status === 400 || res.status === 409) {
         throw new ApiValidationError(res.status, message, data.fieldErrors, data.issues);
       }
@@ -134,6 +140,20 @@ export const createAdminApi = (
     // ---- 메뉴 설정 (기관 관리자)
     getMenu: () => request<AdminMenu>('GET', '/api/admin/menu'),
     saveMenu: (input: AdminMenuSaveInput) => request<AdminMenu>('PUT', '/api/admin/menu', input),
+
+    // ---- 내 계정 (모든 역할)
+    /** 비밀번호 변경 — 다른 세션은 끊고 이 세션의 새 토큰을 돌려준다 */
+    changePassword: (input: PasswordChangeInput) => request<LoginResponse>('POST', '/api/admin/account/password', input),
+
+    // ---- 계정 관리 (기관 관리자)
+    listAccounts: () => request<AdminAccount[]>('GET', '/api/admin/users'),
+    getAccount: (id: number) => request<AdminAccount>('GET', `/api/admin/users/${id}`),
+    createAccount: (input: AccountCreateInput) => request<AccountIssueResult>('POST', '/api/admin/users', input),
+    /** 마지막 활성 기관 관리자 강등·비활성화, 본인 비활성화는 409 */
+    updateAccount: (id: number, input: AccountUpdateInput) => request<AdminAccount>('PUT', `/api/admin/users/${id}`, input),
+    /** 비밀번호 초기화 — 기존 세션을 끊고 임시 비밀번호를 한 번만 돌려준다 */
+    resetPassword: (id: number, version: number) =>
+      request<AccountIssueResult>('POST', `/api/admin/users/${id}/reset-password`, { version }),
 
     // ---- 사이트 설정 (기관 관리자)
     getSettings: () => request<AdminSiteSettings>('GET', '/api/admin/settings'),

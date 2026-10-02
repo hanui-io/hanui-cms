@@ -7,6 +7,7 @@
  * 개발용 계정 (mock 전용 — 실제 계정이 아니다)
  *   admin  / admin1234!   기관 관리자
  *   editor / editor1234!  콘텐츠 담당자
+ * 비밀번호는 scrypt 해시로만 둔다. 토큰 "mock-<id>-<세션 버전>" — 비밀번호 초기화·변경·비활성화 때 세션 버전을 올려 기존 세션을 끊는다.
  *
  * 게시글은 편집본(draft)과 공개본(published)을 따로 둔다 — 공개 API는 공개본만, 관리자 API는 편집본을 다룬다.
  * 파일(/files/:id)은 게시 중인 공개본이 쓰는 것만 방문자에게 열린다. 그 밖의 파일은 로그인 때 받은
@@ -14,12 +15,14 @@
  * 보안 주의: 실제 백엔드는 bodyJson에서 HTML을 직접 만들고 허용 태그만 남긴다. mock은 받은 bodyHtml을 그대로 쓴다.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { Attachment, PageResult, PublicMenuNode, PublicPage, PublicSite, PublicPostDetail, PublicPostSummary } from '../types.ts';
 import type {
   AdminBoard,
   AdminBoardInput,
+  AdminAccount,
+  AdminRole,
   AdminSiteSettings,
   SiteSettingsInput,
   AdminMenuGroup,
@@ -42,6 +45,7 @@ import { checkContent, hasBlockingIssues } from '../content-check.ts';
 import { PAGE_TEMPLATES, validatePage, type PageTemplate } from '../page-templates.ts';
 import { validateMenu } from '../menu-validation.ts';
 import { SNS_KINDS, validateSettings, type SnsKind } from '../settings-validation.ts';
+import { checkPassword, validateAccount } from '../account-policy.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
 
@@ -60,10 +64,86 @@ interface MockPost {
   updatedBy: string;
 }
 
-const users: (AdminUser & { password: string })[] = [
-  { id: 1, username: 'admin', password: 'admin1234!', name: '김관리', role: 'admin' },
-  { id: 2, username: 'editor', password: 'editor1234!', name: '이담당', role: 'editor' },
-];
+// ---- 계정 (M11). 비밀번호는 해시로만 둔다
+interface MockUser {
+  id: number;
+  username: string;
+  name: string;
+  role: AdminRole;
+  active: boolean;
+  mustChangePassword: boolean;
+  salt: string;
+  hash: string;
+  /** 올리면 기존 토큰이 모두 무효 */
+  sessionVersion: number;
+  failedCount: number;
+  lockedUntil?: number;
+  lastLoginAt?: string;
+  createdAt: string;
+  version: number;
+}
+
+const hashPassword = (password: string, salt: string) => scryptSync(password, salt, 32).toString('hex');
+const verifyPassword = (user: MockUser, password: string) =>
+  timingSafeEqual(Buffer.from(hashPassword(password, user.salt), 'hex'), Buffer.from(user.hash, 'hex'));
+const setPassword = (user: MockUser, password: string) => {
+  user.salt = randomUUID();
+  user.hash = hashPassword(password, user.salt);
+};
+
+/** 임시 비밀번호 — 비밀번호 규칙(3종류 8자 이상)을 만족하고 헷갈리는 글자(0·O·l·1)를 뺀다 */
+const temporaryPassword = () => {
+  const pick = (chars: string, n: number) => Array.from({ length: n }, () => chars[randomInt(chars.length)]).join('');
+  const raw = pick('abcdefghjkmnpqrstuvwxyz', 4) + pick('ABCDEFGHJKLMNPQRSTUVWXYZ', 3) + pick('23456789', 3) + pick('!@#$%', 2);
+  return raw
+    .split('')
+    .sort(() => randomInt(3) - 1)
+    .join('');
+};
+
+const makeUser = (id: number, username: string, password: string, name: string, role: AdminRole): MockUser => {
+  const user: MockUser = {
+    id,
+    username,
+    name,
+    role,
+    active: true,
+    mustChangePassword: false,
+    salt: '',
+    hash: '',
+    sessionVersion: 1,
+    failedCount: 0,
+    createdAt: '2026-09-01T00:00:00.000Z',
+    version: 1,
+  };
+  setPassword(user, password);
+  return user;
+};
+
+const users: MockUser[] = [makeUser(1, 'admin', 'admin1234!', '김관리', 'admin'), makeUser(2, 'editor', 'editor1234!', '이담당', 'editor')];
+let userSeq = 3;
+const LOGIN_MAX_FAILURES = 5;
+const LOCK_MINUTES = 10;
+
+const toSessionUser = (u: MockUser): AdminUser => ({
+  id: u.id,
+  username: u.username,
+  name: u.name,
+  role: u.role,
+  ...(u.mustChangePassword ? { mustChangePassword: true } : {}),
+});
+const toAccount = (u: MockUser): AdminAccount => ({
+  id: u.id,
+  username: u.username,
+  name: u.name,
+  role: u.role,
+  active: u.active,
+  mustChangePassword: u.mustChangePassword,
+  ...(u.lastLoginAt ? { lastLoginAt: u.lastLoginAt } : {}),
+  createdAt: u.createdAt,
+  version: u.version,
+});
+const tokenOf = (u: MockUser) => `mock-${u.id}-${u.sessionVersion}`;
 
 const boards: Omit<AdminBoard, 'postCount'>[] = [
   { key: 'notices', name: '공지사항', listSize: 10, categories: ['일반', '채용', '입찰'], createdAt: '2026-09-01T00:00:00.000Z' },
@@ -467,23 +547,27 @@ const readJson = (req: IncomingMessage) =>
     });
   });
 
-/** mock 토큰: "mock-<userId>". 실제 백엔드는 세션 쿠키 등으로 대체 */
-const authUser = (req: IncomingMessage) => {
-  const match = (req.headers.authorization ?? '').match(/^Bearer mock-(\d+)$/);
-  return findUser(match?.[1]);
+/**
+ * mock 토큰 "mock-<id>-<세션 버전>"을 확인한다. 실제 백엔드는 세션 쿠키로 대체한다.
+ * 역할은 요청마다 저장된 값을 읽으므로 역할 변경이 기존 세션에도 바로 반영된다.
+ */
+const sessionFrom = (token: string | undefined): { user?: MockUser; reason?: string } => {
+  const match = (token ?? '').match(/^mock-(\d+)-(\d+)$/);
+  if (!match) return { reason: '로그인이 필요합니다.' };
+  const user = users.find((u) => u.id === Number(match[1]));
+  if (!user) return { reason: '로그인이 필요합니다.' };
+  if (!user.active) return { reason: '사용이 중지된 계정입니다. 기관 관리자에게 문의하세요.' };
+  if (user.sessionVersion !== Number(match[2])) return { reason: '비밀번호나 계정 정보가 바뀌어 다시 로그인해야 합니다.' };
+  return { user };
 };
+const authUser = (req: IncomingMessage) => sessionFrom((req.headers.authorization ?? '').replace(/^Bearer /, ''));
 
 /** 파일 열람용 mock 쿠키 (로그인 때 발급, HttpOnly) */
 const SESSION_COOKIE = 'hanui_mock_session';
-const cookieUser = (req: IncomingMessage) => {
-  const match = (req.headers.cookie ?? '').match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=mock-(\\d+)`));
-  return findUser(match?.[1]);
-};
-
-const findUser = (id: string | undefined) => {
-  const user = id ? users.find((u) => u.id === Number(id)) : undefined;
-  return user ? { id: user.id, username: user.username, name: user.name, role: user.role } : null;
-};
+const cookieUser = (req: IncomingMessage) =>
+  sessionFrom((req.headers.cookie ?? '').match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]+)`))?.[1]).user ?? null;
+const setSessionCookie = (res: ServerResponse, u: MockUser) =>
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=${tokenOf(u)}; HttpOnly; SameSite=Lax; Path=/`);
 
 const toBoardInput = (body: Record<string, unknown>): AdminBoardInput => ({
   key: String(body.key ?? '').trim(),
@@ -624,11 +708,31 @@ const server = createServer(async (req, res) => {
   // ---------- 관리자 API
   if (method === 'POST' && path === '/api/admin/auth/login') {
     const body = await readJson(req);
-    const user = users.find((u) => u.username === body.username && u.password === body.password);
-    if (!user) return send(res, 401, { message: '아이디 또는 비밀번호가 올바르지 않습니다.' });
-    const { password: _p, ...publicUser } = user;
-    res.setHeader('Set-Cookie', `${SESSION_COOKIE}=mock-${user.id}; HttpOnly; SameSite=Lax; Path=/`);
-    return send(res, 200, { user: publicUser, token: `mock-${user.id}` });
+    const fail = { message: '아이디 또는 비밀번호가 올바르지 않습니다.' };
+    const account = users.find((u) => u.username === String(body.username ?? ''));
+    if (!account) return send(res, 401, fail);
+    const now = Date.now();
+    if (account.lockedUntil && account.lockedUntil > now) {
+      const minutes = Math.ceil((account.lockedUntil - now) / 60000);
+      return send(res, 429, {
+        message: `로그인을 ${LOGIN_MAX_FAILURES}번 잘못해 잠시 잠겼습니다. ${minutes}분 뒤 다시 시도하거나 기관 관리자에게 비밀번호 초기화를 요청하세요.`,
+      });
+    }
+    if (!verifyPassword(account, String(body.password ?? ''))) {
+      account.failedCount += 1;
+      if (account.failedCount >= LOGIN_MAX_FAILURES) {
+        account.lockedUntil = now + LOCK_MINUTES * 60000;
+        account.failedCount = 0;
+      }
+      return send(res, 401, fail);
+    }
+    account.failedCount = 0;
+    account.lockedUntil = undefined;
+    // 비밀번호가 맞을 때만 사용 중지 여부를 알린다 (계정 존재를 흘리지 않도록)
+    if (!account.active) return send(res, 403, { message: '사용이 중지된 계정입니다. 기관 관리자에게 문의하세요.' });
+    account.lastLoginAt = new Date().toISOString();
+    setSessionCookie(res, account);
+    return send(res, 200, { user: toSessionUser(account), token: tokenOf(account) });
   }
 
   if (method === 'POST' && path === '/api/admin/auth/logout') {
@@ -638,10 +742,99 @@ const server = createServer(async (req, res) => {
 
   if (!path.startsWith('/api/admin/')) return send(res, 404, { message: 'Not Found' });
 
-  const user = authUser(req);
-  if (!user) return send(res, 401, { message: '로그인이 필요합니다.' });
+  const session = authUser(req);
+  if (!session.user) return send(res, 401, { message: session.reason });
+  const me = session.user;
+  const user = toSessionUser(me);
 
   if (method === 'GET' && path === '/api/admin/auth/me') return send(res, 200, user);
+
+  // ---- 내 비밀번호 변경 (모든 역할). 다른 세션은 끊고 이 세션에 새 토큰을 준다
+  if (method === 'POST' && path === '/api/admin/account/password') {
+    const body = await readJson(req);
+    const current = String(body.currentPassword ?? '');
+    const next = String(body.newPassword ?? '');
+    if (!verifyPassword(me, current)) {
+      return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors: { currentPassword: '현재 비밀번호가 맞지 않습니다.' } });
+    }
+    const error = checkPassword(next, { username: me.username, current });
+    if (error) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors: { newPassword: error } });
+    setPassword(me, next);
+    me.mustChangePassword = false;
+    me.sessionVersion += 1;
+    me.version += 1;
+    setSessionCookie(res, me);
+    return send(res, 200, { user: toSessionUser(me), token: tokenOf(me) });
+  }
+
+  // 임시 비밀번호로 로그인했으면 비밀번호를 바꾸기 전에는 다른 기능을 쓸 수 없다 (화면 이동과 별개로 서버도 막는다)
+  if (me.mustChangePassword) {
+    return send(res, 403, { message: '임시 비밀번호를 먼저 바꾸세요.', code: 'password-change-required' });
+  }
+
+  // ---- 계정 관리 (기관 관리자만)
+  if (path === '/api/admin/users' || path.startsWith('/api/admin/users/')) {
+    if (me.role !== 'admin') return send(res, 403, { message: '계정 관리 권한이 없습니다.' });
+
+    if (method === 'GET' && path === '/api/admin/users') return send(res, 200, users.map(toAccount));
+
+    if (method === 'POST' && path === '/api/admin/users') {
+      const body = await readJson(req);
+      const input = { username: String(body.username ?? '').trim(), name: String(body.name ?? '').trim(), role: String(body.role ?? '') };
+      const fieldErrors = validateAccount(input, 'create');
+      if (!fieldErrors.username && users.some((u) => u.username === input.username)) fieldErrors.username = '이미 사용 중인 아이디입니다.';
+      if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+      const temp = temporaryPassword();
+      const created = makeUser(userSeq++, input.username, temp, input.name, input.role as AdminRole);
+      created.mustChangePassword = true;
+      created.createdAt = new Date().toISOString();
+      users.push(created);
+      return send(res, 201, { account: toAccount(created), temporaryPassword: temp });
+    }
+
+    const userPath = path.match(/^\/api\/admin\/users\/(\d+)(\/reset-password)?$/);
+    const target = userPath ? users.find((u) => u.id === Number(userPath[1])) : undefined;
+    if (!userPath || !target) return send(res, 404, { message: '계정을 찾을 수 없습니다.' });
+    if (method === 'GET' && !userPath[2]) return send(res, 200, toAccount(target));
+
+    const body = await readJson(req);
+    if (Number(body.version) !== target.version) {
+      return send(res, 409, { message: '다른 관리자가 먼저 이 계정을 바꿨습니다. 최신 정보를 불러온 뒤 다시 하세요.' });
+    }
+
+    if (method === 'POST' && userPath[2]) {
+      if (target.id === me.id) return send(res, 409, { message: '본인 비밀번호는 내 계정에서 바꾸세요.' });
+      const temp = temporaryPassword();
+      setPassword(target, temp);
+      target.mustChangePassword = true;
+      target.sessionVersion += 1;
+      target.failedCount = 0;
+      target.lockedUntil = undefined;
+      target.version += 1;
+      return send(res, 200, { account: toAccount(target), temporaryPassword: temp });
+    }
+
+    if (method === 'PUT' && !userPath[2]) {
+      const input = { name: String(body.name ?? '').trim(), role: String(body.role ?? ''), active: body.active !== false };
+      const fieldErrors = validateAccount(input, 'update');
+      if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+      if (target.id === me.id && !input.active) return send(res, 409, { message: '본인 계정은 비활성화할 수 없습니다.' });
+      const losesAdmin = target.role === 'admin' && target.active && (input.role !== 'admin' || !input.active);
+      const otherAdmins = users.filter((u) => u.id !== target.id && u.role === 'admin' && u.active).length;
+      if (losesAdmin && otherAdmins === 0) {
+        return send(res, 409, {
+          message: '마지막 기관 관리자는 강등하거나 비활성화할 수 없습니다. 다른 계정을 먼저 기관 관리자로 지정하세요.',
+        });
+      }
+      const deactivated = target.active && !input.active;
+      target.name = input.name;
+      target.role = input.role as AdminRole;
+      target.active = input.active;
+      if (deactivated) target.sessionVersion += 1; // 기존 세션 즉시 차단
+      target.version += 1;
+      return send(res, 200, toAccount(target));
+    }
+  }
 
   // ---- 파일 업로드 (콘텐츠 담당자·기관 관리자). 형식·용량은 서버에서 다시 확인한다
   if (method === 'POST' && path === '/api/admin/files') {

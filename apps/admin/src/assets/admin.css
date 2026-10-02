@@ -27,6 +27,12 @@
 }
 .admin-user {
   font-size: var(--krds-pc-font-size-body-small);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.3rem;
+}
+.admin-user:hover {
+  color: var(--krds-light-color-text-primary);
 }
 .admin-flash {
   margin-bottom: var(--krds-gap-7);

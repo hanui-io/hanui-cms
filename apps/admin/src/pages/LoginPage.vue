@@ -33,14 +33,17 @@ const submit = async () => {
 
   submitting.value = true;
   try {
-    await auth.login(username.value.trim(), password.value);
+    const user = await auth.login(username.value.trim(), password.value);
     const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/';
-    router.replace(redirect);
+    router.replace(user.mustChangePassword ? '/account' : redirect);
   } catch (error) {
+    // 401: 아이디·비밀번호 불일치(어느 쪽인지 알리지 않음) / 429: 잠김 / 403: 사용 중지 — 서버 문구를 그대로 보인다
     failure.value =
       error instanceof ApiError && error.status === 401
-        ? '아이디 또는 비밀번호가 올바르지 않습니다.'
-        : '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        ? '아이디 또는 비밀번호가 올바르지 않습니다. 5번 잘못 입력하면 잠시 잠깁니다.'
+        : error instanceof ApiError && (error.status === 429 || error.status === 403)
+          ? error.message
+          : '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.';
     password.value = '';
     focusField('login-password');
   } finally {

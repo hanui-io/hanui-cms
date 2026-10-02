@@ -16,6 +16,8 @@ export interface AdminUser {
   username: string;
   name: string;
   role: AdminRole;
+  /** 초기·초기화 비밀번호로 로그인했으면 true — 비밀번호를 바꿀 때까지 내 계정 화면으로 보낸다 */
+  mustChangePassword?: boolean;
 }
 
 export interface LoginRequest {
@@ -228,4 +230,43 @@ export interface AdminSiteSettings extends SiteSettingsInput {
   version: number;
   updatedAt: string;
   updatedBy: string;
+}
+
+// ------------------------------------------------------------------ 계정 (M11 계정 관리, M13 내 계정)
+// 기존 비밀번호는 조회할 수 없다. 발급·초기화 때 한 번만 보이는 임시 비밀번호를 주고 첫 로그인 때 바꾸게 한다.
+
+export interface AdminAccount {
+  id: number;
+  username: string;
+  name: string;
+  role: AdminRole;
+  active: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt?: string;
+  createdAt: string;
+  version: number;
+}
+
+export interface AccountCreateInput {
+  username: string;
+  name: string;
+  role: AdminRole;
+}
+
+export interface AccountUpdateInput {
+  name: string;
+  role: AdminRole;
+  active: boolean;
+  version: number;
+}
+
+/** 발급·비밀번호 초기화 결과 — temporaryPassword는 이 응답에서만 볼 수 있다 */
+export interface AccountIssueResult {
+  account: AdminAccount;
+  temporaryPassword: string;
+}
+
+export interface PasswordChangeInput {
+  currentPassword: string;
+  newPassword: string;
 }

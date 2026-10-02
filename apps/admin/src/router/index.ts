@@ -1,3 +1,4 @@
+import { watch } from 'vue';
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import type { AdminRole } from '@hanui-cms/api';
 import { useAuth } from '../composables/useAuth';
@@ -59,7 +60,15 @@ export const routes: RouteRecordRaw[] = [
   },
   { path: '/menus', component: () => import('../pages/MenuSettingsPage.vue'), meta: { title: '메뉴 설정', roles: ['admin'] } },
   { path: '/settings', component: () => import('../pages/SettingsPage.vue'), meta: { title: '사이트 설정', roles: ['admin'] } },
-  { path: '/users', component: () => import('../pages/PendingPage.vue'), meta: { title: '계정관리', roles: ['admin'] } },
+  { path: '/users', component: () => import('../pages/users/UserListPage.vue'), meta: { title: '계정 목록', roles: ['admin'] } },
+  { path: '/account', component: () => import('../pages/AccountPage.vue'), meta: { title: '내 계정' } },
+  { path: '/users/new', component: () => import('../pages/users/UserFormPage.vue'), meta: { title: '계정 발급', roles: ['admin'] } },
+  {
+    path: '/users/:userId',
+    component: () => import('../pages/users/UserFormPage.vue'),
+    meta: { title: '계정 편집', roles: ['admin'] },
+    props: true,
+  },
   { path: '/forbidden', component: () => import('../pages/ForbiddenPage.vue'), meta: { title: '권한 없음' } },
   { path: '/:pathMatch(.*)*', component: () => import('../pages/NotFoundPage.vue'), meta: { title: '페이지를 찾을 수 없음' } },
 ];
@@ -71,8 +80,19 @@ export const createAdminRouter = (history = createWebHistory()) => {
     const auth = useAuth();
     if (to.meta.public) return auth.isLoggedIn.value && to.path === '/login' ? '/' : true;
     if (!auth.isLoggedIn.value) return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} };
+    // 임시 비밀번호로 로그인했으면 비밀번호를 바꿀 때까지 내 계정 화면에만 둔다 (서버도 다른 API를 거부)
+    if (auth.mustChangePassword.value && to.path !== '/account') return { path: '/account' };
     if (!auth.hasRole(to.meta.roles)) return { path: '/forbidden', query: { from: to.fullPath } };
     return true;
+  });
+
+  // 세션이 끝나면(만료·사용 중지·비밀번호 변경) 로그인 화면으로 보낸다. 이유는 로그인 화면에 보인다(logoutReason)
+  // 직접 로그아웃은 레이아웃이 처리하므로, 이유(logoutReason)가 있는 경우만 여기서 옮긴다
+  watch(useAuth().isLoggedIn, (loggedIn) => {
+    const current = router.currentRoute.value;
+    if (!loggedIn && useAuth().logoutReason.value && !current.meta.public) {
+      router.push({ path: '/login', query: current.fullPath !== '/' ? { redirect: current.fullPath } : {} });
+    }
   });
 
   router.afterEach((to) => {

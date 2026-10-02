@@ -65,10 +65,11 @@ const logout = () => {
           <a :href="PUBLIC_SITE" class="krds-btn small text" target="_blank" rel="noopener" title="새 창 열림">
             홈페이지 보기 <i class="svg-icon ico-go" aria-hidden="true"></i>
           </a>
-          <span v-if="auth.user.value" class="admin-user">
+          <a v-if="auth.user.value" href="/account" class="admin-user" :aria-current="route.path === '/account' ? 'page' : undefined">
             <strong>{{ auth.user.value.name }}</strong>
             <span>({{ ROLE_LABEL[auth.user.value.role] }})</span>
-          </span>
+            <span class="sr-only"> 내 계정</span>
+          </a>
           <Button size="small" variant="tertiary" @click="logout">로그아웃</Button>
         </div>
       </template>
