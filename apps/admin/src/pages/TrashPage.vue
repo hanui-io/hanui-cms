@@ -215,7 +215,4 @@ const restore = async (row: TableRow) => {
 .admin-total {
   margin-bottom: var(--krds-gap-5);
 }
-.admin-page-title:focus {
-  outline: none;
-}
 </style>

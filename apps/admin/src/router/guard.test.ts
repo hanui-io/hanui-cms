@@ -75,4 +75,30 @@ describe('관리자 라우터 접근 제어', () => {
     expect(router.currentRoute.value.path).toBe('/forbidden');
     expect(useAuth().user.value?.role).toBe('editor');
   });
+
+  it('보고 있는 중에 강등되면(403 뒤 사용자 정보 갱신) 권한 없음 화면으로 옮긴다', async () => {
+    await loginAs('admin');
+    const router = createAdminRouter(createMemoryHistory());
+    await router.push('/settings');
+    expect(router.currentRoute.value.path).toBe('/settings');
+    vi.spyOn(adminApi, 'me').mockResolvedValue({ id: 1, username: 'admin', name: '테스트', role: 'editor' });
+    await useAuth().refreshUser();
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/forbidden'));
+    expect(router.currentRoute.value.query.from).toBe('/settings');
+  });
+
+  it('API가 401(세션 만료)을 돌려주면 로그인 화면으로 보내고 이유와 원래 주소를 남긴다', async () => {
+    await loginAs('editor');
+    const router = createAdminRouter(createMemoryHistory());
+    await router.push('/posts');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ message: '로그인 시간이 만료되었습니다.' }), { status: 401, headers: { 'Content-Type': 'application/json' } })));
+    try {
+      await expect(adminApi.listBoards()).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/login'));
+    expect(router.currentRoute.value.query.redirect).toBe('/posts');
+    expect(useAuth().logoutReason.value).toBe('로그인 시간이 만료되었습니다.');
+  });
 });

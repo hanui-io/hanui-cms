@@ -243,12 +243,12 @@ defineExpose({ focus, focusIssue, flush: body.flush });
             KRDS 클래스로 모양을 정하고 style 속성은 쓰지 않습니다(저장할 때 지워짐). 이미지는 파일을 올린 뒤 그 주소를 씁니다.
           </p>
         </div>
-        <!-- 텍스트 수정도 정리된 HTML만 그린다 (원본을 innerHTML로 넣지 않음 — 독립 검토 보안) -->
+        <!-- 텍스트 수정도 정리된 HTML만 그린다 (원본을 innerHTML로 넣지 않음 — 독립 검토 보안).
+             이 탭에서는 원본을 이 편집기만 바꾸므로 getLatest(입력마다 정리 다시 실행)는 넘기지 않는다 -->
         <TextOnlyEditor
           v-else
           ref="textRef"
           :model-value="body.sanitized.value.html"
-          :get-latest="latestSanitized"
           :labelledby="labelledby"
           :describedby="describedby"
           :invalid="invalid"

@@ -86,6 +86,11 @@ describe('sanitizeHtml — 독립 검토(보안) 회귀', () => {
     expect(report.removedAttributes['id (예약·형식 위반)']).toBe(4);
   });
 
+  it('Nuxt·편집기 내부용 data 속성과 형식이 이상한 속성 이름은 지운다', () => {
+    const { html } = sanitizeHtml('<div data-island-slot="x" data-nuxt-data="y" data-prehydrate-id="z" data-ce-added="wrap" data-info="ok">a</div>', parse);
+    expect(html).toBe('<div data-info="ok">a</div>');
+  });
+
   it('target은 대소문자와 상관없이 rel을 붙이고, _self는 지운다', () => {
     const upper = sanitizeHtml('<a href="/a" target="_BLANK">a</a>', parse).html;
     expect(upper).toContain('rel="noopener noreferrer"');

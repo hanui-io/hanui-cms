@@ -78,8 +78,16 @@ const bump = (map: Record<string, number>, key: string) => {
   map[key] = (map[key] ?? 0) + 1;
 };
 
+/** 속성 이름 형식 — 따옴표·꺾쇠가 섞인 이상한 이름을 남기지 않는다 */
+const ATTR_NAME = /^[a-z][a-z0-9-]*$/;
+/** Nuxt·Vue가 내부에서 찾는 data 속성 — 본문이 흉내 내면 화면 동작을 가로챌 수 있다 (독립 재검토 Low) */
+const RESERVED_DATA = /^data-(nuxt|island|prehydrate|v-|server-rendered|ce-)/;
 const isAllowedAttr = (tag: string, name: string) =>
-  GLOBAL_ATTRS.has(name) || name.startsWith('aria-') || name.startsWith('data-') || !!TAG_ATTRS[tag]?.has(name);
+  ATTR_NAME.test(name) &&
+  (GLOBAL_ATTRS.has(name) ||
+    name.startsWith('aria-') ||
+    (name.startsWith('data-') && !RESERVED_DATA.test(name)) ||
+    !!TAG_ATTRS[tag]?.has(name));
 
 /** 주소 검사 — 스킴이 있으면 허용 목록만, 없으면 상대 주소로 본다 (공백·제어문자 제거 후) */
 const safeUrl = (value: string, pattern: RegExp) => {

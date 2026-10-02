@@ -23,6 +23,11 @@ describe('formatHtml — HTML 코드 정리', () => {
     );
   });
 
+  it('글줄 요소 안의 pre도 공백·줄바꿈을 그대로 둔다', () => {
+    const html = '<div><span>코드: <pre>a  b\n  c</pre></span></div>';
+    expect(fmt(html)).toBe('<div>\n  <span>코드: <pre>a  b\n  c</pre></span>\n</div>');
+  });
+
   it('표도 단계별로 들여쓴다', () => {
     expect(fmt('<table class="tbl"><caption>일정</caption><tbody><tr><th scope="row">구분</th><td>내용</td></tr></tbody></table>')).toBe(
       [

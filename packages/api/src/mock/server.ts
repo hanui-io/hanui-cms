@@ -44,6 +44,7 @@ import { validatePost } from '../post-validation.ts';
 import { checkFile, checkSignature, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
 import { sanitizeHtml } from '../html-policy.ts';
+import { sameBodyHtml } from '../body-compare.ts';
 import { parseHTML } from 'linkedom';
 import { PAGE_TEMPLATES, validatePage, type PageTemplate } from '../page-templates.ts';
 import { validateMenu } from '../menu-validation.ts';
@@ -125,7 +126,7 @@ const users: MockUser[] = [makeUser(1, 'admin', 'admin1234!', '김관리', 'admi
 let userSeq = 3;
 const LOGIN_MAX_FAILURES = 5;
 /** 로그인 실패·잠금 — 입력한 아이디 기준 (없는 아이디도 같은 규칙) */
-const loginTries = new Map<string, { count: number; lockedUntil: number }>();
+const loginTries = new Map<string, { count: number; lockedUntil: number; lastAt: number }>();
 /** 없는 아이디에도 같은 해시 계산을 하기 위한 가짜 계정 */
 const DUMMY_USER = makeUser(0, '__dummy__', randomUUID(), '', 'editor');
 const LOCK_MINUTES = 10;
@@ -335,7 +336,7 @@ const pages: MockPage[] = pageSeed.map((seed, i) => {
 });
 
 /** 태그 사이 공백(코드 정리의 줄 나눔·들여쓰기)만 다르면 같은 본문으로 본다 */
-const sameBody = (a: string, b: string) => a.replace(/>\s+</g, '><').trim() === b.replace(/>\s+</g, '><').trim();
+const sameBody = sameBodyHtml;
 
 const samePage = (a: PageContent, b: PageContent) =>
   a.title === b.title &&
@@ -832,7 +833,10 @@ const server = createServer(async (req, res) => {
     (res as AuditResponse).auditUsername = account ? account.username : '(등록되지 않은 아이디)';
     // 있는 아이디·없는 아이디의 응답(시간·문구·잠금)을 같게 한다 — 계정 존재를 흘리지 않도록(독립 검토 보안 Medium 3)
     const now = Date.now();
-    const tries = loginTries.get(username) ?? { count: 0, lockedUntil: 0 };
+    // 오래된 기록은 지운다 (임의 아이디로 기록이 끝없이 늘지 않게 — 실제 백엔드는 TTL 저장소)
+    for (const [key, value] of loginTries) if (value.lockedUntil < now && now - value.lastAt > LOCK_MINUTES * 60000) loginTries.delete(key);
+    const tries = loginTries.get(username) ?? { count: 0, lockedUntil: 0, lastAt: now };
+    tries.lastAt = now;
     if (tries.lockedUntil > now) {
       const minutes = Math.ceil((tries.lockedUntil - now) / 60000);
       return send(res, 429, {

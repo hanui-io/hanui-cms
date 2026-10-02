@@ -80,10 +80,13 @@ const call = async (method: string, path: string, body?: unknown, opts: { auth?:
   if (!response) throw new Error(`계약에 없는 응답 상태: ${method} ${template} → ${status}`);
   const resolved = deref(response);
   const isJson = (res.headers.get('content-type') ?? '').includes('application/json');
+  const expectsJson = !!resolved.content?.['application/json'];
+  // 계약이 JSON을 약속했는데 다른 형식(HTML 오류 화면 등)이 오면 실패로 본다 (독립 재검토 Medium)
+  if (expectsJson && !isJson) throw new Error(`${method} ${template} ${status}: JSON 응답이어야 하는데 ${res.headers.get('content-type') ?? '형식 없음'}`);
   const text = isJson ? await res.text() : '';
   const data = text ? JSON.parse(text) : undefined;
   if (!isJson) return { status: res.status, data: undefined, headers: res.headers };
-  if (resolved.content?.['application/json']) {
+  if (expectsJson) {
     // 응답 스키마 위치: $ref면 components/responses 쪽을 가리킨다
     const base = response.$ref ? response.$ref.slice(2) : pointer('paths', template, m, 'responses', status);
     validate(`${base}/content/application~1json/schema`, data, `응답 ${method} ${template} ${status}`);
@@ -120,6 +123,37 @@ describe('계약 문서 자체', () => {
     for (const name of Object.keys(doc.components.schemas)) {
       expect(() => ajv.compile({ $ref: `openapi.json#/components/schemas/${name}` }), name).not.toThrow();
     }
+    // 경로·쿼리 매개변수, 요청 본문(JSON·multipart), 응답 본문에 직접 쓴 스키마도 엄격하게 컴파일한다 (독립 재검토 Low)
+    let checked = 0;
+    for (const [template, item] of Object.entries(doc.paths as Json)) {
+      const at = (...rest: (string | number)[]) => pointer('paths', template, ...rest.map(String));
+      ((item as Json).parameters ?? []).forEach((param: Json, i: number) => {
+        if (param.schema) expect(() => ajv.compile({ $ref: `openapi.json#/${at('parameters', i, 'schema')}` }), `${template} 매개변수`).not.toThrow();
+      });
+      for (const m of ['get', 'put', 'post', 'delete']) {
+        const op = (item as Json)[m] as Json | undefined;
+        if (!op) continue;
+        (op.parameters ?? []).forEach((param: Json, i: number) => {
+          if (!param.schema) return;
+          checked++;
+          expect(() => ajv.compile({ $ref: `openapi.json#/${at(m, 'parameters', i, 'schema')}` }), `${m} ${template} 매개변수 ${param.name}`).not.toThrow();
+        });
+        for (const type of Object.keys(op.requestBody?.content ?? {})) {
+          checked++;
+          expect(() => ajv.compile({ $ref: `openapi.json#/${at(m, 'requestBody', 'content', type, 'schema')}` }), `${m} ${template} 요청 ${type}`).not.toThrow();
+        }
+        for (const [status, response] of Object.entries((op.responses ?? {}) as Json)) {
+          for (const type of Object.keys((response as Json).content ?? {})) {
+            checked++;
+            expect(() => ajv.compile({ $ref: `openapi.json#/${at(m, 'responses', status, 'content', type, 'schema')}` }), `${m} ${template} ${status}`).not.toThrow();
+          }
+        }
+      }
+    }
+    for (const [name, param] of Object.entries((doc.components.parameters ?? {}) as Json)) {
+      if ((param as Json).schema) expect(() => ajv.compile({ $ref: `openapi.json#/components/parameters/${name}/schema` }), name).not.toThrow();
+    }
+    expect(checked).toBeGreaterThan(20);
     // 오타 감지 확인: 엄격 모드는 모르는 키워드를 거부한다
     expect(() => ajv.compile({ type: 'object', requird: ['a'] })).toThrow();
   });

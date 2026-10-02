@@ -63,7 +63,8 @@ export const createAdminApi = (
     fetchImpl?: FetchLike;
   } = {}
 ) => {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  // 전역 fetch는 호출할 때 찾는다 (테스트가 바꿔 끼운 fetch도 쓰도록)
+  const fetchImpl: FetchLike = options.fetchImpl ?? ((input, init) => fetch(input, init));
 
   const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     const headers: Record<string, string> = { Accept: 'application/json' };

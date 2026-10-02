@@ -23,8 +23,9 @@ import {
   type AdminPost,
   type ContentIssue,
   type PostContent,
+  normalizeBodyForCompare,
 } from '@hanui-cms/api';
-import { adminApi } from '../../composables/useAuth';
+import { adminApi, useAuth } from '../../composables/useAuth';
 import { useFlash } from '../../composables/useFlash';
 import { POST_STATUS } from '../../composables/postStatus';
 import ContentEditor from '../../components/ContentEditor.vue';
@@ -54,7 +55,9 @@ const uploadImage = (file: File) => adminApi.uploadFile(file);
 /** 마지막으로 저장된 상태 — 변경 여부 판단 */
 const savedSnapshot = ref('');
 /** 비교용 본문 — 태그 사이 공백(코드 정리의 줄 나눔·들여쓰기)은 변경으로 보지 않는다 */
-const normalizeBody = (html: string) => html.replace(/>[ \t\n\r\f]+</g, '><').trim();
+// 화면에 보이는 결과가 같으면 같은 본문 (코드 정리·들여쓰기로 생긴 공백 차이는 변경이 아님 — mock과 같은 규칙)
+const normalizeBody = normalizeBodyForCompare;
+const { isLoggedIn } = useAuth();
 const snapshot = () =>
   JSON.stringify({ ...form.value, bodyHtml: normalizeBody(form.value.bodyHtml), attachments: doneIds.value });
 const dirty = computed(() => snapshot() !== savedSnapshot.value);
@@ -291,7 +294,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 let removeLeaveGuard: (() => void) | null = null;
 onMounted(() => {
   removeLeaveGuard = router.beforeEach((to, from) => {
-    if (to.path === from.path || !dirty.value || to.path.endsWith('/preview')) return true;
+    // 세션이 끝나 로그인으로 보내는 이동은 묻지 않는다(어차피 저장할 수 없음)
+    if (!isLoggedIn.value || to.path === from.path || !dirty.value || to.path.endsWith('/preview')) return true;
     return window.confirm('저장하지 않은 변경이 있습니다. 이 화면을 떠날까요?');
   });
 });

@@ -102,6 +102,19 @@ export const createAdminRouter = (history = createWebHistory()) => {
     }
   });
 
+  // 보고 있는 중에 역할이 낮아지면(관리자 → 담당자, 403 뒤 refreshUser로 반영) 권한 없음 화면으로 옮긴다 (독립 재검토 Low)
+  watch(
+    () => {
+      const current = router.currentRoute.value;
+      const auth = useAuth();
+      return !current.meta.public && auth.isLoggedIn.value && !auth.hasRole(current.meta.roles);
+    },
+    (lost) => {
+      const current = router.currentRoute.value;
+      if (lost) void router.replace({ path: '/forbidden', query: { from: current.fullPath } });
+    },
+  );
+
   router.afterEach((to, from, failure) => {
     document.title = `${to.meta.title ?? '관리자'} | 관리자`;
     useFlash().onNavigate();

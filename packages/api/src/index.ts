@@ -26,3 +26,4 @@ export {
 } from './account-policy';
 export { AUDIT_ACTIONS, AUDIT_CATEGORIES } from './audit-labels';
 export type { AuditAction, AuditCategory } from './audit-labels';
+export { normalizeBodyForCompare, sameBodyHtml } from './body-compare';

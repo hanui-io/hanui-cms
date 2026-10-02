@@ -33,7 +33,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 
 // ---- 색 (대비: 배경 기준)
 // 밝은: 배경 #ffffff — 태그 #0b5cad(6.6:1) · 속성 #7a3e9d(6.9) · 값 #a3330d(6.5) · 주석 #5f6b7a(5.3) · 괄호 #4b5563(7.6) · 글자 #1e2124(16)
-// 어두운: 배경 #1e1e1e — 태그 #569cd6(5.65) · 속성 #9cdcfe(11.2) · 값 #ce9178(6.31) · 주석 #7fb069(6.9, 현재 줄 #2a2d2e 위 5.9) · 괄호 #9a9a9a(6.2) · 글자 #d4d4d4(11.3)
+// 어두운: 배경 #1e1e1e — 태그 #569cd6(5.65) · 속성 #9cdcfe(11.2) · 값 #ce9178(6.31) · 주석 #7fb069(6.6, 현재 줄 #2a2d2e 위 5.5) · 괄호 #9a9a9a(6.2) · 글자 #d4d4d4(11.3)
 // (실측 — 독립 검토가 이전 주석의 값이 과장됐다고 지적해 다시 계산)
 const lightHighlight = HighlightStyle.define([
   { tag: t.tagName, color: '#0b5cad' },

@@ -27,22 +27,23 @@ const isInlineNode = (node: Node) =>
 /** 블록 자손이 없는 요소 — 한 줄로 쓴다 */
 const isInlineOnly = (el: Element): boolean => Array.from(el.childNodes).every((n) => n.nodeType === Node.COMMENT_NODE || (isInlineNode(n) && (n.nodeType === Node.TEXT_NODE || isInlineOnly(n as Element))));
 
-/** 글줄 안 내용 한 줄로 (공백은 한 칸으로) */
-const inline = (node: Node): string => {
-  if (node.nodeType === Node.TEXT_NODE) return escapeText((node.textContent ?? '').replace(WS, ' '));
-  if (node.nodeType === Node.COMMENT_NODE) return `<!--${node.textContent}-->`;
-  if (node.nodeType !== Node.ELEMENT_NODE) return '';
-  const el = node as Element;
-  const tag = el.tagName.toLowerCase();
-  if (VOID.has(tag)) return openTag(el);
-  // 글줄 안에 있어도 pre 등은 공백을 그대로 둔다
-  if (PRESERVE.has(tag)) return el.outerHTML;
-  return `${openTag(el)}${Array.from(el.childNodes).map(inline).join('')}</${tag}>`;
-};
-
 export const formatHtml = (html: string, parse: (html: string) => Document, indentUnit = '  '): string => {
   const body = parse(`<!doctype html><html><body>${html}</body></html>`).body;
   const lines: string[] = [];
+  const kept: string[] = [];
+
+  /** 글줄 안 내용 한 줄로 (공백은 한 칸으로) */
+  const inline = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return escapeText((node.textContent ?? '').replace(WS, ' '));
+    if (node.nodeType === Node.COMMENT_NODE) return `<!--${node.textContent}-->`;
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+    const el = node as Element;
+    const tag = el.tagName.toLowerCase();
+    if (VOID.has(tag)) return openTag(el);
+    // 글줄 안에 있어도 pre 등은 공백을 그대로 둔다 — 자리표시로 빼 두었다가 마지막에 되돌린다(줄 공백 정리에 접히지 않게)
+    if (PRESERVE.has(tag)) return `\u0000${kept.push(el.outerHTML) - 1}\u0000`;
+    return `${openTag(el)}${Array.from(el.childNodes).map(inline).join('')}</${tag}>`;
+  };
 
   const block = (parent: Element, depth: number) => {
     const pad = indentUnit.repeat(depth);
@@ -81,5 +82,5 @@ export const formatHtml = (html: string, parse: (html: string) => Document, inde
   const empty = /^<p>(<br>)?<\/p>$/;
   while (lines.length && empty.test(lines[0]!)) lines.shift();
   while (lines.length && empty.test(lines[lines.length - 1]!)) lines.pop();
-  return lines.join('\n');
+  return lines.join('\n').replace(/\u0000(\d+)\u0000/g, (_m, i: string) => kept[Number(i)]!);
 };
