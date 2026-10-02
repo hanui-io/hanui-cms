@@ -3,19 +3,33 @@
  * 본문 편집 — HTML이 원본이다 (decisions.md 2026-10-02). 편집 방식 셋 + 좌우 분할 실시간 미리보기.
  *
  * - 간편 편집: 제한 편집기(Tiptap). SI 구조(class·div 등)가 있으면 구조가 사라지므로 쓸 수 없게 하고 이유를 보인다.
- * - HTML 소스: 고정폭 글자 입력칸. Tab은 칸 밖으로 나간다(키보드 갇힘 없음). SI가 퍼블리싱한 소스를 붙여 넣는다.
+ * - HTML 소스: 코드 편집기(CodeMirror, 탭을 열 때만 불러옴) — 구문 색·줄 번호·자동 닫기·찾기, 밝은/어두운 테마(기본 밝게, 선택 기억).
+ *   "코드 정리"로 블록을 줄 나눔·들여쓰기. 한 줄짜리 HTML은 탭을 열 때 자동 정리(화면 모양은 같다).
  * - 텍스트 수정: 구조는 잠그고 글자·대체텍스트만 고친다(운영자용).
  * - 미리보기: 서버와 같은 허용 목록으로 정리한 결과를 공개 본문과 같은 모양(.cms-post-body)으로 보인다.
  *   배치: 나란히 / 편집만 / 미리보기만 — 좁은 화면(1023px 이하)에서는 나란히 대신 위아래로 쌓인다.
  * - 저장하면 지워질 HTML(script·style 속성 등)이 있으면 목록으로 알린다.
  */
-import { computed, nextTick, ref, toRef, watch } from 'vue';
-import { Button } from '@hanui/vue';
+import { computed, defineAsyncComponent, nextTick, ref, toRef, watch } from 'vue';
+import { Button, Spinner } from '@hanui/vue';
 import { describeReport, elementAtPath, hasChanges, type ContentIssue } from '@hanui-cms/api';
 import { toKrdsBody } from '@hanui-cms/views';
 import RichEditor from './RichEditor.vue';
 import TextOnlyEditor from './TextOnlyEditor.vue';
-import { useHtmlBody } from '../composables/htmlBody';
+import { parseDocument, useHtmlBody } from '../composables/htmlBody';
+import { formatHtml } from '../composables/formatHtml';
+import type { CodeTheme } from './HtmlCodeEditor.vue';
+import HtmlSourceTextarea from './HtmlSourceTextarea.vue';
+
+// 코드 편집기는 HTML 소스 탭을 열 때만 내려받는다
+// 불러오지 못하면(네트워크·배포 직후 캐시) 기본 입력칸으로 대신해 편집이 막히지 않게 한다
+// (errorComponent는 부모 props를 받지 못하므로, 실패하면 loader가 대체 입력칸 컴포넌트를 돌려준다)
+const HtmlCodeEditor = defineAsyncComponent(() =>
+  import('./HtmlCodeEditor.vue').then(
+    (m) => m.default,
+    () => HtmlSourceTextarea
+  )
+);
 
 type Mode = 'simple' | 'source' | 'text';
 type Layout = 'split' | 'edit' | 'preview';
@@ -69,6 +83,8 @@ const LAYOUT_LABEL: Record<Layout, string> = { split: '나란히', edit: '편집
 const switchMode = async (next: Mode) => {
   if (props.readonly || (next === 'simple' && !canSimple.value) || next === mode.value) return;
   body.flush();
+  // 한 줄로 붙은 HTML(서버 저장 결과 등)은 읽기 쉽게 정리해서 연다
+  if (next === 'source' && html.value && !html.value.includes('\n') && html.value.length > 80) formatCode();
   mode.value = next;
   if (layout.value === 'preview') layout.value = 'split';
   // 탭에 초점을 둔다 (편집기로 자동 이동하면 탭을 둘러보는 키보드 사용자가 길을 잃는다)
@@ -79,6 +95,32 @@ watch(canSimple, (ok) => {
   if (!ok && mode.value === 'simple') mode.value = 'text';
 });
 
+// ---------------- 코드 편집기 도구
+const THEME_KEY = 'hanui-cms-code-theme';
+const readTheme = (): CodeTheme => {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+};
+const codeTheme = ref<CodeTheme>(readTheme());
+const toggleTheme = () => {
+  codeTheme.value = codeTheme.value === 'dark' ? 'light' : 'dark';
+  try {
+    localStorage.setItem(THEME_KEY, codeTheme.value);
+  } catch {
+    /* 저장소를 쓸 수 없으면 이번 화면에서만 */
+  }
+};
+const codeNotice = ref('');
+function formatCode() {
+  const formatted = formatHtml(html.value, parseDocument);
+  if (formatted !== html.value) html.value = formatted;
+  codeNotice.value = '';
+  nextTick(() => (codeNotice.value = '코드를 줄 나눔·들여쓰기로 정리했습니다. 화면 모양은 같습니다.'));
+}
+
 const report = computed(() => body.sanitized.value.report);
 const reportLines = computed(() => (hasChanges(report.value) ? describeReport(report.value) : []));
 const previewHtml = computed(() => toKrdsBody(body.sanitized.value.html));
@@ -88,7 +130,7 @@ const showPreview = computed(() => mode.value !== 'text' && layout.value !== 'ed
 // ---------------- 이동·초점
 const richRef = ref<InstanceType<typeof RichEditor> | null>(null);
 const textRef = ref<InstanceType<typeof TextOnlyEditor> | null>(null);
-const sourceRef = ref<HTMLTextAreaElement | null>(null);
+const sourceRef = ref<{ focus: () => void; select: (from: number, to: number) => void } | null>(null);
 const previewRef = ref<HTMLElement | null>(null);
 
 const focus = () => {
@@ -132,15 +174,8 @@ const focusIssue = async (issue: ContentIssue) => {
   else if (mode.value === 'text') textRef.value?.focusPath(issue.path);
   else if (sourceRef.value) {
     const found = findInSource(issue.snippet);
-    const el = sourceRef.value;
-    el.focus();
-    if (found) {
-      el.setSelectionRange(found.start, found.end);
-      // 선택한 줄이 보이게 스크롤
-      const line = html.value.slice(0, found.start).split('\n').length - 1;
-      const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24;
-      el.scrollTop = Math.max(0, line * lineHeight - el.clientHeight / 3);
-    }
+    if (found) sourceRef.value.select(found.start, found.end);
+    else sourceRef.value.focus();
   }
   flashPreview(issue.path);
 };
@@ -202,22 +237,33 @@ defineExpose({ focus, focusIssue, flush: body.flush });
           :upload-image="uploadImage"
         />
         <div v-else-if="mode === 'source'" class="admin-source">
-          <textarea
-            id="ce-source"
-            ref="sourceRef"
-            v-model="html"
-            class="admin-source-input"
-            :class="{ 'is-invalid': invalid }"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            :readonly="readonly"
-            :aria-labelledby="labelledby"
-            :aria-describedby="['ce-source-hint', describedby].filter(Boolean).join(' ')"
-            :aria-invalid="invalid ? 'true' : undefined"
-          ></textarea>
+          <div class="admin-source-tools">
+            <Button size="small" variant="secondary" :disabled="readonly" @click="formatCode">코드 정리</Button>
+            <button
+              type="button"
+              class="krds-btn small tertiary"
+              :aria-pressed="codeTheme === 'dark' ? 'true' : 'false'"
+              @click="toggleTheme"
+            >
+              어두운 테마
+            </button>
+            <span class="sr-only" aria-live="polite">{{ codeNotice }}</span>
+          </div>
+          <Suspense>
+            <HtmlCodeEditor
+              ref="sourceRef"
+              v-model="html"
+              :theme="codeTheme"
+              :readonly="readonly"
+              :labelledby="labelledby"
+              :describedby="['ce-source-hint', describedby].filter(Boolean).join(' ')"
+              :invalid="invalid"
+            />
+            <template #fallback><Spinner label="코드 편집기를 불러오는 중" /></template>
+          </Suspense>
           <p id="ce-source-hint" class="form-hint">
-            HTML을 직접 쓰거나 붙여 넣습니다. KRDS 클래스로 모양을 정하고 style 속성은 쓰지 않습니다(저장할 때 지워짐). 이미지는 파일을 올린 뒤 그 주소를 씁니다.
+            HTML을 직접 쓰거나 붙여 넣습니다. Tab은 들여쓰기, 편집기 밖으로 나가려면 Esc 다음 Tab을 누르세요. 찾기는 Ctrl(⌘)+F.
+            KRDS 클래스로 모양을 정하고 style 속성은 쓰지 않습니다(저장할 때 지워짐). 이미지는 파일을 올린 뒤 그 주소를 씁니다.
           </p>
         </div>
         <TextOnlyEditor
@@ -352,29 +398,11 @@ defineExpose({ focus, focusIssue, flush: body.flush });
 .admin-ce-empty {
   color: var(--krds-light-color-text-subtle);
 }
-.admin-source-input {
-  display: block;
-  width: 100%;
-  min-height: 42rem;
-  padding: var(--krds-padding-5);
-  border: 0.1rem solid var(--krds-light-color-border-gray);
-  border-radius: var(--krds-radius-medium3);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 1.4rem;
-  line-height: 1.6;
-  resize: vertical;
-  tab-size: 2;
-  /* 나란히 보기에서 가로 스크롤 없이 읽도록 줄을 바꾼다 */
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  overflow: auto;
-}
-.admin-source-input:focus {
-  outline: 0.2rem solid var(--krds-light-color-border-primary);
-  outline-offset: 0.1rem;
-}
-.admin-source-input.is-invalid {
-  border-color: var(--krds-light-color-border-danger);
+.admin-source-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--krds-gap-2);
+  margin-bottom: var(--krds-gap-2);
 }
 .admin-ce-report {
   padding: var(--krds-padding-5) var(--krds-padding-6);

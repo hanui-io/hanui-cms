@@ -1,0 +1,76 @@
+/**
+ * HTML 코드 정리 — 블록 요소는 줄을 나눠 들여쓰고, 글줄 안 요소(a·strong·img 등)는 같은 줄에 둔다.
+ * 태그 사이 공백만 바꾸므로 화면 모양은 같다(pre는 그대로 둔다). HTML 소스 편집에서 읽기 쉽게 하려는 용도다.
+ */
+const INLINE = new Set([
+  'a', 'abbr', 'b', 'br', 'cite', 'code', 'em', 'i', 'img', 'kbd', 'mark', 'q', 's', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'wbr',
+]);
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const PRESERVE = new Set(['pre', 'textarea', 'script', 'style']);
+
+const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escapeAttr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+const openTag = (el: Element) => {
+  const attrs = Array.from(el.attributes)
+    .map((a) => (a.value === '' && a.name !== 'alt' ? ` ${a.name}` : ` ${a.name}="${escapeAttr(a.value)}"`))
+    .join('');
+  return `<${el.tagName.toLowerCase()}${attrs}>`;
+};
+
+const isInlineNode = (node: Node) =>
+  node.nodeType === Node.TEXT_NODE || (node.nodeType === Node.ELEMENT_NODE && INLINE.has((node as Element).tagName.toLowerCase()));
+
+/** 블록 자손이 없는 요소 — 한 줄로 쓴다 */
+const isInlineOnly = (el: Element): boolean => Array.from(el.childNodes).every((n) => n.nodeType === Node.COMMENT_NODE || (isInlineNode(n) && (n.nodeType === Node.TEXT_NODE || isInlineOnly(n as Element))));
+
+/** 글줄 안 내용 한 줄로 (공백은 한 칸으로) */
+const inline = (node: Node): string => {
+  if (node.nodeType === Node.TEXT_NODE) return escapeText((node.textContent ?? '').replace(/\s+/g, ' '));
+  if (node.nodeType === Node.COMMENT_NODE) return `<!--${node.textContent}-->`;
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  const el = node as Element;
+  const tag = el.tagName.toLowerCase();
+  if (VOID.has(tag)) return openTag(el);
+  return `${openTag(el)}${Array.from(el.childNodes).map(inline).join('')}</${tag}>`;
+};
+
+export const formatHtml = (html: string, parse: (html: string) => Document, indentUnit = '  '): string => {
+  const body = parse(`<!doctype html><html><body>${html}</body></html>`).body;
+  const lines: string[] = [];
+
+  const block = (parent: Element, depth: number) => {
+    const pad = indentUnit.repeat(depth);
+    let run = '';
+    const flush = () => {
+      const text = run.replace(/\s+/g, ' ').trim();
+      if (text) lines.push(pad + text);
+      run = '';
+    };
+    for (const node of Array.from(parent.childNodes)) {
+      if (isInlineNode(node) || node.nodeType === Node.COMMENT_NODE) {
+        run += inline(node);
+        continue;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      flush();
+      const el = node as Element;
+      const tag = el.tagName.toLowerCase();
+      if (VOID.has(tag)) {
+        lines.push(pad + openTag(el));
+      } else if (PRESERVE.has(tag)) {
+        lines.push(pad + el.outerHTML);
+      } else if (isInlineOnly(el)) {
+        lines.push(`${pad}${openTag(el)}${Array.from(el.childNodes).map(inline).join('').replace(/\s+/g, ' ').trim()}</${tag}>`);
+      } else {
+        lines.push(pad + openTag(el));
+        block(el, depth + 1);
+        lines.push(`${pad}</${tag}>`);
+      }
+    }
+    flush();
+  };
+
+  block(body, 0);
+  return lines.join('\n');
+};

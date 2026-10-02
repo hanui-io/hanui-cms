@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { formatHtml } from './formatHtml';
+
+const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+const fmt = (html: string) => formatHtml(html, parse);
+
+describe('formatHtml — HTML 코드 정리', () => {
+  it('블록은 줄을 나눠 들여쓰고, 글줄 안 요소는 같은 줄에 둔다', () => {
+    const html =
+      '<div class="krds-section"><h2 class="sec-tit">설립 목적</h2><p>한울진흥원은 <strong>가상</strong> 기관이며 <a href="/a">안내</a>를 봅니다.</p><ul class="list"><li>산업</li><li>교육</li></ul><img src="/files/x" alt="전경"></div>';
+    expect(fmt(html)).toBe(
+      [
+        '<div class="krds-section">',
+        '  <h2 class="sec-tit">설립 목적</h2>',
+        '  <p>한울진흥원은 <strong>가상</strong> 기관이며 <a href="/a">안내</a>를 봅니다.</p>',
+        '  <ul class="list">',
+        '    <li>산업</li>',
+        '    <li>교육</li>',
+        '  </ul>',
+        '  <img src="/files/x" alt="전경">',
+        '</div>',
+      ].join('\n')
+    );
+  });
+
+  it('표도 단계별로 들여쓴다', () => {
+    expect(fmt('<table class="tbl"><caption>일정</caption><tbody><tr><th scope="row">구분</th><td>내용</td></tr></tbody></table>')).toBe(
+      [
+        '<table class="tbl">',
+        '  <caption>일정</caption>',
+        '  <tbody>',
+        '    <tr>',
+        '      <th scope="row">구분</th>',
+        '      <td>내용</td>',
+        '    </tr>',
+        '  </tbody>',
+        '</table>',
+      ].join('\n')
+    );
+  });
+
+  it('정리해도 화면 내용(글자·구조)은 같다', () => {
+    const html = '<div><p>가 <b>나</b></p><p>다&amp;라 &lt;태그&gt;</p></div>';
+    const before = parse(html).body;
+    const after = parse(fmt(html)).body;
+    // 요소마다 글자가 같고 요소 수·종류도 같다 (블록 사이 줄바꿈은 화면에 나타나지 않는다)
+    const texts = (root: Element) =>
+      Array.from(root.querySelectorAll('*')).map((el) =>
+        // 블록 요소를 품은 요소는 태그만, 나머지는 글자까지 비교
+        el.querySelector('p, div, ul, ol, table, section') ? el.tagName : `${el.tagName}:${el.textContent?.replace(/\s+/g, ' ').trim()}`
+      );
+    expect(texts(after)).toEqual(texts(before));
+  });
+
+  it('이미 정리된 HTML은 다시 정리해도 같다', () => {
+    const once = fmt('<section><h2>제목</h2><p>본문</p></section>');
+    expect(fmt(once)).toBe(once);
+  });
+
+  it('pre는 그대로 둔다, 빈 alt는 남긴다', () => {
+    expect(fmt('<pre>  a\n  b</pre><img src="/x" alt="">')).toBe('<pre>  a\n  b</pre>\n<img src="/x" alt="">');
+  });
+});
