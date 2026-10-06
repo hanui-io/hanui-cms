@@ -30,12 +30,44 @@ const columns: TableColumn[] = [
   { key: 'status', label: '상태', width: '16rem' },
   { key: 'updatedAt', label: '수정일', width: '14rem' },
 ];
+/**
+ * 상위·하위 — 주소 모양이 아니라 실제 상위 페이지가 있을 때만 하위로 보인다
+ * (about/overview는 about 페이지가 없으므로 최상위, business/startup은 business(사업 목록) 아래).
+ * 하위 페이지는 상위 바로 아래, 같은 단계는 만든 순서.
+ */
+const tree = computed(() => {
+  const list = pages.value ?? [];
+  const byPath = new Map(list.map((p) => [p.path, p]));
+  const parentOf = (p: AdminPageSummary) => {
+    const parts = p.path.split('/');
+    for (let n = parts.length - 1; n > 0; n--) {
+      const parent = byPath.get(parts.slice(0, n).join('/'));
+      if (parent) return parent;
+    }
+    return null;
+  };
+  const children = new Map<number | null, AdminPageSummary[]>();
+  for (const p of [...list].sort((a, b) => a.id - b.id)) {
+    const key = parentOf(p)?.id ?? null;
+    children.set(key, [...(children.get(key) ?? []), p]);
+  }
+  const out: { page: AdminPageSummary; depth: number; parent: AdminPageSummary | null }[] = [];
+  const walk = (parent: AdminPageSummary | null, depth: number) => {
+    for (const page of children.get(parent?.id ?? null) ?? []) {
+      out.push({ page, depth, parent });
+      walk(page, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+});
 const rows = computed<TableRow[]>(() =>
-  (pages.value ?? []).map((p) => ({
+  tree.value.map(({ page: p, depth, parent }) => ({
     ...p,
     template: PAGE_TEMPLATES[p.template].label,
     updatedAt: p.updatedAt.slice(0, 10),
-    depth: p.path.split('/').length - 1,
+    depth: Math.min(depth, 2),
+    parentTitle: parent?.title ?? '',
   }))
 );
 </script>
@@ -47,15 +79,15 @@ const rows = computed<TableRow[]>(() =>
       <Button v-if="isAdmin" href="/pages/new" size="medium">페이지 추가</Button>
     </div>
     <p class="admin-page-desc">
-      납품 때 구성한 페이지의 내용을 편집합니다. 페이지 추가·주소 변경·배치 변경은 개발 작업으로 요청하세요.
-      <strong>보호</strong> 표시가 있는 페이지는 게시 중단하거나 휴지통으로 옮길 수 없습니다.
+      고정 페이지의 내용을 편집합니다. 기관 관리자는 페이지를 추가할 수 있고, 메뉴에 보이게 하려면 메뉴설정에서 연결합니다.
+      주소는 만든 뒤 바꿀 수 없습니다. <strong>보호</strong> 표시가 있는 페이지는 게시 중단하거나 휴지통으로 옮길 수 없습니다.
     </p>
 
     <p v-if="failed" class="admin-alert" role="alert">페이지 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
     <Spinner v-else-if="!pages" label="페이지 목록을 불러오는 중" />
     <Table
       v-else
-      caption="페이지 목록으로 페이지, 공개 주소, 구성, 상태, 수정일로 구성되어 있다."
+      caption="페이지 목록으로 페이지, 공개 주소, 구성, 상태, 수정일로 구성되어 있다. 하위 페이지는 상위 페이지 바로 아래에 있다."
       :columns="columns"
       :rows="rows"
       row-key="id"
@@ -63,6 +95,8 @@ const rows = computed<TableRow[]>(() =>
     >
       <template #cell-title="{ row }">
         <span :class="['admin-page-name', `depth-${row.depth}`]">
+          <span v-if="row.depth" class="admin-page-branch" aria-hidden="true">└</span>
+          <span v-if="row.parentTitle" class="sr-only">{{ row.parentTitle }}의 하위 페이지: </span>
           <a :href="`/pages/${row.id}/edit`">{{ row.title }}</a>
           <Badge v-if="row.protected" variant="outline" color="gray" size="small">보호</Badge>
         </span>
@@ -89,10 +123,13 @@ const rows = computed<TableRow[]>(() =>
   gap: var(--krds-gap-2);
 }
 .admin-page-name.depth-1 {
-  padding-left: var(--krds-gap-5);
+  padding-left: var(--krds-gap-3);
 }
 .admin-page-name.depth-2 {
-  padding-left: var(--krds-gap-9);
+  padding-left: var(--krds-gap-8);
+}
+.admin-page-branch {
+  color: var(--krds-light-color-text-subtle);
 }
 .admin-changed {
   display: block;
