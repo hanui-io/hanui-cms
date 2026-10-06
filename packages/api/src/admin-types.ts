@@ -225,6 +225,13 @@ export interface SiteSettingsInput {
   /** 운영기관 식별 문구 */
   identifier: string;
   sns: { kind: SnsKind; url: string }[];
+  /** 본문 인라인 style 정책 — limited: 허용 속성만 남김(기본), strict: 모두 지움 (decisions.md 2026-10-06) */
+  contentStyle: 'limited' | 'strict';
+}
+
+/** 본문 정리 규칙 (모든 역할이 조회) */
+export interface ContentPolicy {
+  style: 'limited' | 'strict';
 }
 
 export interface AdminSiteSettings extends SiteSettingsInput {

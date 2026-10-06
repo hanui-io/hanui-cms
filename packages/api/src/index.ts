@@ -10,7 +10,8 @@ export { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, acceptOf, checkFile, checkSignature,
 export type { FileKind } from './file-policy';
 export { RESERVED_IDS, checkContent, elementAtPath, hasBlockingIssues } from './content-check';
 export type { ContentCheckOptions, ContentIssue, ContentIssueRule, ContentIssueSeverity } from './content-check';
-export { ALLOWED_TAGS, DROP_WITH_CONTENT, describeReport, emptyReport, hasChanges, isAllowedId, sanitizeHtml, serializeChildren } from './html-policy';
+export { ALLOWED_TAGS, DROP_WITH_CONTENT, STYLE_MODES, cleanStyle, describeReport, emptyReport, hasChanges, isAllowedId, sanitizeHtml, serializeChildren } from './html-policy';
+export type { StyleMode } from './html-policy';
 export type { SanitizeReport } from './html-policy';
 export { PAGE_TEMPLATES, validatePage } from './page-templates';
 export type { PageField, PageTemplate, PageTemplateDef } from './page-templates';

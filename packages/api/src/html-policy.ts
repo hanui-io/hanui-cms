@@ -1,7 +1,10 @@
 /**
  * 본문 HTML 허용 목록·정리기 — 결정: docs/project-notes/decisions.md (2026-10-02 · 본문은 HTML이 원본)
  *
- * KRDS 클래스 기반, 인라인 style 금지. script·style·iframe·form류·on* 이벤트 속성·javascript: 링크는 제거한다.
+ * KRDS 클래스 기반. script·style 요소·iframe·form류·on* 이벤트 속성·javascript: 링크는 제거한다.
+ * 인라인 style 속성은 기관 설정(contentStyle)에 따른다 (결정: decisions.md 2026-10-06 · 본문 인라인 style 일부 허용)
+ *   - limited(기본): 허용한 속성만 남긴다(너비·정렬·여백·테두리·색 등). 화면 덮기(position·z-index)·외부 주소(url())·숨기기는 지운다
+ *   - strict: style 속성을 모두 지운다
  * 화면(미리보기·저장 전 안내)과 서버(mock)가 같은 규칙을 쓴다. 실제 백엔드는 같은 목록을 Java 정리기(jsoup Safelist 등)로 구현한다.
  *
  * 파싱은 호출하는 쪽이 한다 — 브라우저는 DOMParser, Node는 linkedom. 이 파일은 표준 DOM API만 쓴다.
@@ -29,6 +32,67 @@ export const ALLOWED_TAGS = new Set([
 ]);
 
 const GLOBAL_ATTRS = new Set(['class', 'id', 'title', 'lang', 'dir', 'role', 'tabindex']);
+
+/** 인라인 style 정책 — limited: 허용 속성만 남김(기본), strict: 모두 지움 */
+export type StyleMode = 'limited' | 'strict';
+export const STYLE_MODES: Record<StyleMode, string> = {
+  limited: '일부 허용 (너비·정렬·여백·테두리·색 등)',
+  strict: '모두 지움 (KRDS 클래스만)',
+};
+
+/**
+ * limited에서 남기는 CSS 속성. 화면을 덮거나(position·z-index·transform) 숨기거나(visibility·opacity·display:none)
+ * 외부 주소를 부르는(background·background-image·content) 속성은 넣지 않는다.
+ */
+const STYLE_PROPS = new Set([
+  'width', 'height', 'min-width', 'max-width', 'min-height', 'max-height',
+  'text-align', 'vertical-align', 'text-indent', 'text-decoration', 'line-height', 'letter-spacing', 'white-space', 'word-break', 'overflow-wrap',
+  'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-width', 'border-style', 'border-color', 'border-radius',
+  'border-collapse', 'border-spacing',
+  'color', 'background-color',
+  'font-weight', 'font-style', 'font-size',
+  'list-style-type', 'float', 'clear',
+  'display', 'gap', 'row-gap', 'column-gap', 'justify-content', 'align-items', 'align-self', 'flex', 'flex-direction', 'flex-wrap',
+  'flex-grow', 'flex-shrink', 'flex-basis', 'grid-template-columns', 'grid-column', 'table-layout',
+]);
+/** 값에 쓸 수 있는 글자 — 따옴표·역슬래시·꺾쇠·@·주석·세미콜론 없음 */
+const STYLE_VALUE = /^[a-z0-9#.%,\s()+\-/]*$/i;
+/** 값 안의 함수는 색·계산만 */
+const STYLE_FUNCS = /^(rgb|rgba|hsl|hsla|calc|var|minmax|repeat)$/i;
+const DISPLAY_VALUES = new Set(['block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'table', 'table-cell', 'table-row', 'list-item']);
+
+/** 한 선언이 남길 만한지 — 남기면 정리한 값, 아니면 null */
+const cleanDeclaration = (prop: string, raw: string): string | null => {
+  const value = raw.replace(/!important/gi, '').trim().replace(/\s+/g, ' ');
+  if (!STYLE_PROPS.has(prop) || !value || !STYLE_VALUE.test(value)) return null;
+  for (const m of value.matchAll(/([a-z-]+)\s*\(/gi)) if (!STYLE_FUNCS.test(m[1]!)) return null;
+  if (prop === 'display' && !DISPLAY_VALUES.has(value.toLowerCase())) return null;
+  // 음수 여백은 다른 내용 위로 겹칠 수 있다
+  if (prop.startsWith('margin') && /(^|\s)-/.test(value)) return null;
+  // 글자를 안 보이게 만드는 크기
+  if (prop === 'font-size' && /^0(\D|$)/.test(value)) return null;
+  return value;
+};
+
+/** style 속성값 정리 — 남는 선언과 지운 속성 이름 목록 */
+export const cleanStyle = (style: string): { style: string; removed: string[] } => {
+  const kept: string[] = [];
+  const removed: string[] = [];
+  for (const part of style.split(';')) {
+    const colon = part.indexOf(':');
+    if (colon < 0) {
+      if (part.trim()) removed.push('(형식 오류)');
+      continue;
+    }
+    const prop = part.slice(0, colon).trim().toLowerCase();
+    const value = cleanDeclaration(prop, part.slice(colon + 1));
+    if (value === null) removed.push(prop || '(형식 오류)');
+    else kept.push(`${prop}: ${value}`);
+  }
+  return { style: kept.join('; '), removed };
+};
 const TAG_ATTRS: Record<string, Set<string>> = {
   a: new Set(['href', 'target', 'rel', 'download', 'hreflang']),
   img: new Set(['src', 'alt', 'width', 'height', 'loading', 'decoding']),
@@ -67,12 +131,19 @@ export interface SanitizeReport {
   removedAttributes: Record<string, number>;
   /** 허용하지 않는 주소라 지운 href·src 수 */
   unsafeUrls: number;
+  /** limited에서 style 안에서 지운 CSS 속성 → 개수 */
+  removedStyles: Record<string, number>;
 }
 
-export const emptyReport = (): SanitizeReport => ({ droppedElements: {}, unwrappedElements: {}, removedAttributes: {}, unsafeUrls: 0 });
+export const emptyReport = (): SanitizeReport => ({ droppedElements: {}, unwrappedElements: {}, removedAttributes: {}, unsafeUrls: 0, removedStyles: {} });
 
 export const hasChanges = (r: SanitizeReport) =>
-  Object.keys(r.droppedElements).length + Object.keys(r.unwrappedElements).length + Object.keys(r.removedAttributes).length + r.unsafeUrls > 0;
+  Object.keys(r.droppedElements).length +
+    Object.keys(r.unwrappedElements).length +
+    Object.keys(r.removedAttributes).length +
+    Object.keys(r.removedStyles).length +
+    r.unsafeUrls >
+  0;
 
 const bump = (map: Record<string, number>, key: string) => {
   map[key] = (map[key] ?? 0) + 1;
@@ -95,10 +166,17 @@ const safeUrl = (value: string, pattern: RegExp) => {
   return pattern.test(v) || (!HAS_SCHEME.test(v) && v !== '');
 };
 
-const cleanElement = (el: Element, report: SanitizeReport) => {
+const cleanElement = (el: Element, report: SanitizeReport, styleMode: StyleMode) => {
   const tag = el.tagName.toLowerCase();
   for (const attr of Array.from(el.attributes)) {
     const name = attr.name.toLowerCase();
+    if (name === 'style' && styleMode === 'limited') {
+      const { style, removed } = cleanStyle(attr.value);
+      removed.forEach((prop) => bump(report.removedStyles, prop));
+      if (style) el.setAttribute('style', style);
+      else el.removeAttribute(attr.name);
+      continue;
+    }
     if (!isAllowedAttr(tag, name)) {
       el.removeAttribute(attr.name);
       bump(report.removedAttributes, name.startsWith('on') ? 'on* (이벤트)' : name);
@@ -126,7 +204,7 @@ const cleanElement = (el: Element, report: SanitizeReport) => {
   }
 };
 
-const walk = (parent: Element, report: SanitizeReport) => {
+const walk = (parent: Element, report: SanitizeReport, styleMode: StyleMode) => {
   for (const node of Array.from(parent.childNodes)) {
     // 주석(8)·처리 명령(7)·CDATA(4)는 지운다. 글자(3)는 그대로
     if (node.nodeType === 8 || node.nodeType === 7 || node.nodeType === 4) {
@@ -142,14 +220,14 @@ const walk = (parent: Element, report: SanitizeReport) => {
       continue;
     }
     if (!ALLOWED_TAGS.has(tag)) {
-      walk(el, report);
+      walk(el, report, styleMode);
       bump(report.unwrappedElements, tag);
       while (el.firstChild) parent.insertBefore(el.firstChild, el);
       parent.removeChild(el);
       continue;
     }
-    cleanElement(el, report);
-    walk(el, report);
+    cleanElement(el, report, styleMode);
+    walk(el, report, styleMode);
   }
 };
 
@@ -178,10 +256,10 @@ export const serializeChildren = (parent: Node): string => {
   return out;
 };
 
-const sanitizeOnce = (html: string, parse: (html: string) => Document) => {
+const sanitizeOnce = (html: string, parse: (html: string) => Document, styleMode: StyleMode) => {
   const doc = parse(`<!doctype html><html><head></head><body>${html}</body></html>`);
   const report = emptyReport();
-  walk(doc.body, report);
+  walk(doc.body, report, styleMode);
   return { html: serializeChildren(doc.body).trim(), report };
 };
 
@@ -189,12 +267,18 @@ const sanitizeOnce = (html: string, parse: (html: string) => Document) => {
  * 파싱한 문서의 body를 허용 목록대로 정리하고 HTML과 보고서를 돌려준다.
  * parse 예: 브라우저 `(h) => new DOMParser().parseFromString(h, 'text/html')`, Node `(h) => parseHTML(...)`(linkedom)
  * 결과는 멱등이다: 정리 결과를 다시 정리해도 같다. 혹시 달라지면(파서 차이) 같아질 때까지 다시 정리한다.
+ * style은 기관 설정을 넘긴다. 넘기지 않으면 안전한 쪽(strict)으로 정리한다.
  */
-export const sanitizeHtml = (html: string, parse: (html: string) => Document): { html: string; report: SanitizeReport } => {
-  const first = sanitizeOnce(html, parse);
+export const sanitizeHtml = (
+  html: string,
+  parse: (html: string) => Document,
+  options: { style?: StyleMode } = {}
+): { html: string; report: SanitizeReport } => {
+  const styleMode = options.style ?? 'strict';
+  const first = sanitizeOnce(html, parse, styleMode);
   let current = first.html;
   for (let i = 0; i < 3; i++) {
-    const again = sanitizeOnce(current, parse).html;
+    const again = sanitizeOnce(current, parse, styleMode).html;
     if (again === current) return { html: current, report: first.report };
     current = again;
   }
@@ -209,6 +293,7 @@ export const describeReport = (r: SanitizeReport): string[] => {
   const list = (map: Record<string, number>) => Object.entries(map).map(([k, n]) => `${k} ${n}개`).join(', ');
   if (Object.keys(r.droppedElements).length) lines.push(`내용째 지움: ${list(r.droppedElements)}`);
   if (Object.keys(r.removedAttributes).length) lines.push(`속성 지움: ${list(r.removedAttributes)}`);
+  if (Object.keys(r.removedStyles).length) lines.push(`style 안에서 지움: ${list(r.removedStyles)}`);
   if (r.unsafeUrls) lines.push(`허용하지 않는 주소 지움: ${r.unsafeUrls}개 (javascript:·data: 등)`);
   if (Object.keys(r.unwrappedElements).length) lines.push(`태그만 벗김(내용은 남김): ${list(r.unwrappedElements)}`);
   return lines;

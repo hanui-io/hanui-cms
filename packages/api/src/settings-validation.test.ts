@@ -11,6 +11,7 @@ const base = {
   copyright: '© 한울진흥원(가상)',
   identifier: '',
   sns: [],
+  contentStyle: 'limited' as const,
 };
 
 describe('validateSettings — 사이트 설정 검증', () => {
@@ -24,6 +25,10 @@ describe('validateSettings — 사이트 설정 검증', () => {
       fax: '숫자와 하이픈(-)으로 입력하세요. 예: 000-0000-0000',
       address: '100자 이하로 입력하세요.',
     });
+  });
+  it('본문 style 정책은 limited·strict만', () => {
+    expect(validateSettings({ ...base, contentStyle: 'strict' })).toEqual({});
+    expect(validateSettings({ ...base, contentStyle: 'any' as never }).contentStyle).toBe('본문 style 정책을 선택하세요.');
   });
   it('SNS는 https 주소만, 5개까지', () => {
     expect(validateSettings({ ...base, sns: [{ kind: 'youtube', url: 'http://youtube.com/x' }] })).toEqual({

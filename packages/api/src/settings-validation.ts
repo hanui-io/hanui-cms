@@ -44,6 +44,7 @@ export const validateSettings = (input: SiteSettingsInput) => {
     const value = (input[key] ?? '').trim();
     if (value && !PHONE.test(value)) errors[key] = '숫자와 하이픈(-)으로 입력하세요. 예: 000-0000-0000';
   }
+  if (input.contentStyle !== 'limited' && input.contentStyle !== 'strict') errors.contentStyle = '본문 style 정책을 선택하세요.';
   if (input.sns.length > SNS_MAX) errors.sns = `SNS는 ${SNS_MAX}개까지 등록할 수 있습니다.`;
   input.sns.forEach((sns, i) => {
     if (!(sns.kind in SNS_KINDS)) errors[`sns-${i}`] = 'SNS 종류를 선택하세요.';

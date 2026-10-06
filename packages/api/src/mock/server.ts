@@ -475,6 +475,7 @@ const settings: AdminSiteSettings = {
   copyright: '© 한울진흥원(가상). All rights reserved.',
   identifier: '',
   sns: [],
+  contentStyle: 'limited',
   version: 1,
   updatedAt: '2026-09-01T00:00:00.000Z',
   updatedBy: '김관리',
@@ -587,7 +588,8 @@ const toBoardInput = (body: Record<string, unknown>): AdminBoardInput => ({
 
 // ---- 본문 HTML: 저장할 때 정리, 게시할 때 검사 (화면과 같은 규칙)
 const parseDoc = (html: string) => parseHTML(html).document as unknown as Document;
-const cleanHtml = (value: unknown) => sanitizeHtml(String(value ?? ''), parseDoc).html;
+// 인라인 style은 기관 설정(contentStyle)을 따른다 — 설정을 바꿔도 이미 저장된 본문은 다음 저장 때 다시 정리된다
+const cleanHtml = (value: unknown) => sanitizeHtml(String(value ?? ''), parseDoc, { style: settings.contentStyle }).html;
 const bodyOf = (html: string) => parseDoc(`<!doctype html><html><body>${html}</body></html>`).body;
 
 /** 저장 요청의 첨부 id를 서버에 있는 파일로 바꾼다. 모르는 id나 개수 초과면 오류 문구 */
@@ -878,6 +880,8 @@ const server = createServer(async (req, res) => {
   (res as AuditResponse).auditActor = { id: me.id, username: me.username, name: me.name };
 
   if (method === 'GET' && path === '/api/admin/auth/me') return send(res, 200, user);
+  // 본문 정리 규칙 — 글·페이지 편집 화면이 서버와 같게 미리 정리하도록 (모든 역할)
+  if (method === 'GET' && path === '/api/admin/content-policy') return send(res, 200, { style: settings.contentStyle });
 
   // ---- 내 비밀번호 변경 (모든 역할). 다른 세션은 끊고 이 세션에 새 토큰을 준다
   if (method === 'POST' && path === '/api/admin/account/password') {
@@ -1213,6 +1217,7 @@ const server = createServer(async (req, res) => {
           kind: String((item as { kind?: unknown }).kind) as SnsKind,
           url: String((item as { url?: unknown }).url ?? '').trim(),
         })),
+        contentStyle: body.contentStyle as SiteSettingsInput['contentStyle'],
       };
       const fieldErrors = validateSettings(input);
       if (logoId && !logo) fieldErrors.logo = '로고 파일을 다시 올리세요.';

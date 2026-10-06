@@ -211,7 +211,7 @@ describe('계약 테스트 — 관리자 API', () => {
     const id = created.data.id;
     await call('GET', `/api/admin/posts/${id}`, undefined, { expect: 200 });
     await call('POST', `/api/admin/posts/${id}/publish`, { version: 1 }, { expect: 400 }); // 본문 없음
-    const badHtml = '<p onclick="x()" style="color:red">본문</p><script>alert(1)</script><img src="https://example.com/a.png">';
+    const badHtml = '<p onclick="x()" style="position:fixed">본문</p><script>alert(1)</script><img src="https://example.com/a.png">';
     const saved = await call('PUT', `/api/admin/posts/${id}`, { ...content, bodyHtml: badHtml, version: 1 }, { expect: 200 });
     // 서버가 정리해 저장한다
     expect(saved.data.bodyHtml).toBe('<p>본문</p><img src="https://example.com/a.png">');
@@ -263,6 +263,31 @@ describe('계약 테스트 — 관리자 API', () => {
     const { version, updatedAt: _u, updatedBy: _b, ...rest } = settings.data;
     await call('PUT', '/api/admin/settings', { ...rest, sns: [{ kind: 'blog', url: 'https://blog.example.com' }], version }, { expect: 200 });
     await call('PUT', '/api/admin/settings', { ...rest, phone: '대표번호', version: version + 1 }, { expect: 400 });
+  });
+
+  it('본문 style 정책 — limited는 허용 속성만 남기고, strict로 바꾸면 모두 지운다', async () => {
+    const policy = await call('GET', '/api/admin/content-policy', undefined, { expect: 200 });
+    expect(policy.data.style).toBe('limited');
+    const bodyHtml = '<p style="text-align:center; position:fixed; z-index:99">가운데</p>';
+    const content = { title: 'style 정책', pinned: false, attachments: [], bodyHtml };
+    const created = await call('POST', '/api/admin/posts', { boardKey: 'notices', ...content }, { expect: 201 });
+    expect(created.data.bodyHtml).toBe('<p style="text-align: center">가운데</p>');
+
+    const settings = await call('GET', '/api/admin/settings', undefined, { expect: 200 });
+    const { version, updatedAt: _u, updatedBy: _b, ...rest } = settings.data;
+    // 계약 밖 값은 요청 검사를 거치지 않고 직접 보낸다 — 서버가 400으로 거부해야 한다
+    const invalid = await fetch(`${BASE}/api/admin/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...rest, contentStyle: 'none', version }),
+    });
+    expect(invalid.status).toBe(400);
+    await call('PUT', '/api/admin/settings', { ...rest, contentStyle: 'strict', version }, { expect: 200 });
+    expect((await call('GET', '/api/admin/content-policy', undefined, { expect: 200 })).data.style).toBe('strict');
+    const saved = await call('PUT', `/api/admin/posts/${created.data.id}`, { ...content, version: created.data.version }, { expect: 200 });
+    expect(saved.data.bodyHtml).toBe('<p>가운데</p>');
+    // 다른 시나리오에 영향이 없게 되돌린다
+    await call('PUT', '/api/admin/settings', { ...rest, contentStyle: 'limited', version: version + 1 }, { expect: 200 });
   });
 
   it('계정 — 발급·수정·마지막 관리자 거부·초기화·담당자 권한 거부', async () => {

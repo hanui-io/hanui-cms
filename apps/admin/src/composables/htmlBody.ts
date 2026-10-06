@@ -1,5 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { checkContent, sanitizeHtml, type ContentIssue, type SanitizeReport } from '@hanui-cms/api';
+import { contentStyle } from './contentPolicy';
 
 /**
  * 본문 HTML 공용 계산 — 정리(허용 목록)·정리 보고서·게시 전 검사·간편 편집 가능 여부.
@@ -50,7 +51,7 @@ export const useHtmlBody = (html: Ref<string>) => {
     settled.value = html.value;
   };
 
-  const sanitized = computed<{ html: string; report: SanitizeReport }>(() => sanitizeHtml(settled.value, parseDocument));
+  const sanitized = computed<{ html: string; report: SanitizeReport }>(() => sanitizeHtml(settled.value, parseDocument, { style: contentStyle.value }));
   const body = computed(() => parseBody(sanitized.value.html));
   const issues = computed<ContentIssue[]>(() => checkContent(body.value));
   const blockers = computed(() => simpleBlockers(body.value));

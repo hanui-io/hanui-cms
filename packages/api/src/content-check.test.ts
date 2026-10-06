@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { checkContent, elementAtPath, hasBlockingIssues } from './content-check';
 import { checkFile, fileKindOf } from './file-policy';
-import { describeReport, hasChanges, sanitizeHtml } from './html-policy';
+import { cleanStyle, describeReport, hasChanges, sanitizeHtml } from './html-policy';
 
 const parse = (html: string) => parseHTML(html).document as unknown as Document;
 const body = (html: string) => parse(`<!doctype html><html><body>${html}</body></html>`).body;
@@ -100,6 +100,50 @@ describe('sanitizeHtml — 독립 검토(보안) 회귀', () => {
   });
 });
 
+describe('sanitizeHtml — 인라인 style (기관 설정)', () => {
+  const limited = (html: string) => sanitizeHtml(html, parse, { style: 'limited' });
+
+  it('설정을 넘기지 않거나 strict면 style을 모두 지운다', () => {
+    expect(sanitizeHtml('<p style="text-align: center">가</p>', parse).html).toBe('<p>가</p>');
+    expect(sanitizeHtml('<p style="text-align: center">가</p>', parse, { style: 'strict' }).html).toBe('<p>가</p>');
+  });
+
+  it('limited: 표 너비·정렬·여백·테두리·색은 남긴다 (기존 관공서 HTML)', () => {
+    const { html, report } = limited(
+      '<table><colgroup><col style="width:78%"><col style="width:22%"></colgroup><tbody><tr><td style="text-align:center; padding: 8px 12px; border-bottom:1px solid #ddd; color:rgb(30, 33, 36); background-color:#f4f5f6">가</td></tr></tbody></table>'
+    );
+    expect(html).toBe(
+      '<table><colgroup><col style="width: 78%"><col style="width: 22%"></colgroup><tbody><tr><td style="text-align: center; padding: 8px 12px; border-bottom: 1px solid #ddd; color: rgb(30, 33, 36); background-color: #f4f5f6">가</td></tr></tbody></table>'
+    );
+    expect(hasChanges(report)).toBe(false);
+  });
+
+  it('limited: 화면 덮기·외부 주소·숨기기·음수 여백은 지우고 보고한다', () => {
+    const { html, report } = limited(
+      '<div style="position:fixed; top:0; z-index:9999; background:url(https://x.example/a.png); width:100%; display:none; margin-top:-500px; opacity:0">가</div>'
+    );
+    expect(html).toBe('<div style="width: 100%">가</div>');
+    expect(report.removedStyles).toEqual({ position: 1, top: 1, 'z-index': 1, background: 1, display: 1, 'margin-top': 1, opacity: 1 });
+    expect(describeReport(report).join(' ')).toContain('style 안에서 지움');
+  });
+
+  it('limited: 값 안의 위험한 함수·따옴표·역슬래시·주석은 선언째 지운다', () => {
+    expect(cleanStyle('color: expression(alert(1))').style).toBe('');
+    expect(cleanStyle('width: calc(100% - 2rem); color: e\\78pression(1)').style).toBe('width: calc(100% - 2rem)');
+    expect(cleanStyle("font-size: 16px; color: red /* x */").style).toBe('font-size: 16px');
+    expect(cleanStyle('border-color: "red"').style).toBe('');
+    expect(cleanStyle('font-size: 0').style).toBe('');
+    expect(cleanStyle('color: red !important').style).toBe('color: red');
+  });
+
+  it('limited: 남는 선언이 없으면 style 속성을 지우고, 결과는 멱등이다', () => {
+    expect(limited('<p style="position:absolute">가</p>').html).toBe('<p>가</p>');
+    const once = limited('<p style="TEXT-ALIGN:Center;;margin:0 auto">가</p>').html;
+    expect(once).toBe('<p style="text-align: Center; margin: 0 auto">가</p>');
+    expect(limited(once).html).toBe(once);
+  });
+});
+
 describe('checkContent — 게시 전 본문 검사 (HTML)', () => {
   it('문제없는 SI 구조는 결과가 없다', () => {
     const html =
@@ -155,6 +199,28 @@ describe('checkContent — 게시 전 본문 검사 (HTML)', () => {
     expect(issue?.path).toEqual([0, 1, 0]);
     expect(elementAtPath(root, issue!.path)?.tagName.toLowerCase()).toBe('img');
     expect(issue?.snippet).toBe(`<img src="${IMG}">`);
+  });
+});
+
+describe('checkContent — 인라인 글자색 대비', () => {
+  const check = (html: string) => checkContent(parse(`<!doctype html><html><body>${html}</body></html>`).body).filter((i) => i.rule === 'color-contrast');
+
+  it('색을 바꾸지 않은 글자는 검사하지 않는다', () => {
+    expect(check('<p>기본 글자</p><p class="txt-red">KRDS 클래스</p>')).toEqual([]);
+  });
+  it('흰 배경에 연한 회색(3:1 미만)은 error, 3~4.5:1은 warning, 4.5:1 이상은 통과', () => {
+    expect(check('<p style="color: #cccccc">흐림</p>')[0]?.severity).toBe('error');
+    expect(check('<p style="color: #888888">중간</p>')[0]?.severity).toBe('warning');
+    expect(check('<p style="color: #595959">진함</p>')).toEqual([]);
+  });
+  it('조상의 배경색과 견준다 (표 칸 배경 + 글자색)', () => {
+    const issues = check('<table><tbody><tr><td style="background-color: #003764"><span style="color: rgb(20, 40, 80)">어두움</span></td></tr></tbody></table>');
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.snippet).toContain('<span');
+    expect(check('<div style="background-color:#003764"><p style="color:#ffffff">흰 글자</p></div>')).toEqual([]);
+  });
+  it('알 수 없는 색(var·반투명)은 검사하지 않는다', () => {
+    expect(check('<p style="color: var(--x)">가</p><p style="color: rgba(0,0,0,0.3)">나</p>')).toEqual([]);
   });
 });
 

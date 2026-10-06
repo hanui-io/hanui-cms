@@ -14,6 +14,7 @@ import { nextTick, onMounted, ref, useId, watch } from 'vue';
 import { FormField, Input } from '@hanui/vue';
 import { sanitizeHtml } from '@hanui-cms/api';
 import { parseDocument } from '../composables/htmlBody';
+import { contentStyle } from '../composables/contentPolicy';
 
 const props = defineProps<{
   /** 정리된 본문 HTML */
@@ -171,7 +172,7 @@ const sync = () => {
   });
   undecorate(clone);
   // 서버와 같은 정리·직렬화 형태로 내보낸다 — 직렬화 차이를 "원본이 바뀜"으로 오인하지 않게
-  lastEmitted = props.getLatest ? sanitizeHtml(clone.innerHTML, parseDocument).html : clone.innerHTML;
+  lastEmitted = props.getLatest ? sanitizeHtml(clone.innerHTML, parseDocument, { style: contentStyle.value }).html : clone.innerHTML;
   renderedFrom = lastEmitted;
   emit('update:modelValue', lastEmitted);
 };

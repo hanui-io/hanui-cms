@@ -29,6 +29,7 @@ import type {
   LoginRequest,
   LoginResponse,
   ValidationErrorBody,
+  ContentPolicy,
 } from './admin-types';
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -177,6 +178,9 @@ export const createAdminApi = (
       const qs = params.toString();
       return request<PageResult<AuditEvent>>('GET', `/api/admin/audit${qs ? `?${qs}` : ''}`);
     },
+
+    // ---- 본문 정리 규칙 (모든 역할 — 편집 화면 미리 정리용)
+    contentPolicy: () => request<ContentPolicy>('GET', '/api/admin/content-policy'),
 
     // ---- 사이트 설정 (기관 관리자)
     getSettings: () => request<AdminSiteSettings>('GET', '/api/admin/settings'),

@@ -30,7 +30,8 @@ export type ContentIssueRule =
   | 'link-new-window'
   | 'id-duplicate'
   | 'id-reserved'
-  | 'aria-ref-missing';
+  | 'aria-ref-missing'
+  | 'color-contrast';
 
 export interface ContentIssue {
   rule: ContentIssueRule;
@@ -89,6 +90,60 @@ const linkName = (a: Element) =>
       [a.textContent, ...Array.from(a.querySelectorAll('img')).map((img) => img.getAttribute('alt') ?? '')].join(' ') ||
       a.getAttribute('title')
   );
+
+// ---- 글자색 대비 (인라인 style로 색을 바꾼 경우만 — KRDS 클래스 색은 KRDS가 대비를 맞춘다)
+/** 공개 화면 기본 글자색·배경 (KRDS gray-90 / 흰색) */
+const DEFAULT_FG: Rgb = [30, 33, 36];
+const DEFAULT_BG: Rgb = [255, 255, 255];
+type Rgb = [number, number, number];
+const NAMED: Record<string, Rgb> = {
+  black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0], green: [0, 128, 0], blue: [0, 0, 255], yellow: [255, 255, 0],
+  gray: [128, 128, 128], grey: [128, 128, 128], silver: [192, 192, 192], orange: [255, 165, 0], navy: [0, 0, 128], maroon: [128, 0, 0],
+};
+/** 색 값을 RGB로 — 알 수 없거나 반투명이면 null(검사하지 않음) */
+const parseColor = (value: string): Rgb | null => {
+  const v = value.trim().toLowerCase();
+  if (NAMED[v]) return NAMED[v]!;
+  let m = /^#([0-9a-f]{3})$/.exec(v);
+  if (m) return m[1]!.split('').map((c) => parseInt(c + c, 16)) as Rgb;
+  m = /^#([0-9a-f]{6})$/.exec(v);
+  if (m) return [0, 2, 4].map((i) => parseInt(m![1]!.slice(i, i + 2), 16)) as Rgb;
+  m = /^rgba?\(\s*(\d{1,3})\s*,?\s*(\d{1,3})\s*,?\s*(\d{1,3})\s*(?:[,/]\s*([\d.]+%?))?\s*\)$/.exec(v);
+  if (m) {
+    if (m[4] !== undefined && parseFloat(m[4]) < (m[4].endsWith('%') ? 100 : 1)) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3])].map((n) => Math.min(255, n)) as Rgb;
+  }
+  return null;
+};
+const luminance = ([r, g, b]: Rgb) => {
+  const ch = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+};
+export const contrastRatio = (a: Rgb, b: Rgb) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
+/** 요소 자신의 인라인 style 값 하나 */
+const inlineStyle = (el: Element, prop: string) => {
+  for (const part of (el.getAttribute('style') ?? '').split(';')) {
+    const i = part.indexOf(':');
+    if (i > 0 && part.slice(0, i).trim().toLowerCase() === prop) return part.slice(i + 1).trim();
+  }
+  return null;
+};
+/** 가장 가까운 조상(자신 포함, 본문 안)의 인라인 색 — 지정했는지, 값(알 수 없으면 null) */
+const inheritedColor = (el: Element, root: Element, prop: 'color' | 'background-color') => {
+  for (let cur: Element | null = el; cur && cur !== root.parentElement; cur = cur.parentElement) {
+    const value = inlineStyle(cur, prop);
+    if (value !== null) return { set: true, rgb: parseColor(value) };
+    if (cur === root) break;
+  }
+  return { set: false, rgb: prop === 'color' ? DEFAULT_FG : DEFAULT_BG };
+};
+const hasOwnText = (el: Element) => Array.from(el.childNodes).some((n) => n.nodeType === 3 && /\S/.test(n.textContent ?? ''));
 
 export const checkContent = (root: Element | null | undefined, options: ContentCheckOptions = {}): ContentIssue[] => {
   if (!root) return [];
@@ -183,6 +238,20 @@ export const checkContent = (root: Element | null | undefined, options: ContentC
       if (missing.length) add('aria-ref-missing', 'warning', `${attr}="${missing.join(' ')}"가 가리키는 id가 본문에 없습니다.`, el);
     }
   }
+  // ---- 글자색 대비: 인라인 style로 글자색·배경색을 바꾼 글자만 본다
+  for (const el of all) {
+    if (!hasOwnText(el)) continue;
+    const fg = inheritedColor(el, root, 'color');
+    const bg = inheritedColor(el, root, 'background-color');
+    if (!fg.set && !bg.set) continue;
+    if (!fg.rgb || !bg.rgb) continue; // 알 수 없는 색(var·반투명 등)은 담당자 확인
+    const ratio = contrastRatio(fg.rgb, bg.rgb);
+    const text = normalize(el.textContent).slice(0, 20);
+    const shown = Math.floor(ratio * 10) / 10;
+    if (ratio < 3) add('color-contrast', 'error', `"${text}": 글자색과 배경의 대비가 ${shown}:1로 너무 낮습니다. 4.5:1 이상(큰 글자는 3:1)이 되게 색을 바꾸세요.`, el);
+    else if (ratio < 4.5) add('color-contrast', 'warning', `"${text}": 글자색과 배경의 대비가 ${shown}:1입니다. 큰 글자(18pt, 굵게 14pt 이상)가 아니면 4.5:1 이상이 필요합니다.`, el);
+  }
+
   return issues;
 };
 

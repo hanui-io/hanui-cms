@@ -15,6 +15,7 @@ import {
   ApiValidationError,
   SNS_KINDS,
   SNS_MAX,
+  STYLE_MODES,
   acceptOf,
   checkFile,
   validateSettings,
@@ -22,6 +23,7 @@ import {
   type SiteSettingsInput,
   type SnsKind,
 } from '@hanui-cms/api';
+import { contentStyle } from '../composables/contentPolicy';
 import { adminApi } from '../composables/useAuth';
 import { useFlash } from '../composables/useFlash';
 
@@ -52,6 +54,7 @@ const toInput = (s: AdminSiteSettings): SiteSettingsInput => ({
   copyright: s.copyright,
   identifier: s.identifier,
   sns: s.sns.map((x) => ({ ...x })),
+  contentStyle: s.contentStyle,
 });
 
 const apply = (s: AdminSiteSettings) => {
@@ -163,6 +166,7 @@ const FIELD_LABEL: Record<string, string> = {
   copyright: '저작권 문구',
   identifier: '운영기관 식별 문구',
   sns: 'SNS',
+  contentStyle: '본문 style 정책',
 };
 const errorSummaryRef = ref<HTMLElement | null>(null);
 const errorEntries = computed(() => Object.entries(errors.value));
@@ -185,6 +189,7 @@ const save = async () => {
   saving.value = true;
   try {
     apply(await adminApi.saveSettings({ ...form.value, version: settings.value.version }));
+    contentStyle.value = form.value.contentStyle; // 열려 있는 편집 화면의 미리 정리에도 바로 반영
     flash.show('사이트 설정을 저장했습니다. 공개 사이트는 새로 열 때 반영됩니다.');
   } catch (error) {
     if (error instanceof ApiValidationError && Object.keys(error.fieldErrors).length) await showErrors(error.fieldErrors);
@@ -360,6 +365,27 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
           <Button id="settings-sns-add" size="small" variant="secondary" :disabled="form.sns.length >= SNS_MAX" @click="addSns">
             SNS 추가
           </Button>
+        </fieldset>
+      </section>
+
+      <section class="admin-settings-section" aria-labelledby="settings-content-title">
+        <h2 id="settings-content-title" class="admin-settings-title">본문 HTML</h2>
+        <fieldset
+          id="settings-contentStyle"
+          class="admin-fieldset"
+          tabindex="-1"
+          :aria-describedby="errors.contentStyle ? 'settings-contentStyle-error' : 'settings-contentStyle-hint'"
+        >
+          <legend>인라인 style 속성</legend>
+          <div v-for="(label, mode) in STYLE_MODES" :key="mode" class="krds-form-check">
+            <input :id="`settings-content-style-${mode}`" v-model="form.contentStyle" type="radio" name="content-style" :value="mode" />
+            <label :for="`settings-content-style-${mode}`">{{ label }}</label>
+          </div>
+          <p v-if="errors.contentStyle" id="settings-contentStyle-error" class="form-hint-invalid">{{ errors.contentStyle }}</p>
+          <p v-else id="settings-contentStyle-hint" class="form-hint">
+            기존 누리집에서 옮긴 HTML의 표 너비·정렬 등을 살리려면 "일부 허용"을 씁니다. 화면 덮기·숨기기·외부 주소는 어느 쪽이든 지웁니다.
+            바꾸면 이미 저장된 글·페이지는 다음에 저장할 때 새 규칙으로 정리됩니다.
+          </p>
         </fieldset>
       </section>
 

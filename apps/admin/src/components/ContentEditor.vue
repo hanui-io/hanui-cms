@@ -8,15 +8,16 @@
  * - 텍스트 수정: 구조는 잠그고 글자·대체텍스트만 고친다(운영자용).
  * - 미리보기: 서버와 같은 허용 목록으로 정리한 결과를 공개 본문과 같은 모양(.cms-post-body)으로 보인다.
  *   배치: 나란히 / 편집만 / 미리보기만 — 좁은 화면(1023px 이하)에서는 나란히 대신 위아래로 쌓인다.
- * - 저장하면 지워질 HTML(script·style 속성 등)이 있으면 목록으로 알린다.
+ * - 저장하면 지워질 HTML(script·on* 속성, 기관 설정에 따른 style 등)이 있으면 목록으로 알린다.
  */
-import { computed, defineAsyncComponent, nextTick, ref, toRef, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, toRef, watch } from 'vue';
 import { Button, Spinner } from '@hanui/vue';
 import { describeReport, elementAtPath, hasChanges, type ContentIssue } from '@hanui-cms/api';
 import { toKrdsBody } from '@hanui-cms/views';
 import RichEditor from './RichEditor.vue';
 import TextOnlyEditor from './TextOnlyEditor.vue';
 import { parseDocument, useHtmlBody } from '../composables/htmlBody';
+import { contentStyle, loadContentPolicy } from '../composables/contentPolicy';
 import { formatHtml } from '../composables/formatHtml';
 import HtmlSourceTextarea from './HtmlSourceTextarea.vue';
 
@@ -51,6 +52,8 @@ const html = computed({
   set: (value: string) => emit('update:modelValue', value),
 });
 const body = props.analysis ?? useHtmlBody(toRef(props, 'modelValue'));
+// 기관의 style 정책을 받아 서버와 같게 미리 정리한다
+onMounted(() => void loadContentPolicy());
 // 처음 방식을 정하기 전에 지연 없이 지금 본문으로 계산한다 (250ms 동안 간편 편집으로 잘못 열리지 않게 — 독립 검토 Medium 5)
 body.flush();
 const canSimple = computed(() => body.blockers.value.length === 0);
@@ -240,7 +243,11 @@ defineExpose({ focus, focusIssue, flush: body.flush });
           </Suspense>
           <p id="ce-source-hint" class="form-hint">
             HTML을 직접 쓰거나 붙여 넣습니다(붙여 넣으면 줄 나눔·들여쓰기로 자동 정리). Tab은 들여쓰기, 편집기 밖으로 나가려면 Esc 다음 Tab을 누르세요. 찾기는 Ctrl(⌘)+F.
-            KRDS 클래스로 모양을 정하고 style 속성은 쓰지 않습니다(저장할 때 지워짐). 이미지는 파일을 올린 뒤 그 주소를 씁니다.
+            <template v-if="contentStyle === 'limited'">
+              모양은 KRDS 클래스를 먼저 쓰고, style 속성은 너비·정렬·여백·테두리·색 등만 남습니다(화면 덮기·숨기기·외부 주소는 저장할 때 지워짐).
+            </template>
+            <template v-else>KRDS 클래스로 모양을 정하고 style 속성은 쓰지 않습니다(저장할 때 지워짐 — 기관 설정).</template>
+            이미지는 파일을 올린 뒤 그 주소를 씁니다.
           </p>
         </div>
         <!-- 텍스트 수정도 정리된 HTML만 그린다 (원본을 innerHTML로 넣지 않음 — 독립 검토 보안).
@@ -269,7 +276,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
           public-look
           label="본문 미리보기 — 글자를 고치면 HTML 소스에 반영됩니다"
           :labelledby="labelledby"
-          hint="미리보기에서 글자를 고치면 HTML 소스에 반영됩니다(대체텍스트는 소스에서). 구조는 소스에서 바꿉니다. 저장하면 지워질 HTML(style 등)은 이때 함께 빠집니다."
+          hint="미리보기에서 글자를 고치면 HTML 소스에 반영됩니다(대체텍스트는 소스에서). 구조는 소스에서 바꿉니다. 저장하면 지워질 HTML(이벤트 속성, 허용하지 않는 style 등)은 이때 함께 빠집니다."
           @update:model-value="html = $event"
         />
         <!-- eslint-disable-next-line vue/no-v-html -- 허용 목록으로 정리한 HTML -->

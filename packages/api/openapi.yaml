@@ -25,7 +25,9 @@ info:
     ## 콘텐츠 보안
     - 본문은 **`bodyHtml`이 원본**이다(SI 퍼블리싱 소스 투입·운영자 텍스트 수정 — decisions.md 2026-10-02). 서버는 저장할 때 허용 목록(`src/html-policy.ts`)으로 정리한 HTML을 저장·응답한다.
     - 허용 목록: KRDS 클래스 기반. `class`·`id`·`title`·`lang`·`role`·`aria-*`·`data-*`·`tabindex(0·-1)`와 요소별 속성(a href·target, img src·alt, th scope 등) 허용.
-      `script`·`style`·`iframe`·`form`·입력 요소·`svg` 등은 내용째, 인라인 `style`·`on*` 속성·`javascript:`·`data:` 주소는 제거. 목록 밖 태그는 벗기고 내용은 남긴다.
+      `script`·`style`·`iframe`·`form`·입력 요소·`svg` 등은 내용째, `on*` 속성·`javascript:`·`data:` 주소는 제거. 목록 밖 태그는 벗기고 내용은 남긴다.
+    - 인라인 `style` 속성은 기관 설정 `contentStyle`을 따른다(decisions.md 2026-10-06): `limited`(기본)는 허용한 CSS 속성만 남기고(너비·정렬·여백·테두리·색·굵기 등)
+      `position`·`z-index`·`url()`·`display:none`·음수 여백·따옴표·역슬래시·주석이 든 선언은 지운다. `strict`는 `style`을 모두 지운다. 설정을 바꾸면 이미 저장된 본문은 다음 저장 때 다시 정리된다.
     - 게시할 때 본문 HTML을 검사하고(`src/content-check.ts`) error가 있으면 거부한다.
     - 파일 형식은 확장자와 파일 내용(시그니처) 모두 확인한다(mock도 머리 바이트 확인 — `src/file-policy.ts` checkSignature).
 
@@ -35,6 +37,7 @@ info:
     - 로그인: 없는 아이디도 같은 해시 계산·같은 문구·같은 잠금 규칙. 계정 단위 잠금과 함께 IP 단위 제한. 세션 ID는 무작위.
     - 파일 공개 판정은 문자열 포함이 아니라 게시본-파일 참조 관계(본문 img src·a href, 첨부)로 한다. 업로드는 스트림 단계 크기 제한.
     - 공개 사이트에 CSP(`script-src 'self'` + nonce 등)와 보안 헤더를 둔다 — 정리기 우회 시 피해를 줄인다.
+      `contentStyle: limited`이면 스타일 속성만 풀어 준다: `style-src-attr 'unsafe-inline'`(스크립트 규칙은 그대로). `strict`이면 풀지 않는다. 대상 브라우저의 `style-src-attr` 지원은 납품 전 확인.
 
     ## 권한
     기관 관리자(`admin`)·콘텐츠 담당자(`editor`). 표시 `[admin]`은 기관 관리자만. 서버는 화면 숨김과 별개로 요청마다 권한을 확인한다.
@@ -209,6 +212,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/content-policy:
+    get:
+      tags: [auth]
+      summary: 본문 정리 규칙 (모든 역할 — 편집 화면이 서버와 같게 미리 정리)
+      operationId: getContentPolicy
+      responses:
+        '200':
+          description: 정리 규칙
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentPolicy' }
         '401': { $ref: '#/components/responses/Error' }
   /api/admin/account/password:
     post:
@@ -812,7 +827,7 @@ components:
         rule:
           type: string
           enum:
-            [image-alt-missing, image-alt-filename, image-alt-generic, image-alt-long, image-external, table-no-header, table-empty-header, table-no-caption, heading-h1, heading-skip, heading-empty, link-empty, link-text-generic, link-text-url, link-new-window, id-duplicate, id-reserved, aria-ref-missing]
+            [image-alt-missing, image-alt-filename, image-alt-generic, image-alt-long, image-external, table-no-header, table-empty-header, table-no-caption, heading-h1, heading-skip, heading-empty, link-empty, link-text-generic, link-text-url, link-new-window, id-duplicate, id-reserved, aria-ref-missing, color-contrast]
         severity: { type: string, enum: [error, warning], description: error는 게시를 막는다 }
         message: { type: string }
         path: { type: array, items: { type: integer, minimum: 0 }, description: 본문 요소 기준 자식 요소 순번 경로 }
@@ -1201,7 +1216,7 @@ components:
     # ---------------- 사이트 설정
     SiteSettingsInput:
       type: object
-      required: [name, logo, address, phone, hours, fax, copyright, identifier, sns]
+      required: [name, logo, address, phone, hours, fax, copyright, identifier, sns, contentStyle]
       properties:
         name: { type: string, maxLength: 40 }
         logo:
@@ -1223,6 +1238,16 @@ components:
             properties:
               kind: { type: string, enum: [instagram, youtube, sns-x, facebook, blog] }
               url: { type: string, format: uri }
+        contentStyle: { $ref: '#/components/schemas/StyleMode' }
+    StyleMode:
+      type: string
+      enum: [limited, strict]
+      description: 본문 인라인 style 정책 — limited 허용 속성만 남김(기본), strict 모두 지움
+    ContentPolicy:
+      type: object
+      required: [style]
+      properties:
+        style: { $ref: '#/components/schemas/StyleMode' }
     AdminSiteSettings:
       allOf:
         - $ref: '#/components/schemas/SiteSettingsInput'
