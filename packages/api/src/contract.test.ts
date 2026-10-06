@@ -296,6 +296,15 @@ describe('계약 테스트 — 관리자 API', () => {
     const menu = await call('GET', '/api/admin/menu', undefined, { expect: 200 });
     await call('PUT', '/api/admin/menu', { groups: menu.data.groups, version: menu.data.version }, { expect: 200 });
     await call('PUT', '/api/admin/menu', { groups: menu.data.groups, version: menu.data.version }, { expect: 409 });
+    // 분류 추가·삭제 (7개까지)
+    const current = await call('GET', '/api/admin/menu', undefined, { expect: 200 });
+    const added = [...current.data.groups, { id: 'g-new-color', label: '서울색', visible: true, items: [] }];
+    const savedAdd = await call('PUT', '/api/admin/menu', { groups: added, version: current.data.version }, { expect: 200 });
+    expect(savedAdd.data.groups.map((g: Json) => g.label)).toContain('서울색');
+    const tooMany = [...added, ...Array.from({ length: 5 }, (_, i) => ({ id: `g-x${i}`, label: `분류${i}`, visible: true, items: [] }))];
+    const rejected = await call('PUT', '/api/admin/menu', { groups: tooMany, version: savedAdd.data.version }, { expect: 400 });
+    expect(rejected.data.fieldErrors.groups).toContain('7개');
+    await call('PUT', '/api/admin/menu', { groups: current.data.groups, version: savedAdd.data.version }, { expect: 200 });
     const settings = await call('GET', '/api/admin/settings', undefined, { expect: 200 });
     const { version, updatedAt: _u, updatedBy: _b, ...rest } = settings.data;
     await call('PUT', '/api/admin/settings', { ...rest, sns: [{ kind: 'blog', url: 'https://blog.example.com' }], version }, { expect: 200 });

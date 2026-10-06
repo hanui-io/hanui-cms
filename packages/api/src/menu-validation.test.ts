@@ -9,6 +9,12 @@ const group = (label: string, items: string[] = []) => ({
 });
 
 describe('validateMenu — 메뉴 설정 검증', () => {
+  it('분류는 7개까지 (주메뉴 한 줄)', () => {
+    const group = (i: number) => ({ id: `g${i}`, label: `분류${i}`, visible: true, items: [] });
+    expect(validateMenu(Array.from({ length: 7 }, (_, i) => group(i))).groups).toBeUndefined();
+    expect(validateMenu(Array.from({ length: 8 }, (_, i) => group(i))).groups).toContain('7개');
+  });
+
   it('이름이 모두 있으면 통과', () => {
     expect(validateMenu([group('기관안내', ['기관 소개'])])).toEqual({});
   });

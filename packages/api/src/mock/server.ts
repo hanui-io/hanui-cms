@@ -1337,13 +1337,16 @@ const server = createServer(async (req, res) => {
         return send(res, 409, { message: '다른 관리자가 먼저 메뉴를 저장했습니다. 최신 메뉴를 불러온 뒤 다시 바꾸세요.' });
       }
       const groups = (Array.isArray(body.groups) ? body.groups : []) as AdminMenuGroup[];
-      // 분류는 추가·삭제할 수 없다 (사이트 구조 변경은 개발 작업)
-      const ids = groups.map((g) => String(g.id)).sort().join(',');
-      if (ids !== menu.groups.map((g) => g.id).sort().join(',')) {
-        return send(res, 400, { message: '메뉴 분류는 추가하거나 삭제할 수 없습니다. 개발 담당자에게 요청하세요.' });
-      }
+      // 분류는 추가·삭제할 수 있다. id는 화면이 만든 값을 쓰되 형식이 이상하거나 겹치면 새로 붙인다
+      const usedIds = new Set<string>();
+      const groupId = (raw: unknown) => {
+        let id = String(raw ?? '');
+        if (!/^[\w-]{1,40}$/.test(id) || usedIds.has(id)) id = `g-${randomUUID().slice(0, 8)}`;
+        usedIds.add(id);
+        return id;
+      };
       const clean: AdminMenuGroup[] = groups.map((g) => ({
-        id: String(g.id),
+        id: groupId(g.id),
         label: String(g.label ?? '').trim(),
         visible: g.visible !== false,
         items: (Array.isArray(g.items) ? g.items : []).map((i) => ({

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * M10 메뉴 설정 (기관 관리자) — 분류(1단계)는 납품 구성 그대로 두고 이름·순서·표시를 바꾼다.
- * 분류 안 항목은 이미 있는 게시판·페이지를 연결하거나 뺀다. 분류 추가·삭제, 외부 링크는 개발 작업이다.
+ * M10 메뉴 설정 (기관 관리자) — 분류(1단계)를 추가·삭제하고 이름·순서·표시를 바꾼다(decisions.md 2026-10-06).
+ * 분류 안 항목은 이미 있는 게시판·페이지를 연결하거나 뺀다. 외부 링크는 개발 작업이다.
  * 기준: docs/project-notes/sitemap-and-permissions.md (M10), first-delivery.md F10
  *
  * - 순서는 끌어 놓기 대신 위로·아래로 버튼 (키보드만으로 가능). 옮긴 뒤 같은 버튼에 초점을 유지하고 결과를 알린다.
@@ -14,6 +14,7 @@ import { Button, FormField, Input, Select, Spinner } from '@hanui/vue';
 import {
   ApiError,
   ApiValidationError,
+  MENU_GROUPS_MAX,
   MENU_LABEL_MAX,
   validateMenu,
   type AdminMenu,
@@ -122,6 +123,26 @@ const removeItem = async (gi: number, index: number) => {
 };
 
 let seq = 0;
+
+// ---------------- 분류 추가·삭제
+const addGroup = async () => {
+  if (groups.value.length >= MENU_GROUPS_MAX) return;
+  errors.value = {};
+  groups.value.push({ id: `g-new-${Date.now().toString(36)}-${seq++}`, label: '', visible: true, items: [] });
+  await announce(`분류 ${groups.value.length}을 추가했습니다. 이름을 입력하고 항목을 연결하세요.`);
+  await focusById(`menu-group-${groups.value.length - 1}`);
+};
+const removeGroup = async (gi: number) => {
+  const group = groups.value[gi]!;
+  const name = group.label || `분류 ${gi + 1}`;
+  if (group.items.length && !window.confirm(`'${name}' 분류와 안의 항목 ${group.items.length}개를 메뉴에서 뺄까요? 게시판·페이지는 지워지지 않습니다.`)) return;
+  errors.value = {};
+  groups.value.splice(gi, 1);
+  await announce(`'${name}' 분류를 뺐습니다. 저장해야 반영됩니다.`);
+  const next = groups.value[Math.min(gi, groups.value.length - 1)];
+  await focusById(next ? `menu-group-${groups.value.indexOf(next)}` : 'menu-group-add');
+};
+
 const addItem = async (gi: number) => {
   const group = groups.value[gi]!;
   const key = addChoice.value[group.id];
@@ -147,10 +168,11 @@ const errorEntries = computed(() => Object.entries(errors.value));
 const errorLabel = (key: string) => {
   const [, gi, ii] = key.split('-');
   const group = groups.value[Number(gi)];
+  if (key === 'groups') return '분류';
   if (key.startsWith('group-')) return `분류 ${Number(gi) + 1}`;
   return `${group?.label || `분류 ${Number(gi) + 1}`} – 항목 ${Number(ii) + 1}`;
 };
-const inputIdOf = (key: string) => (key.startsWith('group-') ? `menu-${key}` : `menu-${key}`);
+const inputIdOf = (key: string) => (key === 'groups' ? 'menu-group-add' : `menu-${key}`);
 
 const save = async () => {
   failure.value = null;
@@ -223,8 +245,8 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
       <span v-if="dirty" class="admin-post-dirty">저장 전 변경 있음</span>
     </div>
     <p class="admin-menu-desc">
-      공개 사이트 주메뉴·전체메뉴·사이트맵에 쓰는 메뉴입니다. 분류와 항목의 이름·순서·표시를 바꾸고, 이미 있는 게시판·페이지를 항목으로 연결합니다.
-      분류 추가·삭제나 외부 링크는 개발 담당자에게 요청하세요.
+      공개 사이트 주메뉴·전체메뉴·사이트맵에 쓰는 메뉴입니다. 분류(주메뉴 1단계)를 추가·삭제하고 이름·순서·표시를 바꾸며, 이미 있는 게시판·페이지를 항목으로 연결합니다.
+      항목이 없는 분류는 방문자에게 보이지 않습니다. 외부 링크는 개발 담당자에게 요청하세요.
     </p>
     <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
 
@@ -276,6 +298,9 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
                 @click="moveGroup(gi, 1)"
               >
                 아래로<span class="sr-only"> {{ group.label }} 분류</span>
+              </Button>
+              <Button size="small" variant="tertiary" @click="removeGroup(gi)">
+                분류 빼기<span class="sr-only"> {{ group.label || `분류 ${gi + 1}` }}</span>
               </Button>
             </span>
           </div>
@@ -346,6 +371,11 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
           </div>
         </section>
 
+        <div class="admin-menu-add-group">
+          <Button id="menu-group-add" size="medium" variant="secondary" :disabled="groups.length >= MENU_GROUPS_MAX" @click="addGroup">분류 추가</Button>
+          <span class="admin-menu-group-count">분류 {{ groups.length }}/{{ MENU_GROUPS_MAX }} — 주메뉴 한 줄에 들어가는 수</span>
+        </div>
+
         <div class="admin-post-actions">
           <Button variant="tertiary" :disabled="!dirty || saving" @click="revert">되돌리기</Button>
           <Button type="submit" :disabled="saving">{{ saving ? '저장 중…' : '저장' }}</Button>
@@ -380,6 +410,16 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
   grid-template-columns: minmax(0, 1fr) 28rem;
   gap: var(--krds-gap-9);
   align-items: start;
+}
+.admin-menu-add-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--krds-gap-3);
+}
+.admin-menu-group-count {
+  color: var(--krds-light-color-text-subtle);
+  font-size: var(--krds-pc-font-size-body-small);
 }
 .admin-menu-group {
   padding: var(--krds-padding-6);

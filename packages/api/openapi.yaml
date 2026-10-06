@@ -654,7 +654,7 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
     put:
       tags: [menu]
-      summary: 메뉴 저장 [admin] (분류 추가·삭제 불가)
+      summary: 메뉴 저장 [admin] — 분류 추가·삭제 가능(7개까지), 분류 id는 형식이 이상하거나 겹치면 서버가 새로 붙인다
       operationId: saveMenu
       requestBody:
         required: true
