@@ -40,7 +40,7 @@ describe('사이트 가져오기', () => {
     expect(form.notes[0]).toContain('입력 요소 4개');
   });
 
-  it('묶음별로 모으고(메뉴 순서), 주소는 묶음 앞 경로 + 뒷부분', () => {
+  it('번호가 없으면 묶음은 경로 이름순, 묶음 안은 메뉴 순서. 주소는 묶음 앞 경로 + 뒷부분', () => {
     const rows = [
       toBulkRow('s202.html', 's202.html', page('s202.html', '이용안내', service, '차량보유현황', '<p>가</p>')),
       toBulkRow('s102.html', 's102.html', page('s102.html', '센터소개', center, '연혁 및 조직도', '<p>가</p>')),
@@ -48,8 +48,8 @@ describe('사이트 가져오기', () => {
     ];
     const groups = groupRows(rows);
     expect(groups.map((g) => [g.section, g.rows.map((r) => r.fileName)])).toEqual([
-      ['이용안내', ['s202.html']],
       ['센터소개', ['s101.html', 's102.html']],
+      ['이용안내', ['s202.html']],
     ]);
     expect(joinPath('/center/', 'Intro')).toBe('center/intro');
     expect(suggestTail('S101_View.html')).toBe('s101-view');
@@ -88,5 +88,21 @@ describe('사이트 가져오기', () => {
     expect(html).toContain('href="/center/history#map"');
     expect(html).toContain('href="https://a.example/s102.html"');
     expect(html).toContain('href="s999.html"');
+  });
+
+  it('이름 앞 번호로 순서를 정하고 주소에서는 뺀다 — 01-center/02-history.html → 묶음 1번 안 2번, /center/history', () => {
+    const mk = (path: string, section: string, items: [string, string][]) => toBulkRow(path.split('/').pop()!, path, page(path.split('/').pop()!, section, items, 't', '<p>가</p>'));
+    const rows = [
+      mk('site/09-policy/01-terms.html', '기타', []),
+      mk('site/01-center/02-history.html', '센터소개', center),
+      mk('site/01-center/01-intro.html', '센터소개', center),
+      mk('site/02-guide/01-usage.html', '이용안내', service),
+    ];
+    const groups = groupRows(rows);
+    expect(groups.map((g) => [g.section, suggestPrefix(g.rows), g.rows.map((r) => r.tail)])).toEqual([
+      ['센터소개', 'center', ['intro', 'history']],
+      ['이용안내', 'guide', ['usage']],
+      ['기타', 'policy', ['terms']],
+    ]);
   });
 });

@@ -92,8 +92,16 @@ export const suggestTitle = (file: ParsedHtmlFile, fileName: string, menuLabel: 
 };
 
 /** 주소 뒷부분 제안 — 파일 이름을 영문 소문자·숫자·하이픈으로 */
+/** 순서 번호 — 이름 앞의 숫자(01-intro, 2_guide, 10.policy)는 순서로만 쓰고 주소에서 뺀다 */
+const ORDER_PREFIX = /^(\d{1,4})[-_.\s]+/;
+export const orderOf = (name: string) => {
+  const m = ORDER_PREFIX.exec(name);
+  return m ? Number(m[1]) : null;
+};
+export const stripOrder = (name: string) => name.replace(ORDER_PREFIX, '');
+
 export const suggestTail = (fileName: string) =>
-  fileName
+  stripOrder(fileName)
     .replace(HTML_EXT, '')
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
@@ -105,6 +113,10 @@ export const joinPath = (prefix: string, tail: string) => normalizePagePath([nor
 export interface BulkRow {
   fileName: string;
   filePath: string;
+  /** 파일 이름 앞 번호 (01-intro.html → 1) — 묶음 안 순서로 가장 먼저 쓴다 */
+  fileOrder: number | null;
+  /** 하위 폴더 이름 앞 번호 (01-center → 1) — 묶음 순서 */
+  folderOrder: number | null;
   /** 고른 폴더 안의 하위 폴더 (예: 2000n-main/center/intro.html → center). 폴더 구조가 곧 주소 앞부분 */
   folder: string;
   parsed: ParsedHtmlFile;
@@ -142,10 +154,14 @@ export const toBulkRow = (fileName: string, filePath: string, text: string): Bul
   }
   // 폴더째 골랐으면 첫 단계(고른 폴더 이름)를 빼고 남은 폴더
   const dirs = filePath.split('/').slice(0, -1);
-  const folder = (dirs.length > 1 ? dirs.slice(1) : []).join('/');
+  const subDirs = dirs.length > 1 ? dirs.slice(1) : [];
+  const folder = subDirs.map(stripOrder).join('/');
+  const folderOrder = subDirs.length ? orderOf(subDirs[subDirs.length - 1]!) : null;
   return {
     fileName,
     filePath,
+    fileOrder: orderOf(fileName),
+    folderOrder,
     folder,
     parsed,
     section: info.section ?? NO_SECTION,
@@ -168,15 +184,25 @@ export const suggestPrefix = (rows: BulkRow[]) => {
   return folders.length === 1 && folders[0] ? normalizePagePath(folders[0].toLowerCase().replace(/[^a-z0-9/-]+/g, '-')) : '';
 };
 
-/** 묶음별로 — 처음 나온 순서, 묶음 안은 왼쪽 메뉴 순서(없으면 파일 이름 순) */
+/**
+ * 묶음별로 — 묶음 순서: 폴더 번호(01-center) → 경로 이름순, "묶음 없음"은 마지막.
+ * 묶음 안 순서: 파일 번호(01-intro) → 왼쪽 메뉴 링크 순서 → 경로 이름순.
+ */
 export const groupRows = (rows: BulkRow[]): BulkGroup[] => {
   const groups = new Map<string, BulkRow[]>();
-  for (const row of rows) groups.set(row.section, [...(groups.get(row.section) ?? []), row]);
+  for (const row of [...rows].sort((a, b) => a.filePath.localeCompare(b.filePath))) groups.set(row.section, [...(groups.get(row.section) ?? []), row]);
+  const big = Number.MAX_SAFE_INTEGER;
+  const groupOrder = (list: BulkRow[]) => Math.min(...list.map((r) => r.folderOrder ?? big));
   return [...groups.entries()]
-    .sort((a, b) => (a[0] === NO_SECTION ? 1 : b[0] === NO_SECTION ? -1 : 0))
+    .sort((a, b) => {
+      if (a[0] === NO_SECTION || b[0] === NO_SECTION) return a[0] === NO_SECTION ? 1 : -1;
+      return groupOrder(a[1]) - groupOrder(b[1]) || a[1][0]!.filePath.localeCompare(b[1][0]!.filePath);
+    })
     .map(([section, list]) => ({
       section,
-      rows: [...list].sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.filePath.localeCompare(b.filePath)),
+      rows: [...list].sort(
+        (a, b) => (a.fileOrder ?? big) - (b.fileOrder ?? big) || (a.order ?? big) - (b.order ?? big) || a.filePath.localeCompare(b.filePath)
+      ),
     }));
 };
 

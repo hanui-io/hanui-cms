@@ -2,25 +2,27 @@
 
 퍼블리싱한 HTML을 hanui CMS 페이지로 옮길 때 지킬 약속입니다. 헤더·메뉴·푸터까지 들어 있는 완성 HTML 파일을 그대로 올려도, 아래 표시가 있으면 CMS가 본문만 가져옵니다.
 
-## 0. 권장 폴더 구조 — 폴더가 곧 주소
+## 0. 권장 폴더 구조 — 폴더가 곧 주소, 앞 번호가 곧 순서
 
 ```
-site/                         ← 이 폴더를 "사이트 가져오기"에서 고름
-├── images/                   이미지 (하위 폴더 자유, 파일 이름은 사이트 전체에서 겹치지 않게)
-├── center/                   대분류 = 폴더 = 주소 앞부분
-│   ├── intro.html            → /center/intro
-│   ├── history.html          → /center/history
-│   └── location.html         → /center/location
-├── service/
-│   ├── app-guide.html        → /service/app-guide
-│   └── vehicles.html         → /service/vehicles
-├── policy/
-│   ├── terms.html            → /policy/terms
-│   └── privacy.html          → /policy/privacy
-└── _extra/                   CMS로 올리지 않는 것(첫 화면·게시판·예약·회원 화면) — 따로 두거나 안 고름
+site/                              ← 이 폴더를 "사이트 가져오기"에서 고름
+├── images/                        이미지 (하위 폴더 자유, 파일 이름은 사이트 전체에서 겹치지 않게)
+├── 01-center/                     대분류(메뉴 분류) 1번 — 주소 앞부분 center
+│   ├── 01-intro.html              → /center/intro    (분류 안 1번)
+│   ├── 02-history.html            → /center/history  (2번)
+│   └── 03-location.html           → /center/location (3번)
+├── 02-service/
+│   ├── 01-app-guide.html          → /service/app-guide
+│   └── 02-vehicles.html           → /service/vehicles
+├── 09-policy/                     (메뉴에 넣지 않을 묶음도 같은 방식 — 가져올 때 "메뉴 분류로 연결"을 끔)
+│   ├── 01-terms.html              → /policy/terms
+│   └── 02-privacy.html            → /policy/privacy
+└── _extra/                        CMS로 올리지 않는 것(첫 화면·게시판·예약·회원 화면) — 번호 없는 폴더는 따로 두거나 안 고름
 ```
 
-- 폴더·파일 이름은 영문 소문자·숫자·하이픈(`-`)으로. 이름이 그대로 공개 주소가 됩니다(3단계까지).
+- **앞 번호(`01-`)는 순서로만 쓰이고 주소에서 빠집니다.** 폴더 번호 = 메뉴 분류 순서, 파일 번호 = 분류 안 페이지(메뉴 항목) 순서. 중간에 끼워 넣을 자리가 필요하면 `10-`, `20-`처럼 띄워 둡니다.
+- 번호가 없으면 왼쪽 메뉴의 링크 순서, 그것도 없으면 이름순입니다.
+- 폴더·파일 이름(번호 뒤)은 영문 소문자·숫자·하이픈(`-`)으로. 그대로 공개 주소가 됩니다(3단계까지).
 - HTML 파일 이름은 사이트 전체에서 겹치지 않게(본문 안 페이지 사이 링크를 파일 이름으로 찾아 새 주소로 바꿉니다).
 - 페이지가 많으면 대분류(폴더)별로 나눠 가져옵니다. 같은 주소는 다시 가져와도 본문만 업데이트됩니다.
 
