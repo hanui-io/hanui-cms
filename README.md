@@ -25,6 +25,7 @@ pnpm install
 # 3) mock API + 공개 사이트
 pnpm mock          # http://localhost:4010
 pnpm dev:public    # http://localhost:3300 (3000은 다른 프로젝트가 사용)
+# 기관 테마로 보기: NUXT_PUBLIC_THEME=2000n pnpm dev:public  (기본은 KRDS 공통 틀)
 pnpm dev:admin     # http://localhost:3400  관리자 — mock 계정 admin / admin1234! (기관 관리자), editor / editor1234! (콘텐츠 담당자)
 ```
 

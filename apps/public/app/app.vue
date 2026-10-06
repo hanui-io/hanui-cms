@@ -1,5 +1,9 @@
+<script setup lang="ts">
+const layout = useThemeLayout();
+</script>
+
 <template>
-  <NuxtLayout>
+  <NuxtLayout :name="layout">
     <NuxtPage />
   </NuxtLayout>
 </template>

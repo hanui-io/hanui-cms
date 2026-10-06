@@ -6,11 +6,12 @@ const props = defineProps<{ error: NuxtError }>();
 const is404 = computed(() => props.error.statusCode === 404);
 const site = useSite();
 
+const layout = useThemeLayout();
 useHead({ title: `${is404.value ? '페이지를 찾을 수 없습니다' : '오류가 발생했습니다'} | ${site.name}` });
 </script>
 
 <template>
-  <NuxtLayout>
+  <NuxtLayout :name="layout">
     <section class="cms-error">
       <h1 class="cms-page-title">
         {{ is404 ? '페이지를 찾을 수 없습니다' : '오류가 발생했습니다' }}

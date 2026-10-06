@@ -16,6 +16,8 @@ export default defineNuxtConfig({
       // 서버·브라우저 모두에서 쓰는 API 주소. 운영에서는 NUXT_PUBLIC_API_BASE로 바꾼다
       apiBase: 'http://localhost:4010',
       siteUrl: 'http://localhost:3300',
+      // 사이트 테마 — krds(기본 공통 틀) 또는 기관 테마(2000n). 운영에서는 NUXT_PUBLIC_THEME로 바꾼다
+      theme: 'krds',
     },
   },
   vite: {
