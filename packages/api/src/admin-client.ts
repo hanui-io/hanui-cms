@@ -1,5 +1,6 @@
 import { ApiError } from './client';
 import type { Attachment, PageResult, PublicPage, PublicPostDetail } from './types';
+import type { PageCreateInput } from './page-templates';
 import type { ContentIssue } from './content-check';
 import type {
   AuditEvent,
@@ -145,6 +146,8 @@ export const createAdminApi = (
     listPages: (query: { status?: PostStatus } = {}) =>
       request<AdminPageSummary[]>('GET', `/api/admin/pages${query.status ? `?status=${query.status}` : ''}`),
     getPage: (id: number) => request<AdminPage>('GET', `/api/admin/pages/${id}`),
+    /** 페이지 추가 (기관 관리자) — 빈 초안으로 만든다 */
+    createPage: (input: PageCreateInput) => request<AdminPage>('POST', '/api/admin/pages', input),
     savePage: (id: number, input: PageSaveInput) => request<AdminPage>('PUT', `/api/admin/pages/${id}`, input),
     publishPage: (id: number, version: number) => request<AdminPage>('POST', `/api/admin/pages/${id}/publish`, { version }),
     /** 보호 페이지는 409 */

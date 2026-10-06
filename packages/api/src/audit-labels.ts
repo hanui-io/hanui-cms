@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = {
   'post.unpublish': { label: '게시글 게시 중단', category: 'content' },
   'post.trash': { label: '게시글 휴지통 이동', category: 'content' },
   'post.restore': { label: '게시글 복원', category: 'content' },
+  'page.create': { label: '페이지 추가', category: 'settings' },
   'page.save': { label: '페이지 저장', category: 'content' },
   'page.publish': { label: '페이지 게시', category: 'content' },
   'page.unpublish': { label: '페이지 게시 중단', category: 'content' },

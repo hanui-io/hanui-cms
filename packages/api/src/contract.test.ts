@@ -256,6 +256,26 @@ describe('계약 테스트 — 관리자 API', () => {
     await call('POST', '/api/admin/files', bad, { expect: 400 });
   });
 
+  it('페이지 추가 — 관리자만, 주소 규칙·중복 409, 빈 초안으로 만들어 저장·게시', async () => {
+    const created = await call('POST', '/api/admin/pages', { path: '/Color/', title: '서울색', template: 'basic' }, { expect: 201 });
+    expect(created.data).toMatchObject({ path: 'color', title: '서울색', template: 'basic', status: 'draft', protected: false, bodyHtml: '' });
+    await call('POST', '/api/admin/pages', { path: 'color', title: '중복', template: 'basic' }, { expect: 409 });
+    const bad = await call('POST', '/api/admin/pages', { path: 'board/x', title: '예약', template: 'basic' }, { expect: 400 });
+    expect(bad.data.fieldErrors.path).toContain('board');
+    await call('POST', '/api/admin/pages', { path: '한글', title: '형식', template: 'basic' }, { expect: 400 });
+    // 계약 밖 템플릿은 요청 검사를 거치지 않고 직접 보낸다 — 서버가 400으로 거부해야 한다
+    const badTemplate = await fetch(`${BASE}/api/admin/pages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ path: 'loc2', title: '템플릿', template: 'location' }),
+    });
+    expect(badTemplate.status).toBe(400);
+    const saved = await call('PUT', `/api/admin/pages/${created.data.id}`, { title: '서울색', bodyHtml: '<h2>올해의 서울색</h2><p>설명</p>', attachments: [], fields: {}, version: 1 }, { expect: 200 });
+    await call('POST', `/api/admin/pages/${created.data.id}/publish`, { version: saved.data.version }, { expect: 200 });
+    const editorToken = await login('editor', 'editor1234!');
+    await call('POST', '/api/admin/pages', { path: 'by-editor', title: '담당자', template: 'basic' }, { auth: editorToken, expect: 403 });
+  });
+
   it('고정 페이지 — 저장·보호 페이지 거부·미리보기', async () => {
     const list = await call('GET', '/api/admin/pages', undefined, { expect: 200 });
     const location = list.data.find((p: Json) => p.path === 'about/location');

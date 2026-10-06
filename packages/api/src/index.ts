@@ -13,8 +13,8 @@ export type { ContentCheckOptions, ContentIssue, ContentIssueRule, ContentIssueS
 export { ALLOWED_TAGS, DROP_WITH_CONTENT, STYLE_MODES, cleanStyle, describeReport, emptyReport, hasChanges, isAllowedId, sanitizeHtml, serializeChildren } from './html-policy';
 export type { StyleMode } from './html-policy';
 export type { SanitizeReport } from './html-policy';
-export { PAGE_TEMPLATES, validatePage } from './page-templates';
-export type { PageField, PageTemplate, PageTemplateDef } from './page-templates';
+export { NEW_PAGE_TEMPLATES, PAGE_PATH_MAX, PAGE_TEMPLATES, RESERVED_PAGE_ROOTS, normalizePagePath, validatePage, validatePageCreate } from './page-templates';
+export type { PageCreateInput, PageField, PageTemplate, PageTemplateDef } from './page-templates';
 export { MENU_LABEL_MAX, menuTargetPath, validateMenu } from './menu-validation';
 export { SNS_KINDS, SNS_MAX, validateSettings } from './settings-validation';
 export type { SnsKind } from './settings-validation';

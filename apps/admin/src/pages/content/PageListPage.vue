@@ -1,14 +1,16 @@
 <script setup lang="ts">
 /**
- * M05 페이지 목록 — 납품 때 구성한 고정 페이지. 페이지 추가·주소 변경은 개발 작업이라 여기서는 내용 편집만 연다.
+ * M05 페이지 목록 — 고정 페이지. 기관 관리자는 페이지를 추가할 수 있다(일반 페이지, 주소는 만든 뒤 바꾸지 않음).
  * 보호 페이지는 게시 중단·휴지통이 막혀 있음을 목록에서도 알린다 (sitemap-and-permissions.md §3).
  */
 import { computed, onMounted, ref } from 'vue';
-import { Badge, Spinner, Table } from '@hanui/vue';
+import { Badge, Button, Spinner, Table } from '@hanui/vue';
 import type { TableColumn, TableRow } from '@hanui/vue';
 import { PAGE_TEMPLATES, type AdminPageSummary, type PostStatus } from '@hanui-cms/api';
-import { adminApi } from '../../composables/useAuth';
+import { adminApi, useAuth } from '../../composables/useAuth';
 import { POST_STATUS } from '../../composables/postStatus';
+
+const isAdmin = computed(() => useAuth().hasRole(['admin']));
 
 const pages = ref<AdminPageSummary[] | null>(null);
 const failed = ref(false);
@@ -42,6 +44,7 @@ const rows = computed<TableRow[]>(() =>
   <div>
     <div class="admin-page-head">
       <h1 class="admin-page-title">페이지 목록</h1>
+      <Button v-if="isAdmin" href="/pages/new" size="medium">페이지 추가</Button>
     </div>
     <p class="admin-page-desc">
       납품 때 구성한 페이지의 내용을 편집합니다. 페이지 추가·주소 변경·배치 변경은 개발 작업으로 요청하세요.

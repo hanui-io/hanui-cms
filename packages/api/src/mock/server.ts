@@ -48,7 +48,7 @@ import { checkContent, hasBlockingIssues } from '../content-check.ts';
 import { sanitizeHtml } from '../html-policy.ts';
 import { sameBodyHtml } from '../body-compare.ts';
 import { parseHTML } from 'linkedom';
-import { PAGE_TEMPLATES, validatePage, type PageTemplate } from '../page-templates.ts';
+import { PAGE_TEMPLATES, normalizePagePath, validatePage, validatePageCreate, type PageTemplate } from '../page-templates.ts';
 import { validateMenu } from '../menu-validation.ts';
 import { SNS_KINDS, validateSettings, type SnsKind } from '../settings-validation.ts';
 import { checkPassword, validateAccount } from '../account-policy.ts';
@@ -756,6 +756,7 @@ const AUDIT_RULES: { method: string; pattern: RegExp; action: (m: RegExpMatchArr
   { method: 'POST', pattern: /^\/api\/admin\/posts$/, action: () => 'post.create', target: (_m, b) => titled('post', b) },
   { method: 'PUT', pattern: /^\/api\/admin\/posts\/\d+$/, action: () => 'post.save', target: (_m, b) => titled('post', b) },
   { method: 'POST', pattern: /^\/api\/admin\/posts\/\d+\/(publish|unpublish|trash|restore)$/, action: (m) => `post.${m[1]}` as AuditAction, target: (_m, b) => titled('post', b) },
+  { method: 'POST', pattern: /^\/api\/admin\/pages$/, action: () => 'page.create', target: (_m, b) => titled('page', b) },
   { method: 'PUT', pattern: /^\/api\/admin\/pages\/\d+$/, action: () => 'page.save', target: (_m, b) => titled('page', b) },
   { method: 'POST', pattern: /^\/api\/admin\/pages\/\d+\/(publish|unpublish|trash|restore)$/, action: (m) => `page.${m[1]}` as AuditAction, target: (_m, b) => titled('page', b) },
   { method: 'POST', pattern: /^\/api\/admin\/files\/import$/, action: () => 'file.import', target: (_m, b) => ({ type: 'file', id: String(b.id), label: String(b.name) }) },
@@ -1388,6 +1389,36 @@ const server = createServer(async (req, res) => {
       .sort((a, b) => a.id - b.id)
       .map(toPageSummary);
     return send(res, 200, list);
+  }
+
+  // 페이지 추가 — 기관 관리자만 (사이트 구조 변경). 빈 초안으로 만들고 메뉴 연결은 메뉴설정에서
+  if (method === 'POST' && path === '/api/admin/pages') {
+    if (user.role !== 'admin') return send(res, 403, { message: '페이지 추가 권한이 없습니다.' });
+    const body = await readJson(req);
+    const input = { path: normalizePagePath(String(body.path ?? '')), title: String(body.title ?? '').trim(), template: String(body.template ?? '') as PageTemplate };
+    const fieldErrors = validatePageCreate(input);
+    if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
+    const existing = pages.find((p) => p.path === input.path);
+    if (existing) {
+      const message = existing.status === 'trashed' ? '휴지통에 같은 주소의 페이지가 있습니다. 복원하거나 다른 주소를 쓰세요.' : '이미 있는 주소입니다.';
+      return send(res, 409, { message, fieldErrors: { path: message } });
+    }
+    const now = new Date().toISOString();
+    const content: PageContent = { title: input.title, bodyHtml: '', attachments: [], fields: {} };
+    const page: MockPage = {
+      id: Math.max(0, ...pages.map((p) => p.id)) + 1,
+      path: input.path,
+      template: input.template,
+      protected: false,
+      status: 'draft',
+      draft: content,
+      published: null,
+      version: 1,
+      updatedAt: now,
+      updatedBy: user.name,
+    };
+    pages.push(page);
+    return send(res, 201, toAdminPage(page));
   }
 
   const pagePath = path.match(/^\/api\/admin\/pages\/(\d+)(?:\/(publish|unpublish|trash|restore|preview))?$/);
