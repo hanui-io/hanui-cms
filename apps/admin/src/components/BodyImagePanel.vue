@@ -46,6 +46,7 @@ const decodeSafe = (s: string) => {
     return s;
   }
 };
+const nameOfSrc = (src: string) => decodeSafe(src.split(/[?#]/)[0]!.split('/').pop() || src);
 const sameCount = (src: string) => images.value.filter((i) => i.src === src).length;
 
 const announce = async (text: string) => {
@@ -100,10 +101,10 @@ const applying = ref(false);
 const progress = ref('');
 
 const onPicked = async (event: Event) => {
-  const list = Array.from((event.target as HTMLInputElement).files ?? []).filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name));
+  const list = Array.from((event.target as HTMLInputElement).files ?? []).filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f.name));
   (event.target as HTMLInputElement).value = '';
   if (!list.length) {
-    await announce('올릴 이미지(PNG·JPG·WebP)가 없습니다.');
+    await announce('올릴 이미지(PNG·JPG·WebP·GIF)가 없습니다.');
     return;
   }
   const picked: PickedFile[] = list.map((file) => ({ file, path: file.webkitRelativePath || file.name }));
@@ -178,7 +179,7 @@ const cancelPlan = async () => {
         <li v-for="m in plan.matches" :key="m.picked.path">
           <Badge variant="bg-light" :color="m.kind === 'replace' ? 'warning' : 'primary'" size="small">{{ m.kind === 'replace' ? '교체' : '새로 연결' }}</Badge>
           <span class="admin-images-path">{{ m.picked.path }}</span>
-          <span>→ 본문 {{ m.places }}곳</span>
+          <span>→ 본문 {{ m.places }}곳<template v-if="m.extDiff"> (확장자 다름: {{ m.srcs.map(nameOfSrc).join(', ') }})</template></span>
         </li>
       </ul>
       <template v-if="plan.ambiguous.length">

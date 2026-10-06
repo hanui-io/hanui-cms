@@ -182,6 +182,7 @@ const MIME: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   webp: 'image/webp',
+  gif: 'image/gif',
   pdf: 'application/pdf',
   hwp: 'application/x-hwp',
   hwpx: 'application/haansofthwpx',
@@ -596,7 +597,7 @@ const toBoardInput = (body: Record<string, unknown>): AdminBoardInput => ({
 const allowLocalImport = process.env.MOCK_IMPORT_ALLOW_LOCAL === '1';
 const IMPORT_TIMEOUT_MS = 10000;
 const IMPORT_MAX_REDIRECTS = 3;
-const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 const isPrivateAddress = (ip: string) => {
   if (isIP(ip) === 6) {
@@ -660,7 +661,7 @@ const importImage = async (raw: string): Promise<{ file: Attachment } | { error:
     // 파일 이름: 주소의 마지막 부분. 확장자가 없거나 이미지가 아니면 응답 형식으로 붙인다
     let name = decodeURIComponent(target.pathname.split('/').pop() || 'image').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) || 'image';
     const typeExt = IMAGE_TYPES[(res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()];
-    if (!['png', 'jpg', 'jpeg', 'webp'].includes(extensionOf(name)) && typeExt) name = `${name}.${typeExt}`;
+    if (!['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(extensionOf(name)) && typeExt) name = `${name}.${typeExt}`;
     const error = checkFile(name, size, ['image']) ?? checkSignature(name, new Uint8Array(data.subarray(0, 16)));
     if (error) return { error };
     return { file: storeFile(`im-${randomUUID()}`, name, data) };

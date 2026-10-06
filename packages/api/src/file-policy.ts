@@ -7,7 +7,7 @@
 export type FileKind = 'image' | 'document';
 
 export const ALLOWED_EXTENSIONS: Record<FileKind, string[]> = {
-  image: ['png', 'jpg', 'jpeg', 'webp'],
+  image: ['png', 'jpg', 'jpeg', 'webp', 'gif'],
   document: ['pdf', 'hwp', 'hwpx', 'docx', 'xlsx'],
 };
 
@@ -41,7 +41,7 @@ export const checkFile = (name: string, size: number, kinds: FileKind[] = ['imag
 
 /**
  * 파일 내용(시그니처) 확인 — 확장자만 바꾼 파일(예: 실행 파일을 .pdf로)을 거른다.
- * PNG·JPEG·WebP·PDF는 고유 머리 바이트, HWP(5.0)는 OLE 복합 문서, HWPX·DOCX·XLSX는 ZIP 머리를 본다.
+ * PNG·JPEG·WebP·GIF·PDF는 고유 머리 바이트, HWP(5.0)는 OLE 복합 문서, HWPX·DOCX·XLSX는 ZIP 머리를 본다.
  * (ZIP 안의 실제 구성까지는 보지 않는다 — 실제 백엔드는 문서 형식 검사 라이브러리로 더 확인한다)
  */
 const SIGNATURES: Record<string, (b: Uint8Array) => boolean> = {
@@ -49,6 +49,7 @@ const SIGNATURES: Record<string, (b: Uint8Array) => boolean> = {
   jpg: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
   jpeg: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
   webp: (b) => String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP',
+  gif: (b) => ['GIF87a', 'GIF89a'].includes(String.fromCharCode(...b.slice(0, 6))),
   pdf: (b) => String.fromCharCode(...b.slice(0, 5)) === '%PDF-',
   hwp: (b) => [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].every((v, i) => b[i] === v),
   hwpx: (b) => b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04,

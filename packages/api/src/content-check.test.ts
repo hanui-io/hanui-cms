@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseHTML } from 'linkedom';
 import { checkContent, elementAtPath, hasBlockingIssues } from './content-check';
-import { checkFile, fileKindOf } from './file-policy';
+import { checkFile, checkSignature, fileKindOf } from './file-policy';
 import { cleanStyle, describeReport, hasChanges, sanitizeHtml } from './html-policy';
 
 const parse = (html: string) => parseHTML(html).document as unknown as Document;
@@ -225,6 +225,11 @@ describe('checkContent — 인라인 글자색 대비', () => {
 });
 
 describe('file-policy — 업로드 파일 규칙', () => {
+  it('GIF도 이미지로 받고, 내용이 GIF가 아니면 거부한다', () => {
+    expect(checkFile('img-year26Color-01.gif', 1024, ['image'])).toBeNull();
+    expect(checkSignature('a.gif', new TextEncoder().encode('GIF89a......'))).toBeNull();
+    expect(checkSignature('a.gif', new TextEncoder().encode('<html>'))).toContain('GIF 형식이 아닙니다');
+  });
   it('허용 형식·용량만 통과한다', () => {
     expect(checkFile('안내문.pdf', 1024)).toBeNull();
     expect(checkFile('사진.JPG', 1024, ['image'])).toBeNull();

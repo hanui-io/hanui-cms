@@ -71,6 +71,8 @@ const trailingMatch = (a: string[], b: string[]) => {
   while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
   return n;
 };
+/** 마지막 조각(파일 이름)의 확장자를 뗀다 — 본문은 .jpg인데 받아 둔 파일은 .gif인 경우 */
+const stemOf = (segs: string[]) => (segs.length ? [...segs.slice(0, -1), segs[segs.length - 1]!.replace(/\.[a-z0-9]+$/, '')] : segs);
 
 export interface PickedFile {
   file: File;
@@ -79,8 +81,8 @@ export interface PickedFile {
 }
 
 export interface MatchPlan {
-  /** 올릴 파일 → 바꿀 주소들. replace: 이미 올린 파일을 바꿈, link: 올리지 않은 주소에 연결 */
-  matches: { picked: PickedFile; srcs: string[]; places: number; kind: 'link' | 'replace' }[];
+  /** 올릴 파일 → 바꿀 주소들. replace: 이미 올린 파일을 바꿈, link: 올리지 않은 주소에 연결. extDiff: 확장자만 다른 짝 */
+  matches: { picked: PickedFile; srcs: string[]; places: number; kind: 'link' | 'replace'; extDiff: boolean }[];
   /** 본문에 짝이 없는 파일 (올리지 않음) */
   unmatched: PickedFile[];
   /** 같은 점수로 여러 파일과 짝이 되는 주소 — 폴더째 올리거나 한 장씩 교체 */
@@ -89,21 +91,28 @@ export interface MatchPlan {
 
 /**
  * 짝 맞추기 — 주소마다 뒤에서부터 가장 많이 겹치는 파일을 고른다(파일 이름은 같아야 함).
+ * 이름이 같은 파일이 없으면 확장자만 다른 파일과 맞춘다(올리기 전 확인에 "확장자 다름"으로 표시).
  * 업로드한 이미지는 주소에 이름이 없으므로 원래 파일 이름(uploadedNames)으로 비교한다.
  */
 export const matchFiles = (images: BodyImage[], picked: PickedFile[], uploadedNames: Map<string, string>): MatchPlan => {
   const srcs = [...new Set(images.map((i) => i.src).filter(Boolean))];
   const bySrc = new Map<string, PickedFile>();
   const ambiguous: MatchPlan['ambiguous'] = [];
+  const extDiffSrcs = new Set<string>();
   const fileSegs = picked.map((p) => segmentsOf(p.path));
   for (const src of srcs) {
     const id = fileIdOf(src);
     const name = id ? uploadedNames.get(id) : null;
     if (id && !name) continue; // 이름을 모르는 업로드 파일은 짝을 맞추지 않는다
     const segs = name ? [name.toLowerCase()] : segmentsOf(src);
-    const scores = fileSegs.map((f) => trailingMatch(segs, f));
-    const best = Math.max(0, ...scores);
-    if (best < 1) continue;
+    let scores = fileSegs.map((f) => trailingMatch(segs, f));
+    let best = Math.max(0, ...scores);
+    if (best < 1) {
+      scores = fileSegs.map((f) => trailingMatch(stemOf(segs), stemOf(f)));
+      best = Math.max(0, ...scores);
+      if (best < 1) continue;
+      extDiffSrcs.add(src);
+    }
     const winners = picked.filter((_p, i) => scores[i] === best);
     if (winners.length > 1) ambiguous.push({ src, files: winners.map((w) => w.path) });
     else bySrc.set(src, winners[0]!);
@@ -118,6 +127,7 @@ export const matchFiles = (images: BodyImage[], picked: PickedFile[], uploadedNa
       srcs: mine,
       places: mine.reduce((n, s) => n + count(s), 0),
       kind: mine.every((s) => fileIdOf(s)) ? 'replace' : 'link',
+      extDiff: mine.some((s) => extDiffSrcs.has(s)),
     });
   }
   return { matches, unmatched: picked.filter((p) => !matches.some((m) => m.picked === p)), ambiguous };

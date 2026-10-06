@@ -301,7 +301,7 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
             />
             <Button v-if="form.logo" size="small" variant="tertiary" @click="removeLogo">로고 빼기 (기본 로고 사용)</Button>
           </div>
-          <p id="settings-logo-hint" class="form-hint">PNG·JPG·WebP, 20MB 이하. 가로로 긴 이미지(높이 40px 안팎)를 권장합니다. {{ logoBusy ? '올리는 중…' : '' }}</p>
+          <p id="settings-logo-hint" class="form-hint">PNG·JPG·WebP·GIF, 20MB 이하. 가로로 긴 이미지(높이 40px 안팎)를 권장합니다. {{ logoBusy ? '올리는 중…' : '' }}</p>
           <p v-if="errors.logo" id="settings-logo-error" class="form-hint-invalid">{{ errors.logo }}</p>
         </div>
 

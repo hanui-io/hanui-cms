@@ -50,6 +50,16 @@ describe('폴더째 올리기 — 파일 이름으로 짝 맞추기', () => {
     expect(twoSameName.ambiguous).toEqual([{ src: 'img01.png', files: ['a/img01.png', 'b/img01.png'] }]);
   });
 
+  it('이름이 같은 파일이 없으면 확장자만 다른 파일과 맞추고 표시한다 (본문 .jpg ↔ 파일 .gif)', () => {
+    const images = listBodyImages('<img src="https://www.seoul.go.kr/res/img-year26Color-01.jpg" alt=""><img src="img-year26Color-02.jpg" alt="">');
+    const plan = matchFiles(images, [pick('img-year26Color-01.gif'), pick('img-year26Color-02.jpg'), pick('img-year26Color-02.gif')], new Map());
+    expect(plan.matches.map((m) => [m.picked.path, m.extDiff])).toEqual([
+      ['img-year26Color-01.gif', true],
+      ['img-year26Color-02.jpg', false],
+    ]);
+    expect(plan.unmatched.map((p) => p.path)).toEqual(['img-year26Color-02.gif']);
+  });
+
   it('이미 올린 이미지와 이름이 같으면 교체로 표시한다', () => {
     const images = listBodyImages('<img src="http://localhost:4010/files/up-1" alt="">');
     const plan = matchFiles(images, [pick('intro01.png')], new Map([['up-1', 'intro01.png']]));
