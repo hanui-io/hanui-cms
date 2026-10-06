@@ -3,7 +3,7 @@
  * 관리자 공통 레이아웃 — 그누보드 관리자 배치(상단 바 + 왼쪽 분류 메뉴 + 본문)를 KRDS 컴포넌트로 구성
  * SkipLink · Header(기관명 관리자 / 홈페이지 보기 · 사용자 · 로그아웃) · SideNavigation(관리 메뉴) · main
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Button, Header, SideNavigation, SkipLink } from '@hanui/vue';
 import type { SideNavNode } from '@hanui/vue';
@@ -48,6 +48,32 @@ const logout = () => {
   router.push('/login');
 };
 
+// 처리 결과 안내는 헤더 바로 아래에 붙여 둔다 — 화면 아래쪽 버튼(게시·저장)을 눌러도 안내가 보이게.
+// 헤더·안내 높이를 CSS 변수로 넘겨 위치와 scroll-padding(초점 받은 요소가 가려지지 않게, WCAG 2.4.11)에 쓴다.
+const flashArea = ref<HTMLElement | null>(null);
+let resizeObserver: ResizeObserver | null = null;
+onMounted(() => {
+  const header = document.getElementById('krds-header');
+  const update = () => {
+    const root = document.documentElement.style;
+    const headerH = header?.getBoundingClientRect().height ?? 0;
+    root.setProperty('--admin-header-h', `${headerH}px`);
+    root.setProperty('--admin-sticky-h', `${headerH + (flashArea.value?.getBoundingClientRect().height ?? 0)}px`);
+  };
+  update();
+  if (typeof ResizeObserver === 'undefined') return;
+  resizeObserver = new ResizeObserver(update);
+  if (header) resizeObserver.observe(header);
+  if (flashArea.value) resizeObserver.observe(flashArea.value);
+});
+onBeforeUnmount(() => resizeObserver?.disconnect());
+
+// 닫으면 버튼이 사라지므로 초점을 본문으로 옮긴다
+const closeFlash = () => {
+  flash.clear();
+  document.getElementById('main-content')?.focus();
+};
+
 </script>
 
 <template>
@@ -81,8 +107,14 @@ const logout = () => {
       </aside>
       <main id="main-content" class="admin-main" tabindex="-1" @click="onNavClick">
         <!-- 상태 영역은 항상 두고 내용만 바꾼다 (새로 생긴 live region은 읽히지 않을 수 있다) -->
-        <div role="status">
-          <p v-if="flash.message.value" class="admin-flash">{{ flash.message.value }}</p>
+        <!-- 헤더 아래에 붙는 안내 영역. 닫기 버튼은 낭독 영역(role=status) 밖에 둔다 -->
+        <div ref="flashArea" class="admin-flash-area" :class="{ 'is-shown': flash.message.value }">
+          <div role="status" class="admin-flash-status">
+            <p v-if="flash.message.value" class="admin-flash">{{ flash.message.value }}</p>
+          </div>
+          <Button v-if="flash.message.value" size="small" variant="text" class="admin-flash-close" @click="closeFlash">
+            닫기<span class="sr-only"> (처리 결과 안내)</span>
+          </Button>
         </div>
         <RouterView />
       </main>

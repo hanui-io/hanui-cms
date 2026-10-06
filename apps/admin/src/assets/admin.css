@@ -43,12 +43,34 @@
 .admin-user:hover {
   color: var(--krds-light-color-text-primary);
 }
-.admin-flash {
+/* 처리 결과 안내 — 헤더 바로 아래에 붙어 스크롤해도 보인다(헤더 높이는 레이아웃이 --admin-header-h로 넘긴다) */
+.admin-flash-area {
+  position: sticky;
+  top: var(--admin-header-h, 0);
+  z-index: 60;
+}
+.admin-flash-area.is-shown {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--krds-gap-5);
   margin-bottom: var(--krds-gap-7);
-  padding: var(--krds-padding-5) var(--krds-padding-6);
+  padding: var(--krds-padding-4) var(--krds-padding-4) var(--krds-padding-4) var(--krds-padding-6);
+  border: 0.1rem solid var(--krds-light-color-border-success);
   border-radius: var(--krds-radius-medium2);
   background-color: var(--krds-light-color-surface-success-subtler);
+  box-shadow: 0 0.4rem 1.2rem rgb(0 0 0 / 0.08);
+}
+.admin-flash {
   color: var(--krds-light-color-text-success);
+  font-weight: 700;
+}
+.admin-flash-close {
+  flex-shrink: 0;
+}
+/* 헤더·안내 아래로 초점 요소가 가려지지 않게 (WCAG 2.4.11) */
+html:has(.admin) {
+  scroll-padding-top: calc(var(--admin-sticky-h, 0px) + 1.6rem);
 }
 .admin-page-head {
   display: flex;
@@ -83,8 +105,11 @@
   color: var(--krds-light-color-text-danger);
 }
 
-[data-krds-mode='high-contrast'] .admin-flash {
+[data-krds-mode='high-contrast'] .admin-flash-area.is-shown {
+  border-color: var(--krds-high-contrast-color-border-success);
   background-color: var(--krds-high-contrast-color-surface-success-subtler);
+}
+[data-krds-mode='high-contrast'] .admin-flash {
   color: var(--krds-high-contrast-color-text-success);
 }
 [data-krds-mode='high-contrast'] .admin-alert {

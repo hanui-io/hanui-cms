@@ -18,6 +18,9 @@ export const useFlash = () => ({
       message.value = text;
     });
   },
+  clear() {
+    message.value = null;
+  },
   onNavigate() {
     if (Date.now() - shownAt > KEEP_MS) message.value = null;
   },
