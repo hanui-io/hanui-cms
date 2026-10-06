@@ -174,7 +174,10 @@ const publish = async () => {
     }
     if (!(await save('publish')) || !page.value) return;
     applyPage(await adminApi.publishPage(page.value.id, page.value.version));
-    flash.show('게시했습니다. 공개 사이트에 반영되었습니다.');
+    savedSnapshot.value = snapshot(); // 이동 확인을 띄우지 않는다
+    flash.show(`'${form.value.title}' 페이지를 게시했습니다. 공개 사이트에 반영되었습니다.`);
+    // 게시가 끝나면 페이지 목록으로 돌아간다 (저장은 화면에 둔다)
+    await router.push('/pages');
   } catch (error) {
     await handleError(error, '게시');
   } finally {

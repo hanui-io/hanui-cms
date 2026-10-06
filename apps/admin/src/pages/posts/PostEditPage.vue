@@ -222,7 +222,10 @@ const publish = async () => {
     }
     if (!(await save('publish')) || !post.value) return;
     applyPost(await adminApi.publishPost(post.value.id, post.value.version));
-    flash.show('게시했습니다. 공개 사이트에 반영되었습니다.');
+    savedSnapshot.value = snapshot(); // 이동 확인을 띄우지 않는다
+    flash.show(`'${form.value.title}' 글을 게시했습니다. 공개 사이트에 반영되었습니다.`);
+    // 게시가 끝나면 그 게시판 목록으로 돌아간다 (초안 저장은 계속 쓰는 경우가 많아 화면에 둔다)
+    await router.push({ path: '/posts', query: { board: form.value.boardKey } });
   } catch (error) {
     await handleError(error, '게시');
   } finally {
