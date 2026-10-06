@@ -15,9 +15,23 @@
   border: 0.1rem solid var(--krds-light-color-divider-gray-light);
   border-radius: var(--krds-radius-medium3);
 }
+/* 원본 구조: ul.graphics_organogram > li > (b.top + ul.depth2) */
+.cms-post-body .graphics_organogram {
+  list-style: none;
+}
+.cms-post-body .graphics_organogram > li,
+.cms-post-body .graphics_organogram > div {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--krds-gap-9);
+  width: 100%;
+}
 .cms-post-body .graphics_organogram .top {
   display: block;
   min-width: 20rem;
+  width: max-content;
   padding: var(--krds-padding-4) var(--krds-padding-6);
   border-radius: var(--krds-radius-medium1);
   background: var(--krds-light-color-button-primary-fill);
