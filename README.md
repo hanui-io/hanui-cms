@@ -25,8 +25,8 @@ pnpm install
 # 3) mock API + 공개 사이트
 pnpm mock          # http://localhost:4010
 pnpm dev:public    # http://localhost:3300 (3000은 다른 프로젝트가 사용)
-# 기관 테마로 보기: NUXT_PUBLIC_THEME=2000n pnpm dev:public  (기본 krds / 2000n = KRDS+기관 브랜드 / 2000n-custom = 완전 기관 테마)
-# 관리자 미리보기에 같은 테마의 고유 본문 블록 CSS: VITE_SITE_THEME=2000n pnpm dev:admin
+# 기관 테마로 보기: NUXT_PUBLIC_THEME=2000n pnpm dev:public  (기본 krds / 2000n = KRDS+기관 로고·푸터 링크 / 2000n-custom = 완전 기관 테마)
+# 퍼블리싱 원본 CSS → 사이트 본문 CSS: pnpm site-css <원본.css> --rem-base 15 --strip .contents  (packages/site-config/src/site.css)
 pnpm dev:admin     # http://localhost:3400  관리자 — mock 계정 admin / admin1234! (기관 관리자), editor / editor1234! (콘텐츠 담당자)
 ```
 

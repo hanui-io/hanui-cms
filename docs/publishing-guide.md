@@ -71,24 +71,39 @@ site/                              ← 이 폴더를 "사이트 가져오기"에
 | 쓰지 않는 것 | `script`, `iframe`, `form`·입력 요소, `onclick` 같은 이벤트 속성 — 저장할 때 지워짐 |
 | id | 영문으로 시작. `wrap`·`container`·`main-content`·`gnb-…` 등 공개 화면 틀이 쓰는 이름은 피함(자동 고치기로 바꿀 수 있음) |
 
-## 5. CSS
+## 5. CSS — 사이트 본문 CSS 한 곳
 
-- `<head>`의 CSS는 CMS 본문에 쓰이지 않습니다.
-- 본문용 CSS는 개발자가 사이트 전용 CSS(`packages/site-config/src/site.css`)에 옮깁니다. 선택자는 `.cms-post-body .site-…`처럼 본문 안으로만.
-- bootstrap 등 전체 CSS 프레임워크는 가져오지 않습니다(KRDS와 충돌).
+CMS 하나 = 사이트 하나라서 본문 CSS도 **한 파일**입니다: `packages/site-config/src/site.css`. 공개 사이트와 관리자 미리보기가 함께 불러옵니다. 헤더·주메뉴·사이드 메뉴·푸터는 KRDS 그대로이므로 원본의 헤더·푸터 CSS는 필요 없습니다.
+
+**퍼블리싱 원본 CSS 가져오기** (개발자)
+
+```bash
+pnpm site-css <원본.css> [원본2.css] --rem-base 15 --strip .contents
+```
+
+| 옵션 | 뜻 |
+| --- | --- |
+| `--rem-base` | 원본의 rem 기준(원본 `html` 글자 크기, 모르면 16). KRDS는 10px라 그대로 두면 글자가 작아지므로 px로 바꿈 |
+| `--strip` | 원본의 본문 감싸개 클래스(사이트 가져오기가 가져온 본문 영역). `.contents .tit_square` → `.cms-post-body .tit_square` |
+
+- 모든 선택자를 본문 범위(`.cms-post-body …`)로 바꿉니다 — 원본의 `input` 같은 전체 규칙이 KRDS 검색창·관리자 화면을 바꾸지 않게.
+- `url(../../images/a.png)` → `url(/site/images/a.png)`. 디자인 이미지는 `apps/public/public/site/` 아래에 같은 경로로 둡니다(본문 `<img>`는 CMS로 올림).
+- `@font-face`·`@import`는 뺍니다(글꼴은 KRDS).
+- site.css의 "가져온 CSS" 구역만 바뀌므로 다시 실행해도 됩니다. 직접 쓴 보정은 맨 아래 "직접 쓴 보정"에.
+- **순서:** CSS를 먼저 가져온 뒤 사이트 가져오기를 하세요. "원본 클래스 정리"가 site.css에 있는 클래스를 기본으로 남깁니다(이미 정리해서 가져왔다면 다시 가져오기).
 
 ## 5-1. 사이트 테마 (개발자) — 세 단계
 
 | 단계 | 틀(헤더·GNB·SNB·푸터) | 본문 | 맞는 고객 | 테마 이름 예 |
 | --- | --- | --- | --- | --- |
 | ① KRDS 기본 | KRDS | KRDS 모양 | KRDS 준수 필수 | `krds` |
-| **② KRDS + 기관 로고·본문 블록 (권장)** | **KRDS 그대로**(구조·색). 기관 로고와 푸터 링크 내용만 | KRDS 모양 + 기관 고유 블록(조직도 등)만 테마 CSS | 대부분의 공공 고객 | `2000n` |
+| **② KRDS + 기관 로고 (권장)** | **KRDS 그대로**(구조·색). 기관 로고와 푸터 링크 내용만 | site.css (원본 CSS를 본문 범위로 가져오거나, 클래스 정리로 KRDS 모양) | 대부분의 공공 고객 | `2000n` |
 | ③ 완전 기관 테마 | 기관 디자인 (KRDS 미준수) | 기관 원본 CSS | KRDS 대상이 아닌 고객·기존 디자인 이전 | `2000n-custom` |
 
 - 이 CMS의 강점은 **KRDS + 웹접근성**이다. 헤더·주메뉴·사이드 메뉴·푸터의 구조와 색은 KRDS를 지키고, 슬로건 띠·사이드 위젯 같은 틀 장식은 넣지 않는다. 운영시간·요금 같은 안내는 본문 페이지로.
 - 테마 목록: `apps/public/app/themes/index.ts` (②는 `brand` 설정 — 로고·푸터 링크·본문 블록 CSS, ③은 `layouts/theme-<이름>.vue`). 납품 설정 `NUXT_PUBLIC_THEME=<이름>`.
-- ②의 고유 본문 블록 CSS: `apps/public/public/themes/<이름>/content.css` — 본문 범위(`.cms-post-body`)로, KRDS 토큰으로, 반응형으로. 관리자 미리보기도 `VITE_SITE_THEME=<이름>`으로 같은 CSS를 불러온다.
-- **사이트 가져오기의 "원본 디자인 클래스 정리"**: 본문에 쓰인 원본 클래스 목록을 보여 주고, 체크한 클래스를 지워 표·제목·목록을 KRDS 기본 모양으로 만든다. 테마 `content.css`가 꾸미는 클래스(고유 블록)는 기본으로 남긴다. 숨김 클래스(`blind` 등)는 KRDS `sr-only`로 바꾼다.
+- 본문 CSS는 테마와 상관없이 §5의 site.css 한 곳.
+- **사이트 가져오기의 "원본 디자인 클래스 정리"**: 본문에 쓰인 원본 클래스 목록을 보여 주고, 체크한 클래스를 지워 표·제목·목록을 KRDS 기본 모양으로 만든다. site.css가 꾸미는 클래스는 기본으로 남긴다. 숨김 클래스(`blind` 등)는 KRDS `sr-only`로 바꾼다.
 - 스크립트(슬라이드·탭)는 테마 컴포넌트(Vue)로 다시 만들고 접근성(정지·키보드)을 맞춘다. 본문 안 bootstrap 탭 같은 것은 동작 없이 내용이 모두 펼쳐져 보인다.
 
 ## 6. 게시판 화면

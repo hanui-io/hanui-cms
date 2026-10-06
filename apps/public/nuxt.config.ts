@@ -11,8 +11,6 @@ export default defineNuxtConfig({
       meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
     },
   },
-  // 테마 자원은 관리자 화면(다른 주소)도 읽는다 — 고유 본문 블록 CSS를 미리보기에 쓰고 가져오기에서 남길 클래스를 알아낸다
-  routeRules: { '/themes/**': { headers: { 'access-control-allow-origin': '*' } } },
   runtimeConfig: {
     public: {
       // 서버·브라우저 모두에서 쓰는 API 주소. 운영에서는 NUXT_PUBLIC_API_BASE로 바꾼다

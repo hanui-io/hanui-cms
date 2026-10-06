@@ -1,23 +1,141 @@
 /*
- * 사이트 전용 본문 CSS — 기관마다 납품 때 개발자가 채운다 (decisions.md 2026-10-06 · 구축·운영 두 가지 작업 방식).
+ * 사이트 본문 CSS — 이 사이트(CMS 하나 = 사이트 하나)의 본문 전용 CSS (decisions.md 2026-10-06 · 사이트 본문 CSS 한 곳)
+ * 공개 사이트와 관리자 미리보기가 함께 불러온다. 헤더·주메뉴·사이드 메뉴·푸터는 KRDS 그대로 — 여기서 건드리지 않는다.
  *
- * 공개 사이트와 관리자 미리보기(HTML 소스·텍스트 수정)가 함께 불러온다 — 미리보기 모양이 실제 화면과 같게.
- * 담당자는 이 파일을 고치지 않는다. 바꾸려면 코드로 고치고 배포한다.
+ * 1) 퍼블리싱 원본 CSS 가져오기 (선택자를 본문 범위로, rem→px, 이미지 경로 → /site/)
+ *      pnpm site-css <원본.css> [원본2.css] --rem-base 15 --strip .contents
+ *        --rem-base: 원본 html 글자 크기(모르면 16) / --strip: 원본의 본문 감싸개 클래스(`.contents .tit_square` → 본문 범위)
+ *    → 아래 "가져온 CSS" 구역이 바뀐다. 디자인 이미지는 apps/public/public/site/ 아래에 같은 경로로 둔다.
+ * 2) 직접 쓰는 보정은 맨 아래 "직접 쓴 보정"에 (가져온 CSS보다 뒤라서 우선한다)
  *
- * 규칙
- * 1. 먼저 KRDS 클래스로 해결하고, KRDS에 없는 모양만 여기에 쓴다.
- * 2. 선택자는 본문 안으로만: `.cms-post-body .site-…` (관리자 화면·공개 화면 틀을 건드리지 않게)
- * 3. 클래스 이름은 `site-` 접두사 — KRDS(`krds-`)·CMS(`cms-`·`admin-`) 클래스와 겹치지 않게
- * 4. 색·간격·글자 크기는 KRDS 토큰(`var(--krds-…)`)을 쓴다. 글자색을 바꾸면 대비 4.5:1 이상(큰 글자 3:1)
- * 5. 고대비 모드(`[data-krds-mode='high-contrast']`)에서도 읽히는지 확인한다
- *
- * 예시
- * .cms-post-body .site-intro {
- *   padding: var(--krds-padding-8);
- *   border-radius: var(--krds-radius-medium3);
- *   background-color: var(--krds-light-color-surface-gray-subtler);
- * }
- * [data-krds-mode='high-contrast'] .cms-post-body .site-intro {
- *   background-color: var(--krds-high-contrast-color-surface-gray-subtler);
- * }
+ * 규칙: 선택자는 `.cms-post-body …`(본문 안), 색·간격은 KRDS 토큰 권장, 글자색 대비 4.5:1 이상.
+ * 사이트 가져오기의 "원본 클래스 정리"는 이 파일에 있는 클래스를 기본으로 남긴다.
  */
+
+/* ===== 가져온 CSS 시작: (아직 없음) — pnpm site-css로 만듦 ===== */
+/* ===== 가져온 CSS 끝 ===== */
+
+/* ===== 직접 쓴 보정 ===== */
+/* 조직도·이용 순서·앱 설치 순서 — 원본의 고정폭 배치를 반응형으로 다시 씀 (2000n) */
+/* 조직도 — 센터장 아래 부서들 */
+.cms-post-body .graphics_organogram {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--krds-gap-9);
+  margin: var(--krds-gap-7) 0;
+  padding: var(--krds-padding-8) var(--krds-padding-5);
+  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  border-radius: var(--krds-radius-medium3);
+}
+/* 원본 구조: ul.graphics_organogram > li > (b.top + ul.depth2) */
+.cms-post-body .graphics_organogram {
+  list-style: none;
+}
+.cms-post-body .graphics_organogram > li,
+.cms-post-body .graphics_organogram > div {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--krds-gap-9);
+  width: 100%;
+}
+.cms-post-body .graphics_organogram .top {
+  display: block;
+  min-width: 20rem;
+  width: max-content;
+  padding: var(--krds-padding-4) var(--krds-padding-6);
+  border-radius: var(--krds-radius-medium1);
+  background: var(--krds-light-color-button-primary-fill);
+  color: var(--krds-light-color-text-basic-inverse, #fff);
+  font-weight: var(--krds-font-weight-bold);
+  text-align: center;
+}
+.cms-post-body .graphics_organogram .depth2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--krds-gap-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cms-post-body .graphics_organogram .depth2 li {
+  min-width: 16rem;
+  padding: var(--krds-padding-4) var(--krds-padding-6);
+  border: 0.1rem solid var(--krds-light-color-border-primary);
+  border-radius: var(--krds-radius-medium1);
+  background: var(--krds-light-color-surface-primary-subtler);
+  color: var(--krds-light-color-text-primary);
+  text-align: center;
+}
+
+/* 이용 순서 — 단계마다 제목·그림·설명 */
+.cms-post-body .lst_useorder {
+  margin: var(--krds-gap-5) 0;
+  padding: 0;
+  list-style: none;
+  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  border-radius: var(--krds-radius-medium3);
+  overflow: hidden;
+}
+.cms-post-body .lst_useorder > li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--krds-gap-5);
+  align-items: start;
+  padding: var(--krds-padding-6);
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
+}
+.cms-post-body .lst_useorder > li:last-child {
+  border-bottom: 0;
+}
+.cms-post-body .lst_useorder .tit {
+  grid-column: 1 / -1;
+  font-weight: var(--krds-font-weight-bold);
+}
+.cms-post-body .lst_useorder img {
+  width: 100%;
+  height: auto;
+}
+
+/* 앱 설치 순서 — 카드 3열 */
+.cms-post-body .lst_sequence {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  gap: var(--krds-gap-5);
+  margin: var(--krds-gap-3) 0 var(--krds-gap-7);
+  padding: 0;
+  list-style: none;
+}
+.cms-post-body .lst_sequence .area_a {
+  height: 100%;
+  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  border-top: 0.2rem solid var(--krds-light-color-border-primary);
+  border-radius: var(--krds-radius-medium1);
+  overflow: hidden;
+}
+.cms-post-body .lst_sequence strong {
+  display: block;
+  padding: var(--krds-padding-4) var(--krds-padding-5) var(--krds-padding-1);
+}
+.cms-post-body .lst_sequence p {
+  padding: 0 var(--krds-padding-5) var(--krds-padding-4);
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  color: var(--krds-light-color-text-subtle);
+  font-size: var(--krds-pc-font-size-body-small);
+}
+.cms-post-body .lst_sequence img {
+  display: block;
+  max-width: 24rem;
+  width: 80%;
+  height: auto;
+  margin: var(--krds-gap-5) auto;
+}
+
+@media (max-width: 767px) {
+  .cms-post-body .lst_useorder > li {
+    grid-template-columns: 1fr;
+  }
+}

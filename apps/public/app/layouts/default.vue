@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 공개 사이트 공통 레이아웃 (F01) — KRDS 페이지 구조
- * KRDS + 기관 브랜드 테마(②, themes/index.ts)면 구조·색은 그대로 두고 로고·푸터 링크·고유 본문 블록 CSS만 입힌다.
+ * KRDS + 기관 브랜드 테마(②, themes/index.ts)면 구조·색은 그대로 두고 로고·푸터 링크만 입힌다. 본문 CSS는 site-config/src/site.css.
  * #wrap > SkipLink · Masthead · Header(MainMenu · MobileMenu) · #container(Breadcrumb · [SideNavigation] · main) · Footer
  * 메뉴·현재 위치·사이드 메뉴는 모두 site-config의 메뉴 트리 하나에서 만든다.
  *
@@ -32,9 +32,8 @@ const sideNav = computed(() => toSideNav(site.menu, route.path));
 const breadcrumb = computed(() => toBreadcrumb(site.menu, route.path, breadcrumbExtra.value));
 const isHome = computed(() => route.path === '/');
 
-// ---- 기관 브랜드 (②) — 로고·푸터 링크·고유 본문 블록 CSS만 (구조·색은 KRDS)
+// ---- 기관 브랜드 (②) — 로고·푸터 링크만 (구조·색은 KRDS)
 const brand = useTheme().brand;
-useHead({ link: (brand?.contentCss ?? []).map((href) => ({ rel: 'stylesheet', href, tagPriority: 'low' as const })) });
 const logoSrc = computed(() => site.logoSrc ?? brand?.logoSrc);
 </script>
 
