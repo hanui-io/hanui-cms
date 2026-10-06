@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * 2000n(이천시동행누리센터) 사이트 테마 레이아웃 — decisions.md 2026-10-06 · 사이트 테마
+ * 2000n(이천시동행누리센터) 완전 기관 테마(③, KRDS 미준수) 레이아웃 — decisions.md 2026-10-06 · 사이트 테마
+ * KRDS 준수가 필요 없는 고객·기존 디자인을 그대로 옮기는 사업용 예시. 기본 권장은 KRDS + 기관 브랜드(themes/2000n.ts).
  * 원본(2000n-main/layout/*.php, s101.html)의 마크업·클래스를 그대로 따라 원본 CSS가 맞게 걸리게 한다.
  * 내용은 CMS에서: 메뉴(메뉴설정), 기관명·주소·연락처·저작권(사이트 설정), 페이지 본문·제목(각 페이지).
  * 원본의 bootstrap·jQuery 대신 필요한 동작(주메뉴 펼침)만 Vue로 — 마우스와 키보드 초점 모두.
  * 페이지 제목 h1은 각 페이지가 그린다(접근성). 레이아웃은 현재 위치만 그리고, 테마 CSS가 제목 줄 모양을 맞춘다.
  */
 import { toBreadcrumb, toSideNav, type MenuNode } from '@hanui-cms/site-config';
-import { THEME_2000N as T } from '~/themes/2000n';
+import { THEME_2000N as T } from '~/themes/2000n-custom';
 
 const site = useSite();
 const info = useSiteInfo();

@@ -12,9 +12,10 @@ import { toKrdsBody } from '@hanui-cms/views';
 import { adminApi } from '../../composables/useAuth';
 import { contentStyle, loadContentPolicy } from '../../composables/contentPolicy';
 import { parseBody, parseDocument } from '../../composables/htmlBody';
-import { BULK_MAX, NO_SECTION, checkRows, groupRows, partitionFiles, rewriteLinks, suggestPrefix, toBulkRow, type BulkRow, type ExistingPage, type PickedEntry } from '../../composables/bulkImport';
+import { BULK_MAX, CLASS_RENAME, NO_SECTION, checkRows, cleanClasses, collectClasses, groupRows, partitionFiles, rewriteLinks, suggestPrefix, toBulkRow, type BulkRow, type ExistingPage, type PickedEntry } from '../../composables/bulkImport';
 import { listBodyImages, matchFiles, replaceSources } from '../../composables/bodyImages';
 import { applyAutoFix } from '../../composables/autoFix';
+import { themeKeepClasses } from '../../composables/themeContent';
 
 // ---- 기존 페이지 (같은 주소면 업데이트)
 const existing = ref<Map<string, ExistingPage> | null>(null);
@@ -64,6 +65,7 @@ const onPick = async (event: Event) => {
   for (const g of groupRows(rows.value)) sections[g.section] = { on: true, prefix: suggestPrefix(g.rows), menu: g.section !== NO_SECTION };
   results.value = [];
   published.value = null;
+  await resetClassChoice();
   const skipped = rows.value.filter((r) => !r.include).length;
   await announce(
     `HTML ${rows.value.length}개${parts.html.length > BULK_MAX ? `(${BULK_MAX}개까지)` : ''}·이미지 ${parts.images.length}개를 읽었습니다. ` +
@@ -71,6 +73,23 @@ const onPick = async (event: Event) => {
     true
   );
 };
+
+// ---- 원본 디자인 클래스 정리 — 지우면 표·제목·목록이 KRDS 기본 모양, 테마가 꾸미는 고유 블록 클래스는 기본으로 남김
+const cleanOn = ref(true);
+const removeClasses = ref(new Set<string>());
+const keepFromTheme = ref(new Set<string>());
+const classStats = computed(() => collectClasses(rows.value.filter((r) => r.include).map((r) => r.parsed.html)));
+const toggleClass = (name: string, remove: boolean) => {
+  const next = new Set(removeClasses.value);
+  if (remove) next.add(name);
+  else next.delete(name);
+  removeClasses.value = next;
+};
+const resetClassChoice = async () => {
+  keepFromTheme.value = await themeKeepClasses();
+  removeClasses.value = new Set(classStats.value.map(([c]) => c).filter((c) => !keepFromTheme.value.has(c)));
+};
+const renameNames = Object.keys(CLASS_RENAME);
 
 // ---- ② 확인
 const groups = computed(() => groupRows(rows.value.filter((r) => r.include)));
@@ -91,7 +110,10 @@ const togglePreview = (row: BulkRow) => {
   previewOpen.value = next;
 };
 /** 미리보기 — 서버와 같은 규칙으로 정리한 본문 (이미지는 아직 올리지 않아 비어 보일 수 있음) */
-const previewOf = (row: BulkRow) => toKrdsBody(sanitizeHtml(row.parsed.html, parseDocument, { style: contentStyle.value }).html);
+const previewOf = (row: BulkRow) => {
+  const html = cleanOn.value ? cleanClasses(row.parsed.html, removeClasses.value).html : row.parsed.html;
+  return toKrdsBody(sanitizeHtml(html, parseDocument, { style: contentStyle.value }).html);
+};
 const setInclude = async (row: BulkRow, on: boolean) => {
   row.include = on;
   sections[row.section] ??= { on: true, prefix: '', menu: row.section !== NO_SECTION };
@@ -164,6 +186,7 @@ const run = async (only?: BulkRow[]) => {
       }
       const links = rewriteLinks(body, pathOfFile);
       body = links.html;
+      if (cleanOn.value) body = cleanClasses(body, removeClasses.value).html;
       let fixed = 0;
       if (autoFix.value) {
         const r = applyAutoFix(body);
@@ -374,6 +397,35 @@ const publishAll = async () => {
           </ul>
         </section>
 
+        <section v-if="classStats.length" class="admin-import-group" aria-labelledby="import-classes-title">
+          <h3 id="import-classes-title" class="admin-import-group-title">원본 디자인 클래스</h3>
+          <span class="krds-form-check">
+            <input id="import-clean" v-model="cleanOn" type="checkbox" :disabled="running" />
+            <label for="import-clean">가져올 때 원본 클래스 정리 (체크한 클래스를 지워 표·제목·목록을 KRDS 기본 모양으로)</label>
+          </span>
+          <p class="admin-import-hint">
+            체크 해제한 클래스는 남습니다 — KRDS에 대응이 없는 고유 블록(조직도 등)은 남기고 그 CSS는 테마의 본문 블록 CSS에 둡니다.
+            <template v-if="keepFromTheme.size"> 테마 CSS가 꾸미는 클래스는 기본으로 남겼습니다.</template>
+            숨김 글자 클래스({{ renameNames.join('·') }})는 KRDS sr-only로 바꿉니다. 미리보기에 바로 반영됩니다.
+          </p>
+          <ul v-if="cleanOn" class="admin-import-classes">
+            <li v-for="[name, n] in classStats" :key="name" class="krds-form-check">
+              <input
+                :id="`import-class-${name}`"
+                type="checkbox"
+                :checked="removeClasses.has(name)"
+                :disabled="running"
+                @change="toggleClass(name, ($event.target as HTMLInputElement).checked)"
+              />
+              <label :for="`import-class-${name}`">
+                <code>{{ name }}</code> <span class="admin-import-count">{{ n }}곳</span>
+                <Badge v-if="keepFromTheme.has(name)" variant="bg-light" color="primary" size="small">테마 블록</Badge>
+                <span class="sr-only">{{ removeClasses.has(name) ? ' 지움' : ' 남김' }}</span>
+              </label>
+            </li>
+          </ul>
+        </section>
+
         <details v-if="excluded.length" class="admin-import-excluded">
           <summary>빼 둔 파일 {{ excluded.length }}개 — 첫 화면·기능 화면·본문 영역 없음</summary>
           <ul>
@@ -558,6 +610,17 @@ const publishAll = async () => {
   overflow: auto;
   border: 0.1rem dashed var(--krds-light-color-divider-gray-light);
   border-radius: var(--krds-radius-medium2);
+}
+.admin-import-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--krds-gap-2) var(--krds-gap-5);
+  margin-top: var(--krds-gap-3);
+}
+.admin-import-classes label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--krds-gap-1);
 }
 .admin-import-excluded {
   margin-top: var(--krds-gap-5);

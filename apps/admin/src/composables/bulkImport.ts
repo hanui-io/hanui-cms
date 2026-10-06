@@ -255,3 +255,46 @@ export const rewriteLinks = (html: string, pathOfFile: Map<string, string>) => {
   }
   return { html: count ? formatHtml(serializeChildren(body), parseDocument) : html, count };
 };
+
+// ---------------- 원본 디자인 클래스 정리 (KRDS + 기관 브랜드 테마 ②)
+
+/** 그대로 두는 클래스 — KRDS·CMS가 쓰는 것 */
+const KEEP_CLASS = /^(krds-|cms-|sr-only$)/;
+/** 같은 뜻의 KRDS 클래스로 바꾸는 것 — 숨김 글자를 그냥 지우면 화면에 드러난다 */
+export const CLASS_RENAME: Record<string, string> = { blind: 'sr-only', 'ir_pm': 'sr-only', hidden: 'sr-only', 'screen_out': 'sr-only' };
+
+/** 본문들에 쓰인 원본 클래스와 횟수 (KRDS·CMS 클래스, 바꿀 클래스는 빼고) */
+export const collectClasses = (htmls: string[]) => {
+  const count = new Map<string, number>();
+  for (const html of htmls) {
+    for (const el of Array.from(parseBody(html).querySelectorAll('[class]'))) {
+      for (const c of Array.from(el.classList)) {
+        if (KEEP_CLASS.test(c) || CLASS_RENAME[c]) continue;
+        count.set(c, (count.get(c) ?? 0) + 1);
+      }
+    }
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+};
+
+/**
+ * 원본 클래스 지우기 — remove에 든 클래스는 지우고, 숨김 클래스(blind 등)는 sr-only로 바꾼다.
+ * 클래스가 없어진 표·제목·목록은 CMS 본문 기본 모양(KRDS)으로 보인다. 지운 수를 돌려준다.
+ */
+export const cleanClasses = (html: string, remove: Set<string>) => {
+  const body = parseBody(html);
+  let count = 0;
+  for (const el of Array.from(body.querySelectorAll('[class]'))) {
+    const next: string[] = [];
+    for (const c of Array.from(el.classList)) {
+      if (CLASS_RENAME[c]) {
+        next.push(CLASS_RENAME[c]!);
+        count++;
+      } else if (remove.has(c)) count++;
+      else next.push(c);
+    }
+    if (next.length) el.setAttribute('class', [...new Set(next)].join(' '));
+    else el.removeAttribute('class');
+  }
+  return { html: count ? formatHtml(serializeChildren(body), parseDocument) : html, count };
+};

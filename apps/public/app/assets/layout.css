@@ -15,6 +15,62 @@
   min-width: 0;
 }
 
+/* 기관 브랜드(②) — 서브 비주얼(슬로건 띠). KRDS 구조 밖 장식 영역이라 제목 요소를 쓰지 않는다 */
+.cms-subvisual {
+  margin-top: var(--krds-gap-5);
+  padding: var(--krds-padding-8) var(--krds-padding-9);
+  border-radius: var(--krds-radius-medium3);
+  background-color: var(--krds-light-color-surface-primary-subtler);
+  background-position: right var(--krds-padding-9) center;
+  background-repeat: no-repeat;
+  background-size: auto 100%;
+}
+.cms-subvisual-title {
+  margin-bottom: var(--krds-gap-2);
+  color: var(--krds-light-color-text-primary);
+  font-size: var(--krds-pc-font-size-heading-small);
+  font-weight: var(--krds-font-weight-bold);
+}
+.cms-subvisual-text {
+  color: var(--krds-light-color-text-basic);
+}
+/* 기관 브랜드(②) — 왼쪽 메뉴 아래 고객센터 안내 */
+.cms-side-widget {
+  margin-top: var(--krds-gap-7);
+  padding: var(--krds-padding-6);
+  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  border-radius: var(--krds-radius-medium3);
+}
+.cms-side-widget-title {
+  font-size: var(--krds-pc-font-size-body-large);
+  font-weight: var(--krds-font-weight-bold);
+}
+.cms-side-widget-tel {
+  margin-top: var(--krds-gap-2);
+  color: var(--krds-light-color-text-primary);
+  font-size: var(--krds-pc-font-size-heading-medium);
+  font-weight: var(--krds-font-weight-bold);
+}
+.cms-side-widget-fax {
+  color: var(--krds-light-color-text-subtle);
+}
+.cms-side-widget-list {
+  margin-top: var(--krds-gap-5);
+  padding-top: var(--krds-gap-5);
+  border-top: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  font-size: var(--krds-pc-font-size-body-small);
+}
+.cms-side-widget-list dt {
+  margin-top: var(--krds-gap-3);
+  font-weight: var(--krds-font-weight-bold);
+}
+.cms-side-widget-list dt:first-child {
+  margin-top: 0;
+}
+.cms-side-widget-list dd {
+  color: var(--krds-light-color-text-subtle);
+}
+
 /* 태블릿·모바일: 사이드 메뉴는 KRDS처럼 숨기고 전체메뉴로 이동한다 */
 @media (max-width: 1023px) {
   .cms-layout.has-side {

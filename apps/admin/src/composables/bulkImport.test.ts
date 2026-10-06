@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkRows, groupRows, joinPath, partitionFiles, rewriteLinks, suggestPrefix, suggestTail, toBulkRow } from './bulkImport';
+import { checkRows, cleanClasses, collectClasses, groupRows, joinPath, partitionFiles, rewriteLinks, suggestPrefix, suggestTail, toBulkRow } from './bulkImport';
 
 /** 2000n 모양: 왼쪽 메뉴(.sec_nav h2 + .lnb) 아래에 고객센터 상자, 본문은 .contents */
 const page = (file: string, section: string, items: [string, string][], title: string, contents: string) => `<!doctype html><html><head><title>${title} : 이천시동행누리센터</title></head><body>
@@ -104,5 +104,17 @@ describe('사이트 가져오기', () => {
       ['이용안내', 'guide', ['usage']],
       ['기타', 'policy', ['terms']],
     ]);
+  });
+
+  it('원본 클래스 정리 — 고른 클래스는 지우고(KRDS 기본 모양), 숨김 클래스는 sr-only로, 고유 블록 클래스는 남긴다', () => {
+    const html = '<h3 class="tit_square">연혁</h3><table class="tbl_g tbl_type1"><caption class="blind">연혁 표</caption><tr><td>가</td></tr></table><div class="graphics_organogram"><span class="top">센터장</span></div><p class="krds-txt">K</p>';
+    expect(collectClasses([html]).map(([c]) => c)).toEqual(['graphics_organogram', 'tbl_g', 'tbl_type1', 'tit_square', 'top']);
+    const { html: out, count } = cleanClasses(html, new Set(['tit_square', 'tbl_g', 'tbl_type1']));
+    expect(out).toContain('<h3>연혁</h3>');
+    expect(out).toContain('<table>');
+    expect(out).toContain('<caption class="sr-only">연혁 표</caption>');
+    expect(out).toContain('<div class="graphics_organogram">');
+    expect(out).toContain('class="krds-txt"');
+    expect(count).toBe(4);
   });
 });
