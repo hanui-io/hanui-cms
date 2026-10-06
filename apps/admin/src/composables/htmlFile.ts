@@ -42,6 +42,12 @@ export interface ParsedHtmlFile {
   region: string;
   /** data-cms-title로 표시한 제목 (없으면 null) */
   title: string | null;
+  /** 문서의 <title> (없으면 null) */
+  docTitle: string | null;
+  /** 본문 영역 안의 입력 요소(form·input·select·textarea) 수 — 저장할 때 지워진다. 많으면 게시판·기능 화면 */
+  formCount: number;
+  /** 본문 영역 안 첫 제목(h1~h3) 글자 (없으면 null) */
+  firstHeading: string | null;
 }
 
 /** 주석(<?php ?> 포함)·스크립트는 본문에서 뺀다 — 저장할 때 서버도 지운다 */
@@ -68,6 +74,10 @@ export const parseHtmlFile = (text: string): ParsedHtmlFile => {
   const regionEl = found ? doc.body.querySelector(found)! : doc.body;
   // 제목은 CMS가 그리므로 본문 안의 제목 표시 요소는 뺀다
   if (titleEl && regionEl.contains(titleEl)) titleEl.remove();
+  const formCount = regionEl.querySelectorAll('form, input, select, textarea').length;
+  const textOf = (el: Element | null) => (el ? (el.textContent ?? '').replace(/\s+/g, ' ').trim() || null : null);
+  const docTitle = textOf(doc.querySelector('title'));
+  const firstHeading = textOf(regionEl.querySelector('h1, h2, h3'));
   stripNoise(regionEl);
   return {
     html: formatHtml(regionEl.innerHTML.trim(), parseDocument),
@@ -76,6 +86,9 @@ export const parseHtmlFile = (text: string): ParsedHtmlFile => {
     hadHeadStyles,
     region: found ?? 'body',
     title,
+    docTitle,
+    formCount,
+    firstHeading,
   };
 };
 

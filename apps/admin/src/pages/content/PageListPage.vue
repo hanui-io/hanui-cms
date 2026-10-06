@@ -70,7 +70,10 @@ const rowsOf = (group: PageGroup): TableRow[] =>
   <div>
     <div class="admin-page-head">
       <h1 class="admin-page-title">페이지 목록</h1>
-      <Button v-if="isAdmin" href="/pages/new" size="medium">페이지 추가</Button>
+      <span v-if="isAdmin" class="admin-page-head-actions">
+        <Button href="/pages/import" size="medium" variant="secondary">HTML 일괄 가져오기</Button>
+        <Button href="/pages/new" size="medium">페이지 추가</Button>
+      </span>
     </div>
     <p class="admin-page-desc">
       고정 페이지의 내용을 편집합니다. 공개 사이트 메뉴 분류대로 묶어 보이며, 메뉴에 연결하지 않은 페이지는 맨 아래에 모입니다.
@@ -138,6 +141,11 @@ const rowsOf = (group: PageGroup): TableRow[] =>
 .admin-page-desc {
   margin-bottom: var(--krds-gap-7);
   color: var(--krds-light-color-text-subtle);
+}
+.admin-page-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--krds-gap-2);
 }
 .admin-page-filter {
   display: flex;
