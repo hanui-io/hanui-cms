@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkRows, groupRows, joinPath, partitionFiles, suggestTail, toBulkRow } from './bulkImport';
+import { checkRows, groupRows, joinPath, partitionFiles, rewriteLinks, suggestPrefix, suggestTail, toBulkRow } from './bulkImport';
 
 /** 2000n 모양: 왼쪽 메뉴(.sec_nav h2 + .lnb) 아래에 고객센터 상자, 본문은 .contents */
 const page = (file: string, section: string, items: [string, string][], title: string, contents: string) => `<!doctype html><html><head><title>${title} : 이천시동행누리센터</title></head><body>
@@ -70,5 +70,23 @@ describe('사이트 가져오기', () => {
     expect(checks.get(b)!.error).toContain('s101.html');
     expect(checks.get(c)!.error).toContain('휴지통');
     expect(checks.get(d)!.error).toBeDefined();
+  });
+
+  it('폴더 구조가 곧 주소 — center/intro.html은 묶음 앞 경로 center, 뒷부분 intro', () => {
+    const mk = (path: string) => toBulkRow(path.split('/').pop()!, path, page(path.split('/').pop()!, '센터소개', center, '센터소개', '<p>가</p>'));
+    const rows = [mk('2000n/center/intro.html'), mk('2000n/center/history.html')];
+    expect(rows.map((r) => [r.folder, r.tail])).toEqual([['center', 'intro'], ['center', 'history']]);
+    expect(suggestPrefix(rows)).toBe('center');
+    expect(suggestPrefix([mk('2000n/center/a.html'), mk('2000n/service/b.html')])).toBe('');
+    expect(suggestPrefix([mk('a.html')])).toBe('');
+  });
+
+  it('본문의 페이지 사이 링크(s102.html)를 새 주소로 바꾸고, 외부·앵커·다른 파일은 그대로', () => {
+    const map = new Map([['s102.html', 'center/history']]);
+    const { html, count } = rewriteLinks('<p><a href="./s102.html#map">연혁</a> <a href="https://a.example/s102.html">외부</a> <a href="#top">위</a> <a href="s999.html">없음</a></p>', map);
+    expect(count).toBe(1);
+    expect(html).toContain('href="/center/history#map"');
+    expect(html).toContain('href="https://a.example/s102.html"');
+    expect(html).toContain('href="s999.html"');
   });
 });

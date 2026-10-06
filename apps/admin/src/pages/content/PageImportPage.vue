@@ -12,7 +12,7 @@ import { toKrdsBody } from '@hanui-cms/views';
 import { adminApi } from '../../composables/useAuth';
 import { contentStyle, loadContentPolicy } from '../../composables/contentPolicy';
 import { parseBody, parseDocument } from '../../composables/htmlBody';
-import { BULK_MAX, NO_SECTION, checkRows, groupRows, joinPath, partitionFiles, toBulkRow, type BulkRow, type ExistingPage, type PickedEntry } from '../../composables/bulkImport';
+import { BULK_MAX, NO_SECTION, checkRows, groupRows, partitionFiles, rewriteLinks, suggestPrefix, toBulkRow, type BulkRow, type ExistingPage, type PickedEntry } from '../../composables/bulkImport';
 import { listBodyImages, matchFiles, replaceSources } from '../../composables/bodyImages';
 import { applyAutoFix } from '../../composables/autoFix';
 
@@ -47,8 +47,8 @@ const announce = async (text: string, focus = false) => {
   if (focus) statusRef.value?.focus();
 };
 
-/** 묶음별 설정 — 주소 앞 경로, 메뉴 분류로 만들기 */
-const sections = reactive<Record<string, { prefix: string; menu: boolean }>>({});
+/** 묶음별 설정 — 이번에 가져올지, 주소 앞 경로, 메뉴 분류로 만들기 (많으면 묶음별로 나눠 가져온다) */
+const sections = reactive<Record<string, { on: boolean; prefix: string; menu: boolean }>>({});
 
 const onPick = async (event: Event) => {
   const target = event.target as HTMLInputElement;
@@ -61,7 +61,7 @@ const onPick = async (event: Event) => {
   images.value = parts.images;
   styleCount.value = parts.styles.length;
   for (const key of Object.keys(sections)) delete sections[key];
-  for (const r of rows.value) sections[r.section] ??= { prefix: '', menu: r.section !== NO_SECTION };
+  for (const g of groupRows(rows.value)) sections[g.section] = { on: true, prefix: suggestPrefix(g.rows), menu: g.section !== NO_SECTION };
   results.value = [];
   published.value = null;
   const skipped = rows.value.filter((r) => !r.include).length;
@@ -75,7 +75,10 @@ const onPick = async (event: Event) => {
 // ---- ② 확인
 const groups = computed(() => groupRows(rows.value.filter((r) => r.include)));
 const excluded = computed(() => rows.value.filter((r) => !r.include));
-const checks = computed(() => (existing.value ? checkRows(rows.value, (s) => sections[s]?.prefix ?? '', existing.value) : new Map()));
+/** 이번에 가져올 행 — 포함한 파일 중 켜 둔 묶음 */
+const active = computed(() => rows.value.filter((r) => r.include && sections[r.section]?.on !== false));
+const checks = computed(() => (existing.value ? checkRows(active.value, (s) => sections[s]?.prefix ?? '', existing.value) : new Map()));
+const allChecks = computed(() => (existing.value ? checkRows(rows.value, (s) => sections[s]?.prefix ?? '', existing.value) : new Map()));
 const counts = computed(() => {
   const list = [...checks.value.values()];
   return { total: list.length, update: list.filter((c) => c.mode === 'update').length, errors: list.filter((c) => c.error).length };
@@ -91,7 +94,7 @@ const togglePreview = (row: BulkRow) => {
 const previewOf = (row: BulkRow) => toKrdsBody(sanitizeHtml(row.parsed.html, parseDocument, { style: contentStyle.value }).html);
 const setInclude = async (row: BulkRow, on: boolean) => {
   row.include = on;
-  sections[row.section] ??= { prefix: '', menu: row.section !== NO_SECTION };
+  sections[row.section] ??= { on: true, prefix: '', menu: row.section !== NO_SECTION };
   await announce(on ? `${row.fileName}을(를) 가져올 목록에 넣었습니다.` : `${row.fileName}을(를) 뺐습니다.`);
 };
 
@@ -112,14 +115,18 @@ interface ImportResult {
   blocking: number;
   /** 자동 고친 곳 수 */
   fixed: number;
+  /** 새 주소로 바꾼 페이지 사이 링크 수 */
+  links?: number;
 }
 const results = ref<ImportResult[]>([]);
+/** 실패한 행 — "실패한 것만 다시 시도" */
+const failedRows = ref<BulkRow[]>([]);
 const menuNote = ref('');
 const resultsRef = ref<HTMLElement | null>(null);
 
-const run = async () => {
+const run = async (only?: BulkRow[]) => {
   if (!existing.value || running.value) return;
-  if (counts.value.errors) {
+  if (!only && counts.value.errors) {
     const first = [...checks.value.entries()].find(([, c]) => c.error)![0] as BulkRow;
     await announce(`주소를 확인할 페이지가 ${counts.value.errors}개 있습니다.`);
     document.getElementById(`import-tail-${rows.value.indexOf(first)}`)?.focus();
@@ -127,12 +134,15 @@ const run = async () => {
   }
   running.value = true;
   results.value = [];
+  failedRows.value = [];
   menuNote.value = '';
   published.value = null;
   const uploaded = new Map<string, string>();
-  const targets = groups.value.flatMap((g) => g.rows);
+  const targets = only ?? groupRows(active.value).flatMap((g) => g.rows);
+  // 파일 → 새 주소 (이번에 고른 파일 전체 — 다른 묶음으로 나눠 가져와도 링크가 맞게)
+  const pathOfFile = new Map(rows.value.filter((r) => r.include).flatMap((r) => { const c = allChecks.value.get(r); return c && !c.error ? [[r.fileName.toLowerCase(), c.path] as [string, string]] : []; }));
   for (const [i, row] of targets.entries()) {
-    const check = checks.value.get(row)!;
+    const check = (checks.value.get(row) ?? allChecks.value.get(row))!;
     progress.value = `가져오는 중 ${i + 1}/${targets.length}: ${row.title}`;
     try {
       // 이미지: 페이지 본문의 주소와 파일 이름으로 짝을 맞춰 올린다 (같은 파일은 한 번만)
@@ -152,6 +162,8 @@ const run = async () => {
         }
         body = replaceSources(body, map);
       }
+      const links = rewriteLinks(body, pathOfFile);
+      body = links.html;
       let fixed = 0;
       if (autoFix.value) {
         const r = applyAutoFix(body);
@@ -169,8 +181,9 @@ const run = async () => {
         existing.value.set(check.path, { id: page.id, status: page.status });
       }
       const blocking = checkContent(parseBody(page.bodyHtml)).filter((x) => x.severity === 'error').length;
-      results.value.push({ title: page.title, path: check.path, mode: check.mode, id: page.id, version: page.version, images: linked, blocking, fixed });
+      results.value.push({ title: page.title, path: check.path, mode: check.mode, id: page.id, version: page.version, images: linked, blocking, fixed, links: links.count });
     } catch (error) {
+      failedRows.value.push(row);
       results.value.push({ title: row.title, path: check.path, mode: check.mode, error: error instanceof ApiError ? error.message : '가져오지 못했습니다.', images: 0, blocking: 0, fixed: 0 });
     }
   }
@@ -184,7 +197,7 @@ const run = async () => {
 
 /** 묶음을 메뉴 분류로 — 같은 이름 분류가 있으면 그 분류에, 없으면 새 분류. 이미 메뉴에 있는 페이지는 두지 않는다 */
 const linkMenu = async () => {
-  const wanted = groups.value.filter((g) => g.section !== NO_SECTION && sections[g.section]?.menu);
+  const wanted = groupRows(active.value).filter((g) => g.section !== NO_SECTION && sections[g.section]?.menu);
   if (!wanted.length) return;
   try {
     const menu = await adminApi.getMenu();
@@ -194,7 +207,7 @@ const linkMenu = async () => {
     let seq = 0;
     for (const g of wanted) {
       const pages = g.rows
-        .map((r) => results.value.find((x) => x.id && x.path === checks.value.get(r)?.path))
+        .map((r) => results.value.find((x) => x.id && x.path === (checks.value.get(r) ?? allChecks.value.get(r))?.path))
         .filter((x): x is ImportResult => !!x && !linkedPaths.has(x.path));
       if (!pages.length) continue;
       let target = groupsNext.find((mg) => mg.label === g.section);
@@ -285,12 +298,25 @@ const publishAll = async () => {
       <section v-if="rows.length" class="admin-import-step" aria-labelledby="import-step2">
         <h2 id="import-step2" class="admin-import-title">2. 묶음·주소 확인</h2>
         <p class="admin-import-hint">
-          묶음은 HTML의 왼쪽 메뉴 제목(없으면 현재 위치)으로 정했습니다. 묶음마다 주소 앞 경로를 한 번 정하고, 페이지마다 뒷부분을 확인하세요.
+          묶음은 HTML의 왼쪽 메뉴 제목(없으면 현재 위치)으로 정했습니다. 묶음마다 주소 앞 경로를 한 번 정하고, 페이지마다 뒷부분을 확인하세요(하위 폴더에 있으면 폴더·파일 이름이 주소가 됩니다).
+          페이지가 많으면 묶음 체크를 끄고 <strong>묶음별로 나눠 가져오세요</strong> — 같은 주소는 다시 가져와도 본문만 업데이트됩니다.
         </p>
 
-        <section v-for="(group, gi) in groups" :key="group.section" class="admin-import-group" :aria-labelledby="`import-group-${gi}`">
+        <section
+          v-for="(group, gi) in groups"
+          :key="group.section"
+          class="admin-import-group"
+          :class="{ 'is-off': sections[group.section]?.on === false }"
+          :aria-labelledby="`import-group-${gi}`"
+        >
           <div class="admin-import-group-head">
-            <h3 :id="`import-group-${gi}`" class="admin-import-group-title">{{ group.section }} <span class="admin-import-count">({{ group.rows.length }})</span></h3>
+            <span class="krds-form-check admin-import-group-on">
+              <input :id="`import-on-${gi}`" v-model="sections[group.section]!.on" type="checkbox" :disabled="running" />
+              <label :for="`import-on-${gi}`">
+                <span :id="`import-group-${gi}`" class="admin-import-group-title">{{ group.section }}</span>
+                <span class="admin-import-count">({{ group.rows.length }})</span><span class="sr-only"> 묶음 이번에 가져오기</span>
+              </label>
+            </span>
             <label class="admin-import-prefix">
               주소 앞 경로<span class="sr-only"> ({{ group.section }})</span>
               <input v-model="sections[group.section]!.prefix" class="krds-input small" placeholder="예: center" spellcheck="false" :disabled="running" />
@@ -305,8 +331,8 @@ const publishAll = async () => {
               <div class="admin-import-row-main">
                 <span class="admin-import-file">
                   {{ row.filePath }}
-                  <Badge :color="checks.get(row)?.mode === 'update' ? 'warning' : 'primary'" variant="bg-light" size="small">
-                    {{ checks.get(row)?.mode === 'update' ? '업데이트' : '새 페이지' }}
+                  <Badge :color="allChecks.get(row)?.mode === 'update' ? 'warning' : 'primary'" variant="bg-light" size="small">
+                    {{ allChecks.get(row)?.mode === 'update' ? '업데이트' : '새 페이지' }}
                   </Badge>
                 </span>
                 <label class="admin-import-field">
@@ -321,8 +347,8 @@ const publishAll = async () => {
                       :id="`import-tail-${rows.indexOf(row)}`"
                       v-model="row.tail"
                       class="krds-input small"
-                      :class="{ 'is-error': checks.get(row)?.error }"
-                      :aria-invalid="checks.get(row)?.error ? 'true' : undefined"
+                      :class="{ 'is-error': allChecks.get(row)?.error }"
+                      :aria-invalid="allChecks.get(row)?.error ? 'true' : undefined"
                       :aria-describedby="`import-path-note-${rows.indexOf(row)}`"
                       spellcheck="false"
                       :disabled="running"
@@ -338,8 +364,8 @@ const publishAll = async () => {
                   </Button>
                 </span>
               </div>
-              <p :id="`import-path-note-${rows.indexOf(row)}`" :class="checks.get(row)?.error ? 'form-hint-invalid' : 'admin-import-hint'">
-                {{ checks.get(row)?.error ?? `공개 주소 /${checks.get(row)?.path}${checks.get(row)?.mode === 'update' ? ' — 이 주소의 페이지 본문을 바꿉니다(초안)' : ''}` }}
+              <p :id="`import-path-note-${rows.indexOf(row)}`" :class="allChecks.get(row)?.error ? 'form-hint-invalid' : 'admin-import-hint'">
+                {{ allChecks.get(row)?.error ?? `공개 주소 /${allChecks.get(row)?.path}${allChecks.get(row)?.mode === 'update' ? ' — 이 주소의 페이지 본문을 바꿉니다(초안)' : ''}` }}
               </p>
               <p v-for="n in row.notes" :key="n" class="admin-import-note">{{ n }}</p>
               <!-- eslint-disable-next-line vue/no-v-html -- 서버와 같은 허용 목록으로 정리한 본문 -->
@@ -367,7 +393,7 @@ const publishAll = async () => {
             <label for="import-autofix">가져올 때 자동 고치기 (제목 단계 맞추기·표 scope·새 창 안내·id 정리)</label>
           </span>
           <span class="admin-import-hint">새 페이지 {{ counts.total - counts.update }}개 · 업데이트 {{ counts.update }}개<template v-if="counts.errors"> · 주소 확인 {{ counts.errors }}개</template></span>
-          <Button size="medium" :disabled="running || !counts.total" @click="run">
+          <Button size="medium" :disabled="running || !counts.total" @click="run()">
             {{ running ? '가져오는 중…' : `${counts.total}개 가져오기 (초안)` }}
           </Button>
         </div>
@@ -379,12 +405,15 @@ const publishAll = async () => {
           3. 결과 — {{ okResults.length }}개 완료{{ results.length > okResults.length ? `, ${results.length - okResults.length}개 실패` : '' }}
         </h2>
         <p v-if="menuNote" class="admin-import-hint">{{ menuNote }}</p>
+        <p v-if="failedRows.length" class="admin-import-actions">
+          <Button size="small" variant="secondary" :disabled="running" @click="run([...failedRows])">실패한 {{ failedRows.length }}개만 다시 시도</Button>
+        </p>
         <ul class="admin-import-results">
           <li v-for="r in results" :key="r.path">
             <template v-if="r.id">
               <Badge :color="r.blocking ? 'danger' : 'success'" variant="bg-light" size="small">{{ r.blocking ? `고칠 항목 ${r.blocking}` : '검사 통과' }}</Badge>
               <a :href="`/pages/${r.id}/edit`">{{ r.title }}</a>
-              <span class="admin-import-path">/{{ r.path }} · {{ r.mode === 'update' ? '업데이트' : '새 페이지' }}<template v-if="r.images"> · 이미지 {{ r.images }}곳</template><template v-if="r.fixed"> · 자동 고침 {{ r.fixed }}곳</template></span>
+              <span class="admin-import-path">/{{ r.path }} · {{ r.mode === 'update' ? '업데이트' : '새 페이지' }}<template v-if="r.images"> · 이미지 {{ r.images }}곳</template><template v-if="r.fixed"> · 자동 고침 {{ r.fixed }}곳</template><template v-if="r.links"> · 링크 {{ r.links }}개 새 주소로</template></span>
             </template>
             <template v-else>
               <strong>{{ r.title }}</strong> <span class="admin-import-path">/{{ r.path }}</span> — <span class="admin-import-error">{{ r.error }}</span>
@@ -456,6 +485,14 @@ const publishAll = async () => {
   margin-top: var(--krds-gap-5);
   padding-top: var(--krds-gap-5);
   border-top: 0.1rem solid var(--krds-light-color-divider-gray-light);
+}
+.admin-import-group.is-off .admin-import-rows {
+  opacity: 0.55;
+}
+.admin-import-group-on label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--krds-gap-1);
 }
 .admin-import-group-head {
   display: flex;

@@ -1,6 +1,8 @@
 import { MENU_LABEL_MAX, PAGE_TITLE_MAX, normalizePagePath, validatePageCreate } from '@hanui-cms/api';
 import { parseHtmlFile, type ParsedHtmlFile } from './htmlFile';
-import { parseDocument } from './htmlBody';
+import { parseBody, parseDocument } from './htmlBody';
+import { serializeChildren } from '@hanui-cms/api';
+import { formatHtml } from './formatHtml';
 
 /**
  * 사이트 가져오기 — 퍼블리싱 폴더(HTML·이미지)를 고정 페이지 초안으로 옮긴다 (decisions.md 2026-10-06 · 사이트 가져오기).
@@ -103,6 +105,8 @@ export const joinPath = (prefix: string, tail: string) => normalizePagePath([nor
 export interface BulkRow {
   fileName: string;
   filePath: string;
+  /** 고른 폴더 안의 하위 폴더 (예: 2000n-main/center/intro.html → center). 폴더 구조가 곧 주소 앞부분 */
+  folder: string;
   parsed: ParsedHtmlFile;
   section: string;
   order: number | null;
@@ -136,9 +140,13 @@ export const toBulkRow = (fileName: string, filePath: string, text: string): Bul
     include = false;
     notes.push('본문이 비어 있습니다.');
   }
+  // 폴더째 골랐으면 첫 단계(고른 폴더 이름)를 빼고 남은 폴더
+  const dirs = filePath.split('/').slice(0, -1);
+  const folder = (dirs.length > 1 ? dirs.slice(1) : []).join('/');
   return {
     fileName,
     filePath,
+    folder,
     parsed,
     section: info.section ?? NO_SECTION,
     order: info.order,
@@ -153,6 +161,12 @@ export interface BulkGroup {
   section: string;
   rows: BulkRow[];
 }
+
+/** 묶음의 주소 앞 경로 제안 — 묶음의 파일이 모두 같은 하위 폴더에 있으면 그 폴더 (폴더 구조 = 주소 구조) */
+export const suggestPrefix = (rows: BulkRow[]) => {
+  const folders = [...new Set(rows.map((r) => r.folder))];
+  return folders.length === 1 && folders[0] ? normalizePagePath(folders[0].toLowerCase().replace(/[^a-z0-9/-]+/g, '-')) : '';
+};
 
 /** 묶음별로 — 처음 나온 순서, 묶음 안은 왼쪽 메뉴 순서(없으면 파일 이름 순) */
 export const groupRows = (rows: BulkRow[]): BulkGroup[] => {
@@ -195,4 +209,23 @@ export const checkRows = (rows: BulkRow[], prefixOf: (section: string) => string
     result.set(row, check);
   }
   return result;
+};
+
+/**
+ * 페이지 사이 링크 바꾸기 — 본문의 `href="s102.html"`처럼 가져오는 파일을 가리키는 링크를 새 주소로(`/center/history`).
+ * #앵커·?쿼리는 남긴다. 외부 주소(https://)·다른 파일은 그대로. 바꾼 수를 돌려준다.
+ */
+export const rewriteLinks = (html: string, pathOfFile: Map<string, string>) => {
+  const body = parseBody(html);
+  let count = 0;
+  for (const a of Array.from(body.querySelectorAll('a[href]'))) {
+    const href = a.getAttribute('href')!.trim();
+    if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('//')) continue;
+    const m = /^([^?#]*)([?#].*)?$/.exec(href)!;
+    const target = pathOfFile.get(baseName(m[1]!));
+    if (!target) continue;
+    a.setAttribute('href', `/${target}${m[2] ?? ''}`);
+    count++;
+  }
+  return { html: count ? formatHtml(serializeChildren(body), parseDocument) : html, count };
 };
