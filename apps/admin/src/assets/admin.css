@@ -20,6 +20,15 @@
   border-right: 0.1rem solid var(--krds-light-color-divider-gray-light);
   background-color: var(--krds-light-color-surface-gray-subtler);
 }
+/* 왼쪽 메뉴는 본문을 스크롤해도 헤더 아래에 붙어 있다. 메뉴가 화면보다 길면 메뉴 안에서 스크롤한다
+   (배경·구분선은 aside가 끝까지 그리고, 붙는 것은 안의 메뉴) */
+.admin-side > * {
+  position: sticky;
+  top: var(--admin-header-h, 0);
+  max-height: calc(100vh - var(--admin-header-h, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .admin-main {
   padding: var(--krds-gap-9) var(--krds-gap-10);
   min-width: 0;
@@ -125,6 +134,12 @@ html:has(.admin) {
   .admin-side {
     border-right: 0;
     border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  }
+  /* 메뉴가 본문 위로 올라가는 화면에서는 붙이지 않는다 */
+  .admin-side > * {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
   }
   .admin-main {
     padding: var(--krds-gap-7) var(--krds-gap-5);
