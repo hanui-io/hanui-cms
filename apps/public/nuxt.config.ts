@@ -4,7 +4,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-09-30',
   devtools: { enabled: false },
   ssr: true,
-  css: ['@hanui/vue/styles.css', '@hanui-cms/views/views.css', '~/assets/layout.css'],
+  css: ['@hanui/vue/styles.css', '@hanui-cms/views/views.css', '~/assets/layout.css', '@hanui-cms/site-config/site.css'],
   app: {
     head: {
       htmlAttrs: { lang: 'ko' },

@@ -1,0 +1,23 @@
+/*
+ * 사이트 전용 본문 CSS — 기관마다 납품 때 개발자가 채운다 (decisions.md 2026-10-06 · 구축·운영 두 가지 작업 방식).
+ *
+ * 공개 사이트와 관리자 미리보기(HTML 소스·텍스트 수정)가 함께 불러온다 — 미리보기 모양이 실제 화면과 같게.
+ * 담당자는 이 파일을 고치지 않는다. 바꾸려면 코드로 고치고 배포한다.
+ *
+ * 규칙
+ * 1. 먼저 KRDS 클래스로 해결하고, KRDS에 없는 모양만 여기에 쓴다.
+ * 2. 선택자는 본문 안으로만: `.cms-post-body .site-…` (관리자 화면·공개 화면 틀을 건드리지 않게)
+ * 3. 클래스 이름은 `site-` 접두사 — KRDS(`krds-`)·CMS(`cms-`·`admin-`) 클래스와 겹치지 않게
+ * 4. 색·간격·글자 크기는 KRDS 토큰(`var(--krds-…)`)을 쓴다. 글자색을 바꾸면 대비 4.5:1 이상(큰 글자 3:1)
+ * 5. 고대비 모드(`[data-krds-mode='high-contrast']`)에서도 읽히는지 확인한다
+ *
+ * 예시
+ * .cms-post-body .site-intro {
+ *   padding: var(--krds-padding-8);
+ *   border-radius: var(--krds-radius-medium3);
+ *   background-color: var(--krds-light-color-surface-gray-subtler);
+ * }
+ * [data-krds-mode='high-contrast'] .cms-post-body .site-intro {
+ *   background-color: var(--krds-high-contrast-color-surface-gray-subtler);
+ * }
+ */
