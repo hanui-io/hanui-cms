@@ -361,9 +361,24 @@ const toAdminPage = (p: MockPage): AdminPage => ({
   publishedAt: p.published?.publishedAt,
 });
 
+/**
+ * 페이지가 속한 메뉴 분류 — 페이지 자신이 메뉴에 연결돼 있으면 그 분류, 아니면 가장 가까운 상위 페이지의 분류
+ * (business/startup은 메뉴에 없어도 사업 목록(business)의 분류). 어디에도 없으면 null.
+ */
+const menuGroupOf = (path: string): AdminPageSummary['menuGroup'] => {
+  const parts = path.split('/');
+  for (let n = parts.length; n > 0; n--) {
+    const candidate = parts.slice(0, n).join('/');
+    if (n < parts.length && !pages.some((p) => p.path === candidate)) continue;
+    const index = menu.groups.findIndex((g) => g.items.some((i) => i.target.kind === 'page' && i.target.path === candidate));
+    if (index >= 0) return { id: menu.groups[index]!.id, label: menu.groups[index]!.label, order: index };
+  }
+  return null;
+};
+
 const toPageSummary = (p: MockPage): AdminPageSummary => {
   const { id, path, title, template, protected: isProtected, status, hasUnpublishedChanges, version, updatedAt, updatedBy } = toAdminPage(p);
-  return { id, path, title, template, protected: isProtected, status, hasUnpublishedChanges, version, updatedAt, updatedBy };
+  return { id, path, title, template, protected: isProtected, status, hasUnpublishedChanges, version, updatedAt, updatedBy, menuGroup: menuGroupOf(path) };
 };
 
 const isLivePage = (p: MockPage) => p.status === 'published' && !!p.published;

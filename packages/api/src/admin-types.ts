@@ -156,7 +156,10 @@ export interface AdminPage extends PageContent {
 export type AdminPageSummary = Pick<
   AdminPage,
   'id' | 'path' | 'title' | 'template' | 'protected' | 'status' | 'hasUnpublishedChanges' | 'version' | 'updatedAt' | 'updatedBy'
->;
+> & {
+  /** 속한 메뉴 분류 (페이지 자신 또는 가장 가까운 상위 페이지가 연결된 분류, order는 메뉴 순서). 메뉴에 없으면 null */
+  menuGroup: { id: string; label: string; order: number } | null;
+};
 
 export interface PageSaveInput extends PageContent {
   version: number;

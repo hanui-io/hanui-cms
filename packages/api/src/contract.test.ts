@@ -278,6 +278,11 @@ describe('계약 테스트 — 관리자 API', () => {
 
   it('고정 페이지 — 저장·보호 페이지 거부·미리보기', async () => {
     const list = await call('GET', '/api/admin/pages', undefined, { expect: 200 });
+    // 메뉴 분류: 메뉴에 연결된 페이지는 그 분류, 하위 페이지는 상위 페이지의 분류, 메뉴에 없으면 null
+    const groupOf = (path: string) => list.data.find((p: Json) => p.path === path)?.menuGroup?.label ?? null;
+    expect(groupOf('about/overview')).toBe('기관안내');
+    expect(groupOf('business/startup')).toBe('사업안내');
+    expect(groupOf('policy/privacy')).toBeNull();
     const location = list.data.find((p: Json) => p.path === 'about/location');
     const page = await call('GET', `/api/admin/pages/${location.id}`, undefined, { expect: 200 });
     const input = {

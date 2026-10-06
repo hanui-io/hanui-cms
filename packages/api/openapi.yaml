@@ -1214,7 +1214,7 @@ components:
             publishedAt: { type: string, format: date-time }
     AdminPageSummary:
       type: object
-      required: [id, path, title, template, protected, status, hasUnpublishedChanges, version, updatedAt, updatedBy]
+      required: [id, path, title, template, protected, status, hasUnpublishedChanges, version, updatedAt, updatedBy, menuGroup]
       properties:
         id: { type: integer }
         path: { type: string }
@@ -1226,6 +1226,16 @@ components:
         version: { type: integer }
         updatedAt: { type: string, format: date-time }
         updatedBy: { type: string }
+        menuGroup:
+          description: 속한 메뉴 분류 — 페이지 자신 또는 가장 가까운 상위 페이지가 연결된 분류(order는 메뉴 순서). 메뉴에 없으면 null
+          oneOf:
+            - type: object
+              required: [id, label, order]
+              properties:
+                id: { type: string }
+                label: { type: string }
+                order: { type: integer }
+            - type: 'null'
     PageSaveInput:
       allOf:
         - $ref: '#/components/schemas/PageContent'
