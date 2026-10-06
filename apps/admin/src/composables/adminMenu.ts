@@ -32,7 +32,7 @@ export const adminMenu: AdminMenuItem[] = [
     children: [
       { label: '페이지 목록', path: '/pages' },
       { label: '페이지 추가', path: '/pages/new', roles: ['admin'] },
-      { label: 'HTML 일괄 가져오기', path: '/pages/import', roles: ['admin'] },
+      { label: '사이트 가져오기', path: '/pages/import', roles: ['admin'] },
     ],
   },
   { label: '휴지통', path: '/trash' },

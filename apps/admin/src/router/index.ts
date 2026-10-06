@@ -47,7 +47,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/trash', component: () => import('../pages/TrashPage.vue'), meta: { title: '휴지통' } },
   { path: '/pages', component: () => import('../pages/content/PageListPage.vue'), meta: { title: '페이지 목록' } },
   { path: '/pages/new', component: () => import('../pages/content/PageCreatePage.vue'), meta: { title: '페이지 추가', roles: ['admin'] } },
-  { path: '/pages/import', component: () => import('../pages/content/PageImportPage.vue'), meta: { title: 'HTML 일괄 가져오기', roles: ['admin'] } },
+  { path: '/pages/import', component: () => import('../pages/content/PageImportPage.vue'), meta: { title: '사이트 가져오기', roles: ['admin'] } },
   {
     path: '/pages/:pageId/edit',
     component: () => import('../pages/content/PageEditPage.vue'),

@@ -1,42 +1,74 @@
 import { describe, expect, it } from 'vitest';
-import { parseHtmlFile } from './htmlFile';
-import { suggestPath, suggestTitle, toBulkRow, validateBulkRows } from './bulkImport';
+import { checkRows, groupRows, joinPath, partitionFiles, suggestTail, toBulkRow } from './bulkImport';
 
-const doc = (title: string, contents: string) =>
-  `<!doctype html><html><head><title>${title}</title></head><body><header>메뉴</header><main><nav class="lnb">왼쪽</nav><h2>센터소개</h2><div class="contents">${contents}</div></main><footer>푸터</footer></body></html>`;
+/** 2000n 모양: 왼쪽 메뉴(.sec_nav h2 + .lnb) 아래에 고객센터 상자, 본문은 .contents */
+const page = (file: string, section: string, items: [string, string][], title: string, contents: string) => `<!doctype html><html><head><title>${title} : 이천시동행누리센터</title></head><body>
+  <header><nav class="gnb"><a href="s101.html">센터소개</a><a href="s201.html">이용안내</a></nav></header>
+  <main><div class="sec_nav"><h2>${section}</h2><div class="wrap_lnb"><nav class="lnb"><ul>
+    ${items.map(([f, t]) => `<li><a href="${f}">${t}</a></li>`).join('')}
+  </ul></nav><div class="sec_customer"><h3>고객센터 안내</h3></div></div></div>
+  <article><h2>${section}</h2><div id="breadcrumb"><a href="index.html">home</a><a href="${file}">${section}</a><a href="${file}">${title}</a></div>
+  <div class="contents">${contents}</div></article></main><footer>푸터</footer></body></html>`;
 
-describe('HTML 일괄 가져오기', () => {
-  it('제목은 <title>의 사이트 이름 앞부분, 주소는 앞 경로 + 파일 이름', () => {
-    const parsed = parseHtmlFile(doc('센터소개 : 이천시동행누리센터', '<p>안녕하십니까</p>'));
-    expect(suggestTitle(parsed, 's101.html')).toBe('센터소개');
-    expect(suggestTitle(parseHtmlFile(doc('예약 :이천시동행누리센터', '<p>가</p>')), 's301.html')).toBe('예약');
-    expect(suggestTitle(parseHtmlFile(doc('찾아오시는 길 - 이천', '<p>가</p>')), 'x.html')).toBe('찾아오시는 길');
-    expect(suggestPath('s101.html')).toBe('s101');
-    expect(suggestPath('S101_View.html', '/center/')).toBe('center/s101-view');
+const center: [string, string][] = [['s101.html', '센터소개'], ['s102.html', '연혁 및 조직도']];
+const service: [string, string][] = [['s201.html', '고객앱이용안내'], ['s202.html', '차량보유현황']];
+
+describe('사이트 가져오기', () => {
+  it('폴더 안 파일을 HTML·이미지·CSS/JS로 나누고 layout 같은 조각 폴더는 뺀다', () => {
+    const f = (path: string) => ({ file: new File([''], path.split('/').pop()!), path });
+    const parts = partitionFiles(['site/s101.html', 'site/layout/header.html', 'site/images/a.gif', 'site/dist/css/comm.css', 'site/README.md'].map(f));
+    expect(parts.html.map((e) => e.path)).toEqual(['site/s101.html']);
+    expect(parts.images).toHaveLength(1);
+    expect(parts.styles).toHaveLength(1);
   });
 
-  it('입력 요소가 많은 화면(게시판·예약·회원)과 본문 영역을 못 찾은 파일은 기본으로 빼고 이유를 남긴다', () => {
-    const form = toBulkRow('s301.html', 's301.html', parseHtmlFile(doc('예약', '<form><input><input><select></select></form>')));
+  it('묶음은 왼쪽 메뉴 제목(메뉴보다 앞의 제목), 순서는 메뉴 링크 순서, 제목은 메뉴 링크 글자', () => {
+    const row = toBulkRow('s102.html', 's102.html', page('s102.html', '센터소개', center, '연혁 및 조직도', '<p>연혁</p>'));
+    expect(row).toMatchObject({ section: '센터소개', order: 1, title: '연혁 및 조직도', tail: 's102', include: true });
+    expect(row.parsed.html).toBe('<p>연혁</p>');
+  });
+
+  it('왼쪽 메뉴가 없으면 현재 위치(breadcrumb) 둘째 단계를 묶음으로', () => {
+    const html = `<html><body><div id="breadcrumb"><a>home</a><a>이용안내</a><a>차량</a></div><div class="contents"><p>가</p></div></body></html>`;
+    expect(toBulkRow('x.html', 'x.html', html).section).toBe('이용안내');
+  });
+
+  it('첫 화면·목록 파일, 입력 요소가 많은 화면은 기본으로 빼 둔다', () => {
+    expect(toBulkRow('index.html', 'index.html', page('index.html', '홈', [], '홈', '<p>가</p>')).include).toBe(false);
+    const form = toBulkRow('s301.html', 's301.html', page('s301.html', '인터넷 예약', [['s301.html', '예약'], ['s302.html', '현황']], '예약', '<form><input><input><select></select></form>'));
     expect(form.include).toBe(false);
     expect(form.notes[0]).toContain('입력 요소 4개');
-    const noRegion = toBulkRow('x.html', 'x.html', parseHtmlFile('<html><body><div class="wrap"><p>가</p></div></body></html>'));
-    expect(noRegion.include).toBe(false);
-    const ok = toBulkRow('s101.html', 's101.html', parseHtmlFile(doc('센터소개 : 이천', '<p>가</p>')));
-    expect(ok).toMatchObject({ include: true, title: '센터소개', path: 's101', notes: [] });
   });
 
-  it('주소 형식·기존 페이지·표 안 중복을 행마다 알리고, 뺀 행은 검사하지 않는다', () => {
-    const p = parseHtmlFile(doc('가 : 사이트', '<p>가</p>'));
+  it('묶음별로 모으고(메뉴 순서), 주소는 묶음 앞 경로 + 뒷부분', () => {
     const rows = [
-      { ...toBulkRow('a.html', 'a.html', p), path: 'center/intro' },
-      { ...toBulkRow('b.html', 'b.html', p), path: 'center/intro' },
-      { ...toBulkRow('c.html', 'c.html', p), path: 'about/overview' },
-      { ...toBulkRow('d.html', 'd.html', p), path: 'board/x' },
-      { ...toBulkRow('e.html', 'e.html', p), path: 'board/x', include: false },
+      toBulkRow('s202.html', 's202.html', page('s202.html', '이용안내', service, '차량보유현황', '<p>가</p>')),
+      toBulkRow('s102.html', 's102.html', page('s102.html', '센터소개', center, '연혁 및 조직도', '<p>가</p>')),
+      toBulkRow('s101.html', 's101.html', page('s101.html', '센터소개', center, '센터소개', '<p>가</p>')),
     ];
-    const errors = validateBulkRows(rows, new Set(['about/overview']));
-    expect(Object.keys(errors).map(Number)).toEqual([1, 2, 3]);
-    expect(errors[1]).toContain('1번째 파일과 주소가 같습니다');
-    expect(errors[2]).toContain('이미 있는');
+    const groups = groupRows(rows);
+    expect(groups.map((g) => [g.section, g.rows.map((r) => r.fileName)])).toEqual([
+      ['이용안내', ['s202.html']],
+      ['센터소개', ['s101.html', 's102.html']],
+    ]);
+    expect(joinPath('/center/', 'Intro')).toBe('center/intro');
+    expect(suggestTail('S101_View.html')).toBe('s101-view');
+  });
+
+  it('같은 주소 페이지가 있으면 업데이트, 휴지통·표 안 중복·형식 오류는 알린다', () => {
+    const mk = (file: string) => toBulkRow(file, file, page(file, '센터소개', center, '센터소개', '<p>가</p>'));
+    const [a, b, c, d] = [mk('s101.html'), mk('s102.html'), mk('s103.html'), mk('s104.html')];
+    b.tail = 's101';
+    c.tail = 'old';
+    d.tail = 'x_y';
+    const existing = new Map([
+      ['center/s101', { id: 1, status: 'published' }],
+      ['center/old', { id: 2, status: 'trashed' }],
+    ]);
+    const checks = checkRows([a, b, c, d], () => 'center', existing);
+    expect(checks.get(a)).toEqual({ path: 'center/s101', mode: 'update' });
+    expect(checks.get(b)!.error).toContain('s101.html');
+    expect(checks.get(c)!.error).toContain('휴지통');
+    expect(checks.get(d)!.error).toBeDefined();
   });
 });

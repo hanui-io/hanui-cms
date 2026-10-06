@@ -7,7 +7,7 @@ import { formatHtml } from './formatHtml';
  * 적용 전에 무엇을 바꾸는지 목록으로 보여 주고, 담당자가 "적용"해야 바꾼다(몰래 바꾸지 않음).
  * 대체텍스트 내용·링크 문구·글자색·제목 단계 건너뜀은 의미를 봐야 해서 고치지 않는다.
  */
-export type FixKind = 'heading-h1' | 'heading-empty' | 'id-reserved' | 'id-duplicate' | 'link-new-window' | 'table-scope';
+export type FixKind = 'heading-h1' | 'heading-shift' | 'heading-empty' | 'id-reserved' | 'id-duplicate' | 'link-new-window' | 'table-scope';
 
 export interface FixChange {
   kind: FixKind;
@@ -18,6 +18,7 @@ export interface FixChange {
 
 const LABEL: Record<FixKind, (n: number) => string> = {
   'heading-h1': (n) => `본문의 1단계 제목(h1) ${n}개를 2단계(h2)로 바꿉니다 (페이지 제목이 h1).`,
+  'heading-shift': (n) => `본문 제목 ${n}개의 단계를 h2부터 시작하도록 한 단계씩 올립니다 (퍼블리싱 HTML이 h3부터 시작한 경우 — 서로의 단계 관계는 그대로).`,
   'heading-empty': (n) => `내용이 없는 제목 ${n}개를 지웁니다.`,
   'id-reserved': (n) => `공개 화면 틀이 쓰는 id·형식에 맞지 않는 id ${n}개 이름을 바꿉니다 (본문 안 #링크·aria 참조도 함께).`,
   'id-duplicate': (n) => `두 번째부터 겹치는 id ${n}개에 번호를 붙입니다 (첫 번째는 그대로).`,
@@ -64,6 +65,16 @@ const run = (html: string, serialize: boolean) => {
     } else if (h.tagName.toLowerCase() === 'h1') {
       renameTag(h, 'h2');
       bump('heading-h1');
+    }
+  }
+
+  // 제목 단계 맞추기 — 본문 제목이 h3 이하부터 시작하면(페이지 제목이 h1, 본문은 h2부터) 모두 같은 만큼 올린다
+  const headings = Array.from(body.querySelectorAll('h2,h3,h4,h5,h6'));
+  const top = Math.min(...headings.map((h) => Number(h.tagName[1])));
+  if (headings.length && top > 2) {
+    for (const h of headings) {
+      renameTag(h, `h${Number(h.tagName[1]) - (top - 2)}`);
+      bump('heading-shift');
     }
   }
 

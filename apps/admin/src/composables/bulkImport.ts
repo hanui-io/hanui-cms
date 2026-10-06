@@ -1,76 +1,198 @@
-import { PAGE_TITLE_MAX, normalizePagePath, validatePageCreate } from '@hanui-cms/api';
-import type { ParsedHtmlFile } from './htmlFile';
+import { MENU_LABEL_MAX, PAGE_TITLE_MAX, normalizePagePath, validatePageCreate } from '@hanui-cms/api';
+import { parseHtmlFile, type ParsedHtmlFile } from './htmlFile';
+import { parseDocument } from './htmlBody';
 
 /**
- * HTML 여러 개 한 번에 가져오기 — 퍼블리싱 결과(페이지마다 HTML 파일)를 고정 페이지 초안으로 만든다.
- * 파일마다 본문 영역만 가져오고(htmlFile), 제목·주소를 제안한다. 담당자가 표에서 고친 뒤 가져온다.
+ * 사이트 가져오기 — 퍼블리싱 폴더(HTML·이미지)를 고정 페이지 초안으로 옮긴다 (decisions.md 2026-10-06 · 사이트 가져오기).
+ * - 파일마다 본문 영역만 가져온다(htmlFile).
+ * - 묶음(섹션)을 알아낸다: data-cms-section → 왼쪽 메뉴(자기 링크가 있는 메뉴의 제목) → 현재 위치(breadcrumb) 둘째 단계.
+ *   묶음마다 주소 앞 경로를 한 번 정하고, 메뉴 분류로 만들 수 있다.
+ * - 같은 주소의 페이지가 있으면 본문을 업데이트한다(컨펌 후 수정본 다시 올리기).
  */
-export const BULK_MAX = 50;
+export const BULK_MAX = 100;
 /** 입력 요소가 이만큼 있으면 게시판·예약·회원 같은 기능 화면으로 보고 기본으로 빼 둔다 */
 export const FORM_SCREEN_MIN = 3;
+export const NO_SECTION = '묶음 없음';
 
-/** 제목 제안 — data-cms-title → <title>의 사이트 이름 앞부분 → 본문 첫 제목 → 파일 이름 */
-export const suggestTitle = (file: ParsedHtmlFile, fileName: string) => {
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
+const HTML_EXT = /\.html?$/i;
+const CSS_JS_EXT = /\.(css|scss|js)$/i;
+
+export interface PickedEntry {
+  file: File;
+  /** 폴더째 골랐으면 상대 경로 (예: 2000n-main/images/s1/a.png) */
+  path: string;
+}
+
+/** 고른 파일 나누기 — HTML·이미지·CSS/JS(가져오지 않음) */
+export const partitionFiles = (entries: PickedEntry[]) => {
+  const skipDir = /(^|\/)(node_modules|\.git|layout|include|inc)\//i;
+  return {
+    html: entries.filter((e) => HTML_EXT.test(e.path) && !skipDir.test(e.path)),
+    images: entries.filter((e) => IMAGE_EXT.test(e.path) && !/(^|\/)node_modules\//.test(e.path)),
+    styles: entries.filter((e) => CSS_JS_EXT.test(e.path) && !/(^|\/)node_modules\//.test(e.path)),
+  };
+};
+
+const textOf = (el: Element | null | undefined) => (el ? (el.textContent ?? '').replace(/\s+/g, ' ').trim() : '');
+const baseName = (href: string) => (href.split(/[?#]/)[0] ?? '').split('/').pop()?.toLowerCase() ?? '';
+const CHROME = 'header, footer, [id*="header" i], [class*="header" i], [id*="gnb" i], [class*="gnb" i], [id*="footer" i], [class*="footer" i]';
+
+export interface SectionInfo {
+  section: string | null;
+  /** 묶음 안 순서 (왼쪽 메뉴의 링크 순서) */
+  order: number | null;
+  /** 왼쪽 메뉴에서 이 페이지를 가리키는 링크 글자 — 제목 후보 */
+  menuLabel: string | null;
+}
+
+/** 묶음(섹션) 알아내기 */
+export const detectSection = (doc: Document, fileName: string): SectionInfo => {
+  const marked = doc.querySelector('[data-cms-section]');
+  const self = fileName.toLowerCase();
+  // 왼쪽 메뉴: 자기 파일을 가리키는 링크가 있는 목록 (헤더·주메뉴·푸터 밖)
+  const selfLinks = Array.from(doc.querySelectorAll('a[href]')).filter(
+    (a) => baseName(a.getAttribute('href')!) === self && !a.closest(CHROME) && !a.closest('[id*="breadcrumb" i], [class*="breadcrumb" i], [class*="location" i]')
+  );
+  const nav = selfLinks.map((a) => a.closest('nav, ul, ol')).find((n): n is Element => !!n && n.querySelectorAll('a').length > 1);
+  let section: string | null = marked ? marked.getAttribute('data-cms-section') || textOf(marked) || null : null;
+  let order: number | null = null;
+  let menuLabel: string | null = null;
+  if (nav) {
+    const links = Array.from(nav.querySelectorAll('a[href]'));
+    const mine = links.find((a) => baseName(a.getAttribute('href')!) === self)!;
+    order = links.indexOf(mine);
+    menuLabel = textOf(mine) || null;
+    if (!section) {
+      // 메뉴를 감싼 상자(3단계까지)에서 메뉴 밖의 첫 제목
+      for (let box: Element | null = nav.parentElement, n = 0; box && n < 3 && !section; box = box.parentElement, n++) {
+        // 메뉴보다 앞에 있는 제목만 (메뉴 아래 "고객센터 안내" 같은 상자 제목은 묶음 이름이 아님)
+        const heading = Array.from(box.querySelectorAll('h2, h3, strong')).find(
+          (h) => !nav.contains(h) && !h.closest(CHROME) && !!(h.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING)
+        );
+        if (heading) section = textOf(heading) || null;
+      }
+    }
+  }
+  if (!section) {
+    const crumb = doc.querySelector('[id*="breadcrumb" i], [class*="breadcrumb" i], [class*="location" i]');
+    const steps = crumb ? Array.from(crumb.querySelectorAll('a, span, li')).map(textOf).filter(Boolean) : [];
+    if (steps.length >= 3) section = steps[1]!;
+  }
+  return { section: section?.slice(0, MENU_LABEL_MAX) ?? null, order, menuLabel };
+};
+
+/** 제목 제안 — data-cms-title → 왼쪽 메뉴 링크 글자 → <title>의 사이트 이름 앞부분 → 본문 첫 제목 → 파일 이름 */
+export const suggestTitle = (file: ParsedHtmlFile, fileName: string, menuLabel: string | null = null) => {
   const fromDoc = file.docTitle?.split(/\s*[:|]\s*|\s+[-–—]\s+/)[0]?.trim();
-  const title = file.title || fromDoc || file.firstHeading || fileName.replace(/\.html?$/i, '');
+  const title = file.title || menuLabel || fromDoc || file.firstHeading || fileName.replace(HTML_EXT, '');
   return title.slice(0, PAGE_TITLE_MAX);
 };
 
-/** 주소 제안 — 앞 경로 + 파일 이름(영문 소문자·숫자·하이픈으로) */
-export const suggestPath = (fileName: string, prefix = '') => {
-  const base = fileName
-    .replace(/\.html?$/i, '')
+/** 주소 뒷부분 제안 — 파일 이름을 영문 소문자·숫자·하이픈으로 */
+export const suggestTail = (fileName: string) =>
+  fileName
+    .replace(HTML_EXT, '')
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  const head = normalizePagePath(prefix);
-  return normalizePagePath([head, base || 'page'].filter(Boolean).join('/'));
-};
+    .replace(/^-+|-+$/g, '') || 'page';
+
+/** 묶음 앞 경로 + 뒷부분 */
+export const joinPath = (prefix: string, tail: string) => normalizePagePath([normalizePagePath(prefix), normalizePagePath(tail)].filter(Boolean).join('/'));
 
 export interface BulkRow {
   fileName: string;
-  /** 폴더째 골랐으면 상대 경로 */
   filePath: string;
   parsed: ParsedHtmlFile;
+  section: string;
+  order: number | null;
   title: string;
-  path: string;
+  /** 주소 뒷부분 — 앞부분은 묶음이 정한다 */
+  tail: string;
   include: boolean;
-  /** 기본으로 빼 둔 이유 등 알림 */
+  /** 빼 둔 이유·알림 */
   notes: string[];
 }
 
-export const toBulkRow = (fileName: string, filePath: string, parsed: ParsedHtmlFile, prefix = ''): BulkRow => {
+export const toBulkRow = (fileName: string, filePath: string, text: string): BulkRow => {
+  const parsed = parseHtmlFile(text);
+  const info = detectSection(parseDocument(text), fileName);
   const notes: string[] = [];
   let include = true;
-  if (parsed.formCount >= FORM_SCREEN_MIN) {
+  if (/^index/i.test(fileName) || fileName.startsWith('!')) {
+    include = false;
+    notes.push('첫 화면·목록 파일로 보입니다 — 첫 화면은 CMS 홈이 그립니다.');
+  } else if (parsed.formCount >= FORM_SCREEN_MIN) {
     include = false;
     notes.push(`입력 요소 ${parsed.formCount}개 — 게시판·예약·회원 같은 기능 화면으로 보입니다(입력 요소는 저장할 때 지워짐). 게시판은 게시판관리에서 만드세요.`);
   } else if (parsed.formCount > 0) {
     notes.push(`입력 요소 ${parsed.formCount}개는 저장할 때 지워집니다.`);
   }
-  if (parsed.region === 'body') {
+  if (include && parsed.region === 'body') {
     include = false;
     notes.push('본문 영역(data-cms-body·.contents·main 등)을 찾지 못했습니다 — 헤더·메뉴·푸터가 섞일 수 있습니다.');
   }
-  if (!parsed.html.trim()) {
+  if (include && !parsed.html.trim()) {
     include = false;
     notes.push('본문이 비어 있습니다.');
   }
-  return { fileName, filePath, parsed, title: suggestTitle(parsed, fileName), path: suggestPath(fileName, prefix), include, notes };
+  return {
+    fileName,
+    filePath,
+    parsed,
+    section: info.section ?? NO_SECTION,
+    order: info.order,
+    title: suggestTitle(parsed, fileName, info.menuLabel),
+    tail: suggestTail(fileName),
+    include,
+    notes,
+  };
 };
 
-/** 가져오기 전 검사 — 행마다 오류 (주소 형식·사이트 예약 주소·제목, 기존 페이지·표 안 중복 주소) */
-export const validateBulkRows = (rows: BulkRow[], existingPaths: Set<string>) => {
-  const errors: Record<number, string> = {};
-  const seen = new Map<string, number>();
-  rows.forEach((row, i) => {
-    if (!row.include) return;
-    const e = validatePageCreate({ path: row.path, title: row.title, template: 'basic' });
-    const path = normalizePagePath(row.path);
-    if (e.path || e.title) errors[i] = (e.path ?? e.title)!;
-    else if (existingPaths.has(path)) errors[i] = '이미 있는 페이지 주소입니다. 다른 주소를 쓰거나 이 파일을 빼세요.';
-    else if (seen.has(path)) errors[i] = `${seen.get(path)! + 1}번째 파일과 주소가 같습니다.`;
-    seen.set(path, i);
-  });
-  return errors;
+export interface BulkGroup {
+  section: string;
+  rows: BulkRow[];
+}
+
+/** 묶음별로 — 처음 나온 순서, 묶음 안은 왼쪽 메뉴 순서(없으면 파일 이름 순) */
+export const groupRows = (rows: BulkRow[]): BulkGroup[] => {
+  const groups = new Map<string, BulkRow[]>();
+  for (const row of rows) groups.set(row.section, [...(groups.get(row.section) ?? []), row]);
+  return [...groups.entries()]
+    .sort((a, b) => (a[0] === NO_SECTION ? 1 : b[0] === NO_SECTION ? -1 : 0))
+    .map(([section, list]) => ({
+      section,
+      rows: [...list].sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.filePath.localeCompare(b.filePath)),
+    }));
+};
+
+export interface ExistingPage {
+  id: number;
+  status: string;
+}
+
+export interface RowCheck {
+  path: string;
+  /** new: 새로 만듦, update: 같은 주소 페이지의 본문을 바꿈 */
+  mode: 'new' | 'update';
+  error?: string;
+}
+
+/** 가져오기 전 검사 — 주소 형식·예약 주소·제목, 표 안 중복, 휴지통 주소. 같은 주소 페이지가 있으면 업데이트 */
+export const checkRows = (rows: BulkRow[], prefixOf: (section: string) => string, existing: Map<string, ExistingPage>) => {
+  const result = new Map<BulkRow, RowCheck>();
+  const seen = new Map<string, BulkRow>();
+  for (const row of rows) {
+    if (!row.include) continue;
+    const path = joinPath(prefixOf(row.section), row.tail);
+    const found = existing.get(path);
+    const check: RowCheck = { path, mode: found && found.status !== 'trashed' ? 'update' : 'new' };
+    const e = validatePageCreate({ path, title: row.title, template: 'basic' });
+    if (e.path || e.title) check.error = (e.path ?? e.title)!;
+    else if (found?.status === 'trashed') check.error = '휴지통에 같은 주소의 페이지가 있습니다. 복원하거나 다른 주소를 쓰세요.';
+    else if (seen.has(path)) check.error = `"${seen.get(path)!.fileName}"과(와) 주소가 같습니다.`;
+    seen.set(path, row);
+    result.set(row, check);
+  }
+  return result;
 };

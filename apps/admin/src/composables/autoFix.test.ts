@@ -43,4 +43,11 @@ describe('자동 고치기', () => {
     expect(html).toContain('<th scope="colgroup">값</th>');
     expect(html).toContain('<th scope="row">가</th>');
   });
+
+  it('본문이 h3부터 시작하면 모든 제목을 같은 만큼 올려 h2부터 시작하게 한다 (단계 관계 유지)', () => {
+    const { html, changes } = applyAutoFix('<h3 class="tit_square">연혁</h3><h4>2014년</h4><p>가</p><h3>조직도</h3>');
+    expect(html).toBe('<h2 class="tit_square">연혁</h2>\n<h3>2014년</h3>\n<p>가</p>\n<h2>조직도</h2>');
+    expect(changes).toEqual([{ kind: 'heading-shift', count: 3, label: expect.stringContaining('h2부터') }]);
+    expect(planAutoFix('<h2>가</h2><h4>나</h4>')).toEqual([]);
+  });
 });
