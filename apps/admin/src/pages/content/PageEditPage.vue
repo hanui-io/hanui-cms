@@ -27,6 +27,7 @@ import { useHtmlBody } from '../../composables/htmlBody';
 import AttachmentField from '../../components/AttachmentField.vue';
 import ContentCheckPanel from '../../components/ContentCheckPanel.vue';
 import BodyImagePanel from '../../components/BodyImagePanel.vue';
+import HtmlFileTransfer from '../../components/HtmlFileTransfer.vue';
 import { groupIssues } from '../../composables/issueGroups';
 import { importExternalImages } from '../../composables/imageImport';
 import { applyAutoFix, planAutoFix } from '../../composables/autoFix';
@@ -375,6 +376,13 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
         </p>
       </div>
 
+      <HtmlFileTransfer
+        v-if="!isTrashed"
+        v-model:html="form.bodyHtml"
+        :meta="page ? { kind: 'page', id: page.id, version: page.version } : null" :path="page?.path"
+        :dirty="dirty"
+        :disabled="!!busy"
+      />
       <BodyImagePanel v-if="!isTrashed" v-model:html="form.bodyHtml" :disabled="!!busy" />
       <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" :import-images="importImages" :fixes="fixPlan" @run="bodyAnalysis.flush()" @go="goIssue" @autofix="runAutoFix" />
 
