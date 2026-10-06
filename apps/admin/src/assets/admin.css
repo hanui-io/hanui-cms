@@ -363,6 +363,22 @@ html:has(.admin) {
   padding-bottom: var(--krds-gap-5);
   border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
 }
+.admin-check-fix {
+  width: 100%;
+  padding: var(--krds-padding-5);
+  border-radius: var(--krds-radius-medium2);
+  background-color: var(--krds-light-color-surface-gray-subtler);
+}
+.admin-check-fix:focus {
+  outline: 0.2rem solid var(--krds-light-color-border-primary);
+  outline-offset: 0.2rem;
+}
+.admin-check-fix-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--krds-gap-2);
+  margin-top: var(--krds-gap-3);
+}
 .admin-check-hint {
   color: var(--krds-light-color-text-subtle);
   font-size: var(--krds-pc-font-size-body-small);

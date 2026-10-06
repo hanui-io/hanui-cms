@@ -11,11 +11,14 @@ import { Badge, Button } from '@hanui/vue';
 import type { ContentIssue } from '@hanui-cms/api';
 import { groupIssues } from '../composables/issueGroups';
 import type { ImageImportResult } from '../composables/imageImport';
+import type { FixChange } from '../composables/autoFix';
 
 const props = defineProps<{
   issues: ContentIssue[];
   /** 외부 이미지 가져오기 — 부모가 본문을 바꾸고 결과를 돌려준다 */
   importImages?: (onProgress: (done: number, total: number) => void) => Promise<ImageImportResult>;
+  /** 자동 고치기로 고칠 수 있는 것 — 부모가 본문에서 계산한다 */
+  fixes?: FixChange[];
 }>();
 const groups = computed(() => groupIssues(props.issues));
 const externalCount = computed(() => props.issues.filter((i) => i.rule === 'image-external').length);
@@ -50,7 +53,27 @@ const runImport = async () => {
   resultRef.value?.focus();
 };
 const shown = defineModel<boolean>('shown', { required: true });
-const emit = defineEmits<{ go: [issue: ContentIssue]; run: [] }>();
+const emit = defineEmits<{ go: [issue: ContentIssue]; run: []; autofix: [] }>();
+
+// ---- 자동 고치기: 바꿀 것을 보여 주고 적용해야 바꾼다
+const fixOpen = ref(false);
+const fixDone = ref('');
+const fixRef = ref<HTMLElement | null>(null);
+const fixResultRef = ref<HTMLElement | null>(null);
+const openFix = async () => {
+  fixOpen.value = true;
+  fixDone.value = '';
+  await nextTick();
+  fixRef.value?.focus();
+};
+const applyFix = async () => {
+  const total = (props.fixes ?? []).reduce((n, f) => n + f.count, 0);
+  emit('autofix');
+  fixOpen.value = false;
+  fixDone.value = `자동으로 ${total}곳을 고쳤습니다. 결과를 확인하고 저장하세요.`;
+  await nextTick();
+  fixResultRef.value?.focus();
+};
 
 const panelRef = ref<HTMLElement | null>(null);
 const status = ref('');
@@ -82,6 +105,20 @@ const run = async () => {
       <p v-if="!issues.length && !importResult" class="admin-check-ok">
         기계적으로 확인할 수 있는 문제가 없습니다. 대체텍스트·링크 문구가 내용에 맞는지는 직접 확인하세요.
       </p>
+      <div v-if="(fixes && fixes.length) || fixDone" class="admin-check-import">
+        <Button v-if="fixes?.length && !fixOpen" size="small" variant="secondary" @click="openFix">자동 고치기 ({{ fixes.length }}가지)</Button>
+        <div v-if="fixOpen && fixes?.length" ref="fixRef" class="admin-check-fix" tabindex="-1" aria-labelledby="post-check-fix-title">
+          <p id="post-check-fix-title"><strong>다음을 자동으로 고칩니다.</strong> 의미를 판단해야 하는 항목(대체텍스트 내용·링크 문구·글자색·제목 단계)은 고치지 않습니다.</p>
+          <ul class="admin-check-failed">
+            <li v-for="f in fixes" :key="f.kind">{{ f.label }}</li>
+          </ul>
+          <div class="admin-check-fix-actions">
+            <Button size="small" variant="tertiary" @click="fixOpen = false">취소</Button>
+            <Button size="small" @click="applyFix">적용</Button>
+          </div>
+        </div>
+        <p v-if="fixDone" ref="fixResultRef" class="admin-check-import-result" tabindex="-1" role="status"><strong>{{ fixDone }}</strong></p>
+      </div>
       <div v-if="importImages && (externalCount || importResult)" class="admin-check-import">
         <Button v-if="externalCount" size="small" variant="primary" :disabled="importing" @click="runImport">
           {{ importing ? progress || '가져오는 중…' : `외부 이미지 ${externalCount}개 가져오기` }}

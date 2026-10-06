@@ -35,6 +35,7 @@ import ContentCheckPanel from '../../components/ContentCheckPanel.vue';
 import BodyImagePanel from '../../components/BodyImagePanel.vue';
 import { groupIssues } from '../../composables/issueGroups';
 import { importExternalImages } from '../../composables/imageImport';
+import { applyAutoFix, planAutoFix } from '../../composables/autoFix';
 import { useAttachments } from '../../composables/useAttachments';
 
 const props = defineProps<{ postId?: string }>();
@@ -159,6 +160,12 @@ const bodyAnalysis = useHtmlBody(computed(() => form.value.bodyHtml));
 const issues = computed<ContentIssue[]>(() => bodyAnalysis.issues.value);
 const blockingIssues = computed(() => issues.value.filter((i) => i.severity === 'error'));
 const blockingGroups = computed(() => groupIssues(blockingIssues.value));
+// 자동 고치기 — 검사 패널이 열려 있을 때만 계산한다
+const fixPlan = computed(() => (checkShown.value ? planAutoFix(form.value.bodyHtml) : []));
+const runAutoFix = () => {
+  form.value.bodyHtml = applyAutoFix(form.value.bodyHtml).html;
+  bodyAnalysis.flush();
+};
 // 외부 이미지 가져오기 — 본문 주소를 바꾸고 바로 다시 검사한다
 const importImages = async (onProgress: (done: number, total: number) => void) => {
   const result = await importExternalImages(form.value.bodyHtml, onProgress);
@@ -421,7 +428,7 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
       </div>
 
       <BodyImagePanel v-if="!isTrashed" v-model:html="form.bodyHtml" :disabled="!!busy" />
-      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" :import-images="importImages" @run="bodyAnalysis.flush()" @go="goIssue" />
+      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" :import-images="importImages" :fixes="fixPlan" @run="bodyAnalysis.flush()" @go="goIssue" @autofix="runAutoFix" />
 
       <AttachmentField v-model="fileItems" :disabled="isTrashed" :error="errors.attachments" @add="attachments.onAdd" />
 
