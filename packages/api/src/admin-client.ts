@@ -128,9 +128,11 @@ export const createAdminApi = (
     /** 휴지통에서 복원 — 초안으로 돌아가며 자동 재게시하지 않는다 */
     restorePost: (id: number, version: number) =>
       request<AdminPost>('POST', `/api/admin/posts/${id}/restore`, { version }),
-    /** 파일 업로드 (첨부·본문 이미지). 게시 전에는 로그인한 사용자만 열 수 있다 */
+    /** 파일 정보 (원래 이름·형식) — 없는 id는 빠진다 */
+    getFiles: (ids: string[]) => request<Attachment[]>('GET', `/api/admin/files?ids=${ids.map(encodeURIComponent).join(',')}`),
     /** 외부 이미지 가져오기 — 서버가 허용 도메인에서 내려받아 업로드 파일로 저장한다 */
     importImage: (url: string) => request<Attachment>('POST', '/api/admin/files/import', { url }),
+    /** 파일 업로드 (첨부·본문 이미지). 게시 전에는 로그인한 사용자만 열 수 있다 */
     uploadFile(file: File) {
       const form = new FormData();
       form.append('file', file);

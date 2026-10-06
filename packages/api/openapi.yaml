@@ -248,6 +248,23 @@ paths:
 
   # ------------------------------------------------------------------ 파일
   /api/admin/files:
+    get:
+      tags: [files]
+      summary: 파일 정보 조회 (본문 이미지 목록의 원래 파일 이름)
+      operationId: getFiles
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: 쉼표로 구분한 파일 id (100개까지). 없는 id는 결과에서 빠진다
+          schema: { type: string, maxLength: 4000 }
+      responses:
+        '200':
+          description: 파일 정보
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+        '401': { $ref: '#/components/responses/Error' }
     post:
       tags: [files]
       summary: 파일 업로드 (첨부·본문 이미지·로고)

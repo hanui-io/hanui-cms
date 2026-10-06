@@ -1059,6 +1059,12 @@ const server = createServer(async (req, res) => {
     }
   }
 
+  // ---- 파일 정보 조회 (본문 이미지 목록의 원래 파일 이름). 없는 id는 빼고 돌려준다
+  if (method === 'GET' && path === '/api/admin/files') {
+    const ids = (url.searchParams.get('ids') ?? '').split(',').map((id) => id.trim()).filter(Boolean).slice(0, 100);
+    return send(res, 200, ids.flatMap((id) => (files.has(id) ? [toAttachment(files.get(id)!)] : [])));
+  }
+
   // ---- 외부 이미지 가져오기 (기존 누리집 HTML 이전). 사이트 설정의 허용 도메인에서만, https만
   if (method === 'POST' && path === '/api/admin/files/import') {
     const body = await readJson(req);

@@ -296,6 +296,8 @@ describe('계약 테스트 — 관리자 API', () => {
     expect(imported.data).toMatchObject({ name: 'a.png', mimeType: 'image/png', size: PNG_BYTES.length });
     expect(imported.data.url).toMatch(/\/files\/im-/);
     await call('POST', '/api/admin/files/import', { url: `http://127.0.0.1:${IMAGE_PORT}/move` }, { expect: 201 });
+    const info = await call('GET', `/api/admin/files?ids=${imported.data.id},없는-id`, undefined, { expect: 200 });
+    expect(info.data).toEqual([imported.data]);
     const fake = await call('POST', '/api/admin/files/import', { url: `http://127.0.0.1:${IMAGE_PORT}/fake.png` }, { expect: 400 });
     expect(fake.data.message).toContain('PNG');
     await call('PUT', '/api/admin/settings', { ...rest, version: version + 1 }, { expect: 200 });

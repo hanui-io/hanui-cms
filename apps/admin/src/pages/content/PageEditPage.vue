@@ -26,6 +26,7 @@ import ContentEditor from '../../components/ContentEditor.vue';
 import { useHtmlBody } from '../../composables/htmlBody';
 import AttachmentField from '../../components/AttachmentField.vue';
 import ContentCheckPanel from '../../components/ContentCheckPanel.vue';
+import BodyImagePanel from '../../components/BodyImagePanel.vue';
 import { groupIssues } from '../../composables/issueGroups';
 import { importExternalImages } from '../../composables/imageImport';
 
@@ -367,6 +368,7 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
         </p>
       </div>
 
+      <BodyImagePanel v-if="!isTrashed" v-model:html="form.bodyHtml" :disabled="!!busy" />
       <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" :import-images="importImages" @run="bodyAnalysis.flush()" @go="goIssue" />
 
       <AttachmentField v-model="fileItems" :disabled="isTrashed" :error="errors.attachments" @add="attachments.onAdd" />

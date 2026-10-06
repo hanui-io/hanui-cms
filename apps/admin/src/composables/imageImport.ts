@@ -1,7 +1,7 @@
-import { ApiError, serializeChildren } from '@hanui-cms/api';
+import { ApiError } from '@hanui-cms/api';
 import { adminApi } from './useAuth';
-import { parseBody, parseDocument } from './htmlBody';
-import { formatHtml } from './formatHtml';
+import { parseBody } from './htmlBody';
+import { replaceSources } from './bodyImages';
 
 /**
  * 외부 이미지 한 번에 가져오기 — 기존 누리집 HTML을 옮길 때 남의 서버 이미지(https://…)를 업로드 파일로 바꾼다.
@@ -27,16 +27,6 @@ export interface ImageImportResult {
   failed: { src: string; message: string }[];
 }
 
-/** 본문의 img src를 바꾼다 (같은 주소는 모두) */
-export const replaceImageSources = (html: string, map: Map<string, string>) => {
-  const body = parseBody(html);
-  for (const img of Array.from(body.querySelectorAll('img'))) {
-    const next = map.get((img.getAttribute('src') ?? '').trim());
-    if (next) img.setAttribute('src', next);
-  }
-  return formatHtml(serializeChildren(body), parseDocument);
-};
-
 export const importExternalImages = async (
   html: string,
   onProgress: (done: number, total: number) => void,
@@ -55,5 +45,5 @@ export const importExternalImages = async (
     }
     onProgress(i + 1, sources.length);
   }
-  return { html: map.size ? replaceImageSources(html, map) : html, imported: map.size, failed };
+  return { html: replaceSources(html, map), imported: map.size, failed };
 };
