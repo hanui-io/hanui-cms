@@ -23,32 +23,68 @@ export const toHtmlFile = (html: string, meta: HtmlFileMeta, at = new Date()) =>
 export const htmlFileName = (meta: HtmlFileMeta, path?: string) =>
   meta.kind === 'page' && path ? `${path.replace(/\//g, '-')}.html` : `${meta.kind}-${meta.id}.html`;
 
+/**
+ * 본문 영역 찾기 — 퍼블리셔 HTML은 헤더·메뉴·푸터까지 들어 있다.
+ * 약속: 본문 영역에 `data-cms-body` 속성을 붙인다(docs/publishing-guide.md). 없으면 흔한 이름 순서로 찾는다.
+ */
+export const BODY_CANDIDATES = ['[data-cms-body]', '#contents', '.contents', '#content', '.content', 'main', 'article'];
+
 export interface ParsedHtmlFile {
   /** 본문으로 쓸 HTML */
   html: string;
   /** 첫 줄 표시 (없으면 null — 직접 만든 파일) */
   meta: HtmlFileMeta | null;
-  /** 전체 문서(<html>·<head>)였으면 true — body 안만 쓴다 */
+  /** 전체 문서(<html>·<head>)였으면 true */
   fullDocument: boolean;
   /** head 안 style·link(CSS)가 있었는지 — 본문에 쓰이지 않음을 알린다 */
   hadHeadStyles: boolean;
+  /** 본문을 가져온 영역 (예: '[data-cms-body]', '.contents'). 영역을 못 찾아 body 전체를 가져왔으면 'body' */
+  region: string;
+  /** data-cms-title로 표시한 제목 (없으면 null) */
+  title: string | null;
 }
 
+/** 주석(<?php ?> 포함)·스크립트는 본문에서 뺀다 — 저장할 때 서버도 지운다 */
+const stripNoise = (root: Element) => {
+  const walker = root.ownerDocument.createTreeWalker(root, 128 /* SHOW_COMMENT */);
+  const comments: Node[] = [];
+  while (walker.nextNode()) comments.push(walker.currentNode);
+  comments.forEach((c) => c.parentNode?.removeChild(c));
+  root.querySelectorAll('script, noscript, style, link').forEach((el) => el.remove());
+};
+
 export const parseHtmlFile = (text: string): ParsedHtmlFile => {
-  const source = text.replace(/^﻿/, '');
+  const source = text.replace(/^\uFEFF/, '');
   const m = MARK.exec(source);
   const meta = m ? { kind: m[1]!.toLowerCase() as HtmlFileMeta['kind'], id: Number(m[2]), version: Number(m[3]) } : null;
   const rest = m ? source.slice(m[0].length) : source;
   const fullDocument = /<(html|head|body)[\s>]/i.test(rest);
-  if (!fullDocument) return { html: formatHtml(rest.trim(), parseDocument), meta, fullDocument, hadHeadStyles: false };
-  const doc = parseDocument(rest);
+  const doc = parseDocument(fullDocument ? rest : `<!doctype html><html><body>${rest}</body></html>`);
   const hadHeadStyles = !!doc.head.querySelector('style, link[rel~="stylesheet"]');
-  return { html: formatHtml(doc.body.innerHTML.trim(), parseDocument), meta, fullDocument, hadHeadStyles };
+  const titleEl = doc.querySelector('[data-cms-title]');
+  const title = titleEl ? (titleEl.textContent ?? '').replace(/\s+/g, ' ').trim() || null : null;
+  // 조각 파일(본문만)은 그대로, 전체 문서·표시 있는 파일은 본문 영역만
+  const found = fullDocument || doc.querySelector('[data-cms-body]') ? BODY_CANDIDATES.find((sel) => doc.body.querySelector(sel)) : undefined;
+  const regionEl = found ? doc.body.querySelector(found)! : doc.body;
+  // 제목은 CMS가 그리므로 본문 안의 제목 표시 요소는 뺀다
+  if (titleEl && regionEl.contains(titleEl)) titleEl.remove();
+  stripNoise(regionEl);
+  return {
+    html: formatHtml(regionEl.innerHTML.trim(), parseDocument),
+    meta,
+    fullDocument,
+    hadHeadStyles,
+    region: found ?? 'body',
+    title,
+  };
 };
 
 /** 올리기 전에 알릴 것 — 비어 있으면 바로 바꿔도 된다 */
 export const uploadWarnings = (file: ParsedHtmlFile, current: HtmlFileMeta, dirty: boolean): string[] => {
   const warnings: string[] = [];
+  if (file.fullDocument && file.region === 'body') {
+    warnings.push('본문 영역 표시(data-cms-body)나 흔한 본문 이름(#contents·.contents·main 등)을 찾지 못해 <body> 전체를 가져옵니다. 헤더·메뉴·푸터가 섞일 수 있습니다.');
+  }
   if (file.meta && (file.meta.kind !== current.kind || file.meta.id !== current.id)) {
     warnings.push(`다른 ${file.meta.kind === 'page' ? '페이지' : '글'}(${file.meta.id}번)에서 내려받은 파일입니다.`);
   } else if (file.meta && file.meta.version !== current.version) {

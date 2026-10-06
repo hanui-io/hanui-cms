@@ -47,8 +47,9 @@ const apply = async (file: ParsedHtmlFile, name: string) => {
   emit('update:html', file.html);
   pending.value = null;
   const notes = [
-    file.fullDocument ? '전체 문서라 <body> 안만 썼습니다.' : '',
+    file.region !== 'body' ? `${file.region === '[data-cms-body]' ? '본문 영역 표시(data-cms-body)' : `"${file.region}" 영역`}만 가져왔습니다(헤더·메뉴·푸터 제외).` : '',
     file.hadHeadStyles ? '<head>의 CSS는 쓰지 않습니다(사이트 전용 CSS에 넣으세요).' : '',
+    file.title ? `파일의 제목 표시: "${file.title}"(제목 칸은 바꾸지 않았습니다).` : '',
   ].filter(Boolean);
   await announce(`${name} 파일로 본문을 바꿨습니다. ${notes.join(' ')} 확인한 뒤 저장하세요.`, true);
 };
