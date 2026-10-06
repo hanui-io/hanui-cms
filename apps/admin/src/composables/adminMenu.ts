@@ -27,7 +27,13 @@ export const adminMenu: AdminMenuItem[] = [
       { label: '글 작성', path: '/posts/new' },
     ],
   },
-  { label: '내용관리', path: '/pages' },
+  {
+    label: '내용관리',
+    children: [
+      { label: '페이지 목록', path: '/pages' },
+      { label: '페이지 추가', path: '/pages/new', roles: ['admin'] },
+    ],
+  },
   { label: '휴지통', path: '/trash' },
   { label: '메뉴설정', path: '/menus', roles: ['admin'] },
   { label: '환경설정', path: '/settings', roles: ['admin'] },

@@ -14,12 +14,14 @@ describe('filterMenu', () => {
       '  게시글 목록',
       '  글 작성',
       '내용관리',
+      '  페이지 목록',
       '휴지통',
     ]);
   });
   it('관리자에게는 모든 메뉴를 보인다', () => {
     const result = labels(filterMenu(adminMenu, 'admin'));
     expect(result).toContain('  게시판 추가');
+    expect(result).toContain('  페이지 추가');
     expect(result).toContain('계정관리');
   });
   it('하위가 모두 숨겨진 분류는 뺀다', () => {
