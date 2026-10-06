@@ -17,6 +17,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import type { Attachment, PageResult, PublicMenuNode, PublicPage, PublicSite, PublicPostDetail, PublicPostSummary } from '../types.ts';
 import type {
   AdminBoard,
@@ -41,7 +43,7 @@ import type {
 } from '../admin-types.ts';
 import { validateBoardInput } from '../board-validation.ts';
 import { validatePost } from '../post-validation.ts';
-import { checkFile, checkSignature, extensionOf } from '../file-policy.ts';
+import { MAX_FILE_SIZE, checkFile, checkSignature, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
 import { sanitizeHtml } from '../html-policy.ts';
 import { sameBodyHtml } from '../body-compare.ts';
@@ -476,6 +478,8 @@ const settings: AdminSiteSettings = {
   identifier: '',
   sns: [],
   contentStyle: 'limited',
+  // 개발용 예시 — 서울시 누리집 HTML 이전 시험용. 실제 기관은 납품 때 자기 누리집 도메인을 넣는다
+  imageImportDomains: ['seoul.go.kr'],
   version: 1,
   updatedAt: '2026-09-01T00:00:00.000Z',
   updatedBy: '김관리',
@@ -586,6 +590,84 @@ const toBoardInput = (body: Record<string, unknown>): AdminBoardInput => ({
   categories: Array.isArray(body.categories) ? body.categories.map((c) => String(c).trim()).filter(Boolean) : [],
 });
 
+// ---- 외부 이미지 가져오기 — 서버가 대신 요청하므로 내부망을 찌르는 요청(SSRF)을 막는다
+// 실제 백엔드: DNS 확인한 주소로 바로 연결(주소 고정 — DNS rebinding 방지), 프록시 없이, 응답 크기는 스트림 단계에서 제한
+/** 계약 테스트 전용 — 로컬 http 시험 서버에서 가져오기를 허용한다 */
+const allowLocalImport = process.env.MOCK_IMPORT_ALLOW_LOCAL === '1';
+const IMPORT_TIMEOUT_MS = 10000;
+const IMPORT_MAX_REDIRECTS = 3;
+const IMAGE_TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
+const isPrivateAddress = (ip: string) => {
+  if (isIP(ip) === 6) {
+    const v = ip.toLowerCase();
+    if (v.startsWith('::ffff:')) return isPrivateAddress(v.slice(7));
+    return v === '::1' || v === '::' || /^f[cd]/.test(v) || /^fe[89ab]/.test(v);
+  }
+  const [a, b] = ip.split('.').map(Number) as [number, number];
+  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+};
+const importDomainAllowed = (host: string) => settings.imageImportDomains.some((d) => host === d || host.endsWith(`.${d}`));
+
+const importImage = async (raw: string): Promise<{ file: Attachment } | { error: string }> => {
+  let target: URL;
+  try {
+    target = new URL(raw);
+  } catch {
+    return { error: '주소 형식이 올바르지 않습니다.' };
+  }
+  for (let hop = 0; hop <= IMPORT_MAX_REDIRECTS; hop++) {
+    if (target.protocol !== 'https:' && !(allowLocalImport && target.protocol === 'http:')) return { error: 'https 주소의 이미지만 가져올 수 있습니다.' };
+    if (target.username || target.password) return { error: '계정 정보가 든 주소는 가져올 수 없습니다.' };
+    const host = target.hostname.toLowerCase();
+    if (!importDomainAllowed(host)) return { error: `허용하지 않은 도메인(${host})입니다. 사이트 설정에서 가져올 도메인을 추가하세요.` };
+    let addresses: { address: string }[];
+    try {
+      addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+    } catch {
+      return { error: `도메인(${host})을 찾을 수 없습니다.` };
+    }
+    if (!allowLocalImport && addresses.some((a) => isPrivateAddress(a.address))) return { error: '내부망 주소의 이미지는 가져올 수 없습니다.' };
+
+    let res: Response;
+    try {
+      res = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(IMPORT_TIMEOUT_MS) });
+    } catch {
+      return { error: '원본 서버에 연결하지 못했습니다(응답 없음·시간 초과).' };
+    }
+    const location = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && location) {
+      // 이동한 주소도 같은 검사를 거친다
+      target = new URL(location, target);
+      continue;
+    }
+    if (!res.ok || !res.body) return { error: `원본 서버가 ${res.status}로 응답했습니다.` };
+
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_FILE_SIZE) {
+        await reader.cancel();
+        return { error: '이미지 하나는 20MB 이하만 가져올 수 있습니다.' };
+      }
+      chunks.push(Buffer.from(value));
+    }
+    const data = Buffer.concat(chunks);
+    // 파일 이름: 주소의 마지막 부분. 확장자가 없거나 이미지가 아니면 응답 형식으로 붙인다
+    let name = decodeURIComponent(target.pathname.split('/').pop() || 'image').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 100) || 'image';
+    const typeExt = IMAGE_TYPES[(res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()];
+    if (!['png', 'jpg', 'jpeg', 'webp'].includes(extensionOf(name)) && typeExt) name = `${name}.${typeExt}`;
+    const error = checkFile(name, size, ['image']) ?? checkSignature(name, new Uint8Array(data.subarray(0, 16)));
+    if (error) return { error };
+    return { file: storeFile(`im-${randomUUID()}`, name, data) };
+  }
+  return { error: '주소 이동(리다이렉트)이 너무 많습니다.' };
+};
+
 // ---- 본문 HTML: 저장할 때 정리, 게시할 때 검사 (화면과 같은 규칙)
 const parseDoc = (html: string) => parseHTML(html).document as unknown as Document;
 // 인라인 style은 기관 설정(contentStyle)을 따른다 — 설정을 바꿔도 이미 저장된 본문은 다음 저장 때 다시 정리된다
@@ -675,6 +757,7 @@ const AUDIT_RULES: { method: string; pattern: RegExp; action: (m: RegExpMatchArr
   { method: 'POST', pattern: /^\/api\/admin\/posts\/\d+\/(publish|unpublish|trash|restore)$/, action: (m) => `post.${m[1]}` as AuditAction, target: (_m, b) => titled('post', b) },
   { method: 'PUT', pattern: /^\/api\/admin\/pages\/\d+$/, action: () => 'page.save', target: (_m, b) => titled('page', b) },
   { method: 'POST', pattern: /^\/api\/admin\/pages\/\d+\/(publish|unpublish|trash|restore)$/, action: (m) => `page.${m[1]}` as AuditAction, target: (_m, b) => titled('page', b) },
+  { method: 'POST', pattern: /^\/api\/admin\/files\/import$/, action: () => 'file.import', target: (_m, b) => ({ type: 'file', id: String(b.id), label: String(b.name) }) },
   { method: 'POST', pattern: /^\/api\/admin\/files$/, action: () => 'file.upload', target: (_m, b) => ({ type: 'file', id: String(b.id), label: String(b.name) }) },
   { method: 'POST', pattern: /^\/api\/admin\/boards$/, action: () => 'board.create', target: (_m, b) => ({ type: 'board', id: String(b.key), label: `${b.name} (/board/${b.key})` }) },
   { method: 'PUT', pattern: /^\/api\/admin\/boards\/[\w-]+$/, action: () => 'board.update', target: (_m, b) => ({ type: 'board', id: String(b.key), label: `${b.name} (/board/${b.key})` }) },
@@ -976,6 +1059,13 @@ const server = createServer(async (req, res) => {
     }
   }
 
+  // ---- 외부 이미지 가져오기 (기존 누리집 HTML 이전). 사이트 설정의 허용 도메인에서만, https만
+  if (method === 'POST' && path === '/api/admin/files/import') {
+    const body = await readJson(req);
+    const result = await importImage(String(body.url ?? ''));
+    return 'error' in result ? send(res, 400, { message: result.error }) : send(res, 201, result.file);
+  }
+
   // ---- 파일 업로드 (콘텐츠 담당자·기관 관리자). 형식·용량은 서버에서 다시 확인한다
   if (method === 'POST' && path === '/api/admin/files') {
     let file: FormDataEntryValue | null = null;
@@ -1218,6 +1308,7 @@ const server = createServer(async (req, res) => {
           url: String((item as { url?: unknown }).url ?? '').trim(),
         })),
         contentStyle: body.contentStyle as SiteSettingsInput['contentStyle'],
+        imageImportDomains: (Array.isArray(body.imageImportDomains) ? body.imageImportDomains : []).map((d) => String(d).trim().toLowerCase()).filter(Boolean),
       };
       const fieldErrors = validateSettings(input);
       if (logoId && !logo) fieldErrors.logo = '로고 파일을 다시 올리세요.';

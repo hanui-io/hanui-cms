@@ -129,6 +129,8 @@ export const createAdminApi = (
     restorePost: (id: number, version: number) =>
       request<AdminPost>('POST', `/api/admin/posts/${id}/restore`, { version }),
     /** 파일 업로드 (첨부·본문 이미지). 게시 전에는 로그인한 사용자만 열 수 있다 */
+    /** 외부 이미지 가져오기 — 서버가 허용 도메인에서 내려받아 업로드 파일로 저장한다 */
+    importImage: (url: string) => request<Attachment>('POST', '/api/admin/files/import', { url }),
     uploadFile(file: File) {
       const form = new FormData();
       form.append('file', file);

@@ -36,6 +36,7 @@ info:
     - 본문 id는 형식(영문 시작, 영문·숫자·-·_)만 허용하고 예약 id(`__NUXT_DATA__`·`__nuxt`·`teleports`·`main-content` 등, `__`·`gnb-`·`mgnb-`·`lnb-` 접두어)는 지운다.
     - 로그인: 없는 아이디도 같은 해시 계산·같은 문구·같은 잠금 규칙. 계정 단위 잠금과 함께 IP 단위 제한. 세션 ID는 무작위.
     - 파일 공개 판정은 문자열 포함이 아니라 게시본-파일 참조 관계(본문 img src·a href, 첨부)로 한다. 업로드는 스트림 단계 크기 제한.
+    - 외부 이미지 가져오기(`/api/admin/files/import`)는 SSRF 방어: 허용 도메인 + DNS 확인 주소가 내부망이면 거부 + **확인한 주소로 직접 연결(DNS rebinding 방지)** + 리다이렉트마다 재검사 + 크기·시간 제한.
     - 공개 사이트에 CSP(`script-src 'self'` + nonce 등)와 보안 헤더를 둔다 — 정리기 우회 시 피해를 줄인다.
       `contentStyle: limited`이면 스타일 속성만 풀어 준다: `style-src-attr 'unsafe-inline'`(스크립트 규칙은 그대로). `strict`이면 풀지 않는다. 대상 브라우저의 `style-src-attr` 지원은 납품 전 확인.
 
@@ -264,6 +265,33 @@ paths:
       responses:
         '201':
           description: 업로드됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Attachment' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/files/import:
+    post:
+      tags: [files]
+      summary: 외부 이미지 가져오기 (기존 누리집 HTML 이전)
+      description: |
+        서버가 이미지를 내려받아 업로드 파일로 저장한다. 사이트 설정 `imageImportDomains`(하위 도메인 포함)의 https 주소만.
+        DNS로 확인한 주소가 내부망(사설·루프백·링크 로컬 등)이면 거부, 리다이렉트는 3번까지(이동한 주소도 같은 검사), 10초 제한,
+        PNG·JPG·WebP 20MB 이하 + 파일 내용(시그니처) 확인. 실패 사유는 400 message.
+      operationId: importImage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, maxLength: 2048 }
+      responses:
+        '201':
+          description: 가져옴
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Attachment' }
@@ -1216,7 +1244,7 @@ components:
     # ---------------- 사이트 설정
     SiteSettingsInput:
       type: object
-      required: [name, logo, address, phone, hours, fax, copyright, identifier, sns, contentStyle]
+      required: [name, logo, address, phone, hours, fax, copyright, identifier, sns, contentStyle, imageImportDomains]
       properties:
         name: { type: string, maxLength: 40 }
         logo:
@@ -1239,6 +1267,11 @@ components:
               kind: { type: string, enum: [instagram, youtube, sns-x, facebook, blog] }
               url: { type: string, format: uri }
         contentStyle: { $ref: '#/components/schemas/StyleMode' }
+        imageImportDomains:
+          type: array
+          maxItems: 10
+          description: 외부 이미지 가져오기 허용 도메인 (하위 도메인 포함, 예 seoul.go.kr)
+          items: { type: string, maxLength: 253 }
     StyleMode:
       type: string
       enum: [limited, strict]
@@ -1277,7 +1310,7 @@ components:
         action:
           type: string
           description: 'src/audit-labels.ts AUDIT_ACTIONS 키'
-          enum: [login, login.failed, login.locked, login.inactive, logout, password.change, account.create, account.update, account.reset-password, post.create, post.save, post.publish, post.unpublish, post.trash, post.restore, page.save, page.publish, page.unpublish, page.trash, page.restore, file.upload, board.create, board.update, menu.save, settings.save, access.denied]
+          enum: [login, login.failed, login.locked, login.inactive, logout, password.change, account.create, account.update, account.reset-password, post.create, post.save, post.publish, post.unpublish, post.trash, post.restore, page.save, page.publish, page.unpublish, page.trash, page.restore, file.upload, file.import, board.create, board.update, menu.save, settings.save, access.denied]
         target:
           type: object
           required: [type, label]

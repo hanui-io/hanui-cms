@@ -342,6 +342,45 @@ html:has(.admin) {
   text-decoration: underline;
 }
 
+.admin-check-group summary {
+  cursor: pointer;
+  text-decoration: underline;
+}
+.admin-check-group ol {
+  margin-top: var(--krds-gap-2);
+  padding-left: var(--krds-padding-6);
+  list-style: decimal;
+}
+.admin-check-group ol li {
+  display: list-item;
+}
+.admin-check-import {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--krds-gap-2);
+  margin-bottom: var(--krds-gap-5);
+  padding-bottom: var(--krds-gap-5);
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
+}
+.admin-check-hint {
+  color: var(--krds-light-color-text-subtle);
+  font-size: var(--krds-pc-font-size-body-small);
+}
+.admin-check-import-result:focus {
+  outline: 0.2rem solid var(--krds-light-color-border-primary);
+  outline-offset: 0.2rem;
+}
+.admin-check-failed {
+  margin-top: var(--krds-gap-2);
+  padding-left: var(--krds-padding-6);
+  list-style: disc;
+  font-size: var(--krds-pc-font-size-body-small);
+}
+.admin-check-src {
+  overflow-wrap: anywhere;
+}
+
 /* 게시 전 검사 항목으로 이동했을 때 잠깐 강조 */
 .admin-issue-flash {
   outline: 0.3rem solid var(--krds-light-color-border-warning, #c25700) !important;

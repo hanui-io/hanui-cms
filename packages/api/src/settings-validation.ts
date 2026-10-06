@@ -14,6 +14,9 @@ export const SNS_KINDS = {
 } as const;
 export type SnsKind = keyof typeof SNS_KINDS;
 export const SNS_MAX = 5;
+export const IMPORT_DOMAINS_MAX = 10;
+/** 도메인(예: seoul.go.kr) 또는 IPv4 */
+const DOMAIN = /^(?=.{1,253}$)(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}|\d{1,3}(?:\.\d{1,3}){3})$/;
 
 const PHONE = /^[0-9][0-9-]{6,18}[0-9]$/;
 const HTTPS_URL = /^https:\/\/[^\s]+$/i;
@@ -45,6 +48,12 @@ export const validateSettings = (input: SiteSettingsInput) => {
     if (value && !PHONE.test(value)) errors[key] = '숫자와 하이픈(-)으로 입력하세요. 예: 000-0000-0000';
   }
   if (input.contentStyle !== 'limited' && input.contentStyle !== 'strict') errors.contentStyle = '본문 style 정책을 선택하세요.';
+  const domains = input.imageImportDomains ?? [];
+  if (domains.length > IMPORT_DOMAINS_MAX) errors.imageImportDomains = `가져올 도메인은 ${IMPORT_DOMAINS_MAX}개까지 등록할 수 있습니다.`;
+  else {
+    const bad = domains.find((d) => !DOMAIN.test(d));
+    if (bad !== undefined) errors.imageImportDomains = `도메인 형식이 아닙니다: ${bad || '(빈 값)'}. 예: seoul.go.kr (https://·경로 없이)`;
+  }
   if (input.sns.length > SNS_MAX) errors.sns = `SNS는 ${SNS_MAX}개까지 등록할 수 있습니다.`;
   input.sns.forEach((sns, i) => {
     if (!(sns.kind in SNS_KINDS)) errors[`sns-${i}`] = 'SNS 종류를 선택하세요.';

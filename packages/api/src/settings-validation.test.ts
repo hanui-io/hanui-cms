@@ -12,6 +12,7 @@ const base = {
   identifier: '',
   sns: [],
   contentStyle: 'limited' as const,
+  imageImportDomains: ['seoul.go.kr'],
 };
 
 describe('validateSettings — 사이트 설정 검증', () => {
@@ -29,6 +30,10 @@ describe('validateSettings — 사이트 설정 검증', () => {
   it('본문 style 정책은 limited·strict만', () => {
     expect(validateSettings({ ...base, contentStyle: 'strict' })).toEqual({});
     expect(validateSettings({ ...base, contentStyle: 'any' as never }).contentStyle).toBe('본문 style 정책을 선택하세요.');
+  });
+  it('이미지 가져오기 도메인은 도메인 형식만 (https://·경로 없이)', () => {
+    expect(validateSettings({ ...base, imageImportDomains: [] })).toEqual({});
+    expect(validateSettings({ ...base, imageImportDomains: ['https://seoul.go.kr/x'] }).imageImportDomains).toContain('도메인 형식이 아닙니다');
   });
   it('SNS는 https 주소만, 5개까지', () => {
     expect(validateSettings({ ...base, sns: [{ kind: 'youtube', url: 'http://youtube.com/x' }] })).toEqual({

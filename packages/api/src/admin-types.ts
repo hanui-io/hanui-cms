@@ -227,6 +227,8 @@ export interface SiteSettingsInput {
   sns: { kind: SnsKind; url: string }[];
   /** 본문 인라인 style 정책 — limited: 허용 속성만 남김(기본), strict: 모두 지움 (decisions.md 2026-10-06) */
   contentStyle: 'limited' | 'strict';
+  /** 외부 이미지 가져오기를 허용하는 도메인 (하위 도메인 포함, 예: seoul.go.kr) — 기존 누리집 HTML 이전용 */
+  imageImportDomains: string[];
 }
 
 /** 본문 정리 규칙 (모든 역할이 조회) */

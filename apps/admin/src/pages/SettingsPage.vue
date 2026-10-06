@@ -7,9 +7,9 @@
  * - 푸터 바로가기·정책 링크(개인정보처리방침 강조)는 납품 구성 값이라 여기서 바꾸지 않는다.
  * - 오시는 길 페이지의 주소·대표전화와 다르면 알린다 (막지는 않는다).
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
-import { Button, FormField, Input, Select, Spinner } from '@hanui/vue';
+import { Button, FormField, Input, Select, Spinner, Textarea } from '@hanui/vue';
 import {
   ApiError,
   ApiValidationError,
@@ -55,11 +55,25 @@ const toInput = (s: AdminSiteSettings): SiteSettingsInput => ({
   identifier: s.identifier,
   sns: s.sns.map((x) => ({ ...x })),
   contentStyle: s.contentStyle,
+  imageImportDomains: [...s.imageImportDomains],
+});
+
+// 가져오기 허용 도메인 — 한 줄에 하나. 입력 중인 글자(빈 줄 등)는 그대로 두고 저장 값만 정리한다
+// (https://·경로를 붙여 넣어도 도메인만 남긴다)
+const domainsText = ref('');
+const toDomains = (text: string) =>
+  text
+    .split(/[\n,]/)
+    .map((line) => line.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''))
+    .filter(Boolean);
+watch(domainsText, (text) => {
+  if (form.value) form.value.imageImportDomains = toDomains(text);
 });
 
 const apply = (s: AdminSiteSettings) => {
   settings.value = s;
   form.value = toInput(s);
+  domainsText.value = s.imageImportDomains.join('\n');
   savedSnapshot.value = snapshot();
 };
 
@@ -167,6 +181,7 @@ const FIELD_LABEL: Record<string, string> = {
   identifier: '운영기관 식별 문구',
   sns: 'SNS',
   contentStyle: '본문 style 정책',
+  imageImportDomains: '외부 이미지 가져오기 도메인',
 };
 const errorSummaryRef = ref<HTMLElement | null>(null);
 const errorEntries = computed(() => Object.entries(errors.value));
@@ -387,6 +402,15 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
             바꾸면 이미 저장된 글·페이지는 다음에 저장할 때 새 규칙으로 정리됩니다.
           </p>
         </fieldset>
+        <FormField
+          id="settings-imageImportDomains"
+          label="외부 이미지 가져오기 허용 도메인"
+          hint="기존 누리집 HTML의 외부 이미지를 업로드 파일로 가져올 때 쓸 도메인. 한 줄에 하나, 하위 도메인 포함 (예: seoul.go.kr). 비우면 가져오기를 쓸 수 없습니다."
+          :status="fieldStatus('imageImportDomains')"
+          :message="errors.imageImportDomains"
+        >
+          <Textarea v-model="domainsText" />
+        </FormField>
       </section>
 
       <div class="admin-post-actions">

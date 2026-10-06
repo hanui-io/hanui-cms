@@ -7,6 +7,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -95,8 +96,23 @@ const call = async (method: string, path: string, body?: unknown, opts: { auth?:
 };
 
 let server: ChildProcess;
+let imageSource: Server;
+const IMAGE_PORT = 4998;
+/** PNG 머리 바이트 + 아무 내용 */
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
 beforeAll(async () => {
-  server = spawn(process.execPath, ['src/mock/server.ts'], { cwd: root, env: { ...process.env, MOCK_PORT: String(PORT) } });
+  // 외부 이미지 가져오기 시험용 원본 서버 (로컬 http — mock은 MOCK_IMPORT_ALLOW_LOCAL로 이 서버만 허용)
+  imageSource = createServer((req, res) => {
+    if (req.url === '/a.png') return res.writeHead(200, { 'Content-Type': 'image/png' }).end(PNG_BYTES);
+    if (req.url === '/move') return res.writeHead(302, { Location: '/a.png' }).end();
+    if (req.url === '/fake.png') return res.writeHead(200, { 'Content-Type': 'image/png' }).end('not an image');
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => imageSource.listen(IMAGE_PORT, '127.0.0.1', resolve));
+  server = spawn(process.execPath, ['src/mock/server.ts'], {
+    cwd: root,
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_IMPORT_ALLOW_LOCAL: '1' },
+  });
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('mock 서버가 뜨지 않았습니다')), 10000);
     server.stdout?.on('data', (chunk) => {
@@ -110,6 +126,7 @@ beforeAll(async () => {
 }, 15000);
 afterAll(() => {
   server?.kill();
+  imageSource?.close();
 });
 
 /** 계약의 모든 동작 */
@@ -263,6 +280,25 @@ describe('계약 테스트 — 관리자 API', () => {
     const { version, updatedAt: _u, updatedBy: _b, ...rest } = settings.data;
     await call('PUT', '/api/admin/settings', { ...rest, sns: [{ kind: 'blog', url: 'https://blog.example.com' }], version }, { expect: 200 });
     await call('PUT', '/api/admin/settings', { ...rest, phone: '대표번호', version: version + 1 }, { expect: 400 });
+  });
+
+  it('외부 이미지 가져오기 — 허용 도메인만, 이동 주소도 검사, 파일 내용 확인', async () => {
+    const settings = await call('GET', '/api/admin/settings', undefined, { expect: 200 });
+    const { version, updatedAt: _u, updatedBy: _b, ...rest } = settings.data;
+    // 허용 도메인 밖은 연결하기 전에 거부한다
+    const denied = await call('POST', '/api/admin/files/import', { url: `http://127.0.0.1:${IMAGE_PORT}/a.png` }, { expect: 400 });
+    expect(denied.data.message).toContain('허용하지 않은 도메인');
+    await call('POST', '/api/admin/files/import', { url: 'ftp://seoul.go.kr/a.png' }, { expect: 400 });
+    await call('POST', '/api/admin/files/import', { url: '아무 글자' }, { expect: 400 });
+
+    await call('PUT', '/api/admin/settings', { ...rest, imageImportDomains: ['127.0.0.1'], version }, { expect: 200 });
+    const imported = await call('POST', '/api/admin/files/import', { url: `http://127.0.0.1:${IMAGE_PORT}/a.png` }, { expect: 201 });
+    expect(imported.data).toMatchObject({ name: 'a.png', mimeType: 'image/png', size: PNG_BYTES.length });
+    expect(imported.data.url).toMatch(/\/files\/im-/);
+    await call('POST', '/api/admin/files/import', { url: `http://127.0.0.1:${IMAGE_PORT}/move` }, { expect: 201 });
+    const fake = await call('POST', '/api/admin/files/import', { url: `http://127.0.0.1:${IMAGE_PORT}/fake.png` }, { expect: 400 });
+    expect(fake.data.message).toContain('PNG');
+    await call('PUT', '/api/admin/settings', { ...rest, version: version + 1 }, { expect: 200 });
   });
 
   it('본문 style 정책 — limited는 허용 속성만 남기고, strict로 바꾸면 모두 지운다', async () => {

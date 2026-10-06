@@ -25,6 +25,7 @@ export const AUDIT_ACTIONS = {
   'page.trash': { label: '페이지 휴지통 이동', category: 'content' },
   'page.restore': { label: '페이지 복원', category: 'content' },
   'file.upload': { label: '파일 업로드', category: 'content' },
+  'file.import': { label: '외부 이미지 가져오기', category: 'content' },
   'board.create': { label: '게시판 추가', category: 'settings' },
   'board.update': { label: '게시판 수정', category: 'settings' },
   'menu.save': { label: '메뉴 설정 저장', category: 'settings' },

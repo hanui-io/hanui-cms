@@ -32,6 +32,8 @@ import ContentEditor from '../../components/ContentEditor.vue';
 import { useHtmlBody } from '../../composables/htmlBody';
 import AttachmentField from '../../components/AttachmentField.vue';
 import ContentCheckPanel from '../../components/ContentCheckPanel.vue';
+import { groupIssues } from '../../composables/issueGroups';
+import { importExternalImages } from '../../composables/imageImport';
 import { useAttachments } from '../../composables/useAttachments';
 
 const props = defineProps<{ postId?: string }>();
@@ -155,6 +157,14 @@ const checkShown = ref(false);
 const bodyAnalysis = useHtmlBody(computed(() => form.value.bodyHtml));
 const issues = computed<ContentIssue[]>(() => bodyAnalysis.issues.value);
 const blockingIssues = computed(() => issues.value.filter((i) => i.severity === 'error'));
+const blockingGroups = computed(() => groupIssues(blockingIssues.value));
+// 외부 이미지 가져오기 — 본문 주소를 바꾸고 바로 다시 검사한다
+const importImages = async (onProgress: (done: number, total: number) => void) => {
+  const result = await importExternalImages(form.value.bodyHtml, onProgress);
+  form.value.bodyHtml = result.html;
+  bodyAnalysis.flush();
+  return result;
+};
 const goIssue = (issue: ContentIssue) => editorRef.value?.focusIssue(issue);
 
 const validate = (mode: 'draft' | 'publish') => {
@@ -335,8 +345,9 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
             <a :href="`#post-${field}`" @click.prevent="focusField(field)">{{ FIELD_LABEL[field] }}: {{ errors[field] }}</a>
           </li>
           <template v-if="errors.body && checkShown">
-            <li v-for="(issue, i) in blockingIssues" :key="`issue-${i}`">
-              <a href="#post-body" @click.prevent="goIssue(issue)">본문 – {{ issue.message }}</a>
+            <!-- 같은 종류가 여러 개면 한 줄로 (항목별 목록은 게시 전 검사에서) -->
+            <li v-for="(group, i) in blockingGroups" :key="`issue-${i}`">
+              <a href="#post-body" @click.prevent="goIssue(group.items[0]!)">본문 – {{ group.label }}</a>
             </li>
           </template>
         </ul>
@@ -408,7 +419,7 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
         <p v-else id="post-body-hint" class="form-hint">게시할 때 필수입니다. 초안은 본문 없이 저장할 수 있습니다.</p>
       </div>
 
-      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" @run="bodyAnalysis.flush()" @go="goIssue" />
+      <ContentCheckPanel v-if="!isTrashed" v-model:shown="checkShown" :issues="issues" :import-images="importImages" @run="bodyAnalysis.flush()" @go="goIssue" />
 
       <AttachmentField v-model="fileItems" :disabled="isTrashed" :error="errors.attachments" @add="attachments.onAdd" />
 
