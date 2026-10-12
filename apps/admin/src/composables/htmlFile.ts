@@ -1,4 +1,4 @@
-import { parseDocument } from './htmlBody';
+import { parseDocument } from './dom';
 import { formatHtml } from './formatHtml';
 
 /**

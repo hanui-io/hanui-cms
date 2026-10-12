@@ -87,6 +87,8 @@ export interface PublicSite {
   copyright: string;
   identifier?: string;
   sns: { label: string; href: string; icon: 'instagram' | 'youtube' | 'sns-x' | 'facebook' | 'blog' }[];
+  /** 사이트 본문 CSS 주소 (관리자가 올린 CSS, 버전 포함). 없으면 빠진다 */
+  siteCssUrl?: string;
 }
 
 export interface PageResult<T> {

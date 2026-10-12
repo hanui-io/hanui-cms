@@ -47,7 +47,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/trash', component: () => import('../pages/TrashPage.vue'), meta: { title: '휴지통' } },
   { path: '/pages', component: () => import('../pages/content/PageListPage.vue'), meta: { title: '페이지 목록' } },
   { path: '/pages/new', component: () => import('../pages/content/PageCreatePage.vue'), meta: { title: '페이지 추가', roles: ['admin'] } },
-  { path: '/pages/import', component: () => import('../pages/content/PageImportPage.vue'), meta: { title: '사이트 가져오기', roles: ['admin'] } },
+  { path: '/pages/import', component: () => import('../pages/content/PageImportPage.vue'), meta: { title: '파일 올리기', roles: ['admin'] } },
   {
     path: '/pages/:pageId/edit',
     component: () => import('../pages/content/PageEditPage.vue'),
@@ -62,6 +62,7 @@ export const routes: RouteRecordRaw[] = [
   },
   { path: '/menus', component: () => import('../pages/MenuSettingsPage.vue'), meta: { title: '메뉴 설정', roles: ['admin'] } },
   { path: '/settings', component: () => import('../pages/SettingsPage.vue'), meta: { title: '사이트 설정', roles: ['admin'] } },
+  { path: '/site-css', component: () => import('../pages/SiteCssPage.vue'), meta: { title: '본문 CSS', roles: ['admin'] } },
   { path: '/users', component: () => import('../pages/users/UserListPage.vue'), meta: { title: '계정 목록', roles: ['admin'] } },
   { path: '/audit', component: () => import('../pages/AuditPage.vue'), meta: { title: '변경 기록', roles: ['admin'] } },
   { path: '/account', component: () => import('../pages/AccountPage.vue'), meta: { title: '내 계정' } },

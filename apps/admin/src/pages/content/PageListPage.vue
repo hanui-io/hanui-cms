@@ -71,7 +71,7 @@ const rowsOf = (group: PageGroup): TableRow[] =>
     <div class="admin-page-head">
       <h1 class="admin-page-title">페이지 목록</h1>
       <span v-if="isAdmin" class="admin-page-head-actions">
-        <Button href="/pages/import" size="medium" variant="secondary">사이트 가져오기</Button>
+        <Button href="/pages/import" size="medium" variant="secondary">파일 올리기</Button>
         <Button href="/pages/new" size="medium">페이지 추가</Button>
       </span>
     </div>

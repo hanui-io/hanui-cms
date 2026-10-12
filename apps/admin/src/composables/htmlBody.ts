@@ -7,8 +7,8 @@ import { contentStyle } from './contentPolicy';
  * 서버(mock)와 같은 규칙(html-policy·content-check)을 브라우저 DOMParser로 돌린다.
  * 입력할 때마다 계산하지 않도록 잠깐 기다렸다가(250ms) 계산한다.
  */
-export const parseDocument = (html: string) => new DOMParser().parseFromString(html, 'text/html');
-export const parseBody = (html: string) => parseDocument(`<!doctype html><html><body>${html}</body></html>`).body;
+import { parseBody, parseDocument } from './dom';
+export { parseBody, parseDocument } from './dom';
 
 /**
  * 간편 편집기(Tiptap)가 그대로 다룰 수 있는 HTML인지 — 아니면 간편 편집으로 열 때 구조가 사라진다.

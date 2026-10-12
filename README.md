@@ -26,7 +26,7 @@ pnpm install
 pnpm mock          # http://localhost:4010 — 넣은 데이터는 packages/api/.mock-data에 저장돼 껐다 켜도 남음 (처음 상태로: pnpm mock:reset)
 pnpm dev:public    # http://localhost:3300 (3000은 다른 프로젝트가 사용)
 # 기관 테마로 보기: NUXT_PUBLIC_THEME=2000n pnpm dev:public  (기본 krds / 2000n = KRDS+기관 로고·푸터 링크 / 2000n-custom = 완전 기관 테마)
-# 퍼블리싱 원본 CSS → 사이트 본문 CSS: pnpm site-css <원본.css> --rem-base 15 --strip .contents  (packages/site-config/src/site.css)
+# HTML·CSS·이미지 올리기 → 관리자 > 내용관리 > 파일 올리기, 또는 터미널: pnpm cms:upload <폴더> [--dry-run] [--publish]
 pnpm dev:admin     # http://localhost:3400  관리자 — mock 계정 admin / admin1234! (기관 관리자), editor / editor1234! (콘텐츠 담당자)
 ```
 

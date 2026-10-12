@@ -27,10 +27,13 @@ export const AUDIT_ACTIONS = {
   'page.restore': { label: '페이지 복원', category: 'content' },
   'file.upload': { label: '파일 업로드', category: 'content' },
   'file.import': { label: '외부 이미지 가져오기', category: 'content' },
+  'file.replace': { label: '이미지 교체', category: 'content' },
   'board.create': { label: '게시판 추가', category: 'settings' },
   'board.update': { label: '게시판 수정', category: 'settings' },
   'menu.save': { label: '메뉴 설정 저장', category: 'settings' },
   'settings.save': { label: '사이트 설정 저장', category: 'settings' },
+  'site-css.save': { label: '본문 CSS 올리기', category: 'settings' },
+  'site-css.restore': { label: '본문 CSS 되돌리기', category: 'settings' },
   'access.denied': { label: '권한 없는 요청', category: 'denied' },
 } as const;
 

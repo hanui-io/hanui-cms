@@ -30,6 +30,10 @@ import type {
   AuditEvent,
   AdminSiteSettings,
   SiteSettingsInput,
+  AdminSiteCss,
+  SiteCssInput,
+  SiteCssHistoryItem,
+  SiteImage,
   AdminMenuGroup,
   AdminMenuItem,
   MenuTargetInfo,
@@ -55,6 +59,7 @@ import { validateMenu } from '../menu-validation.ts';
 import { SNS_KINDS, validateSettings, type SnsKind } from '../settings-validation.ts';
 import { checkPassword, validateAccount } from '../account-policy.ts';
 import { AUDIT_ACTIONS, type AuditAction, type AuditCategory } from '../audit-labels.ts';
+import { SITE_CSS_MAX_BYTES, SITE_CSS_MAX_FILES, SITE_CSS_REM_RANGE, SITE_CSS_WRAPPER_PATTERN, convertSiteCss, type SiteCssResult } from '../site-css.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
 
@@ -65,10 +70,10 @@ const DATA_DIR = process.env.MOCK_DATA_DIR ? join(process.cwd(), process.env.MOC
 const FILES_DIR = DATA_DIR ? join(DATA_DIR, 'files') : null;
 if (FILES_DIR) mkdirSync(FILES_DIR, { recursive: true });
 /** 올린 파일의 내용은 바로 디스크에 (state.json에는 정보만) */
-const persistFile = (file: { id: string; data: Buffer }) => {
+const persistFile = (file: { id: string; data: Buffer }, overwrite = false) => {
   if (!FILES_DIR) return;
   const target = join(FILES_DIR, file.id);
-  if (!existsSync(target)) writeFileSync(target, file.data);
+  if (overwrite || !existsSync(target)) writeFileSync(target, file.data);
 };
 
 // ---------------------------------------------------------------- 데이터
@@ -206,7 +211,10 @@ const MIME: Record<string, string> = {
 };
 const fileUrl = (id: string) => `http://localhost:${PORT}/files/${id}`;
 const toAttachment = ({ data: _d, ...file }: StoredFile): Attachment => file;
-const storeFile = (id: string, name: string, data: Buffer, size = data.length): Attachment => {
+/** 파일 이름만 (브라우저 폴더 고르기는 "폴더/하위/파일"로 보낸다) */
+const baseName = (name: string) => name.split(/[\\/]/).pop() || name;
+const storeFile = (id: string, rawName: string, data: Buffer, size = data.length): Attachment => {
+  const name = baseName(rawName);
   const file: StoredFile = { id, name, size, mimeType: MIME[extensionOf(name)] ?? 'application/octet-stream', url: fileUrl(id), data };
   files.set(id, file);
   persistFile(file);
@@ -223,9 +231,9 @@ const makeAttachments = (id: number): Attachment[] =>
     : [];
 
 const sampleHtml = (title: string) =>
-  `<h2>안내 개요</h2><p>${title}에 관한 내용을 알려드립니다. 자세한 사항은 아래를 확인해 주시기 바랍니다.</p>` +
+  `<h3>안내 개요</h3><p>${title}에 관한 내용을 알려드립니다. 자세한 사항은 아래를 확인해 주시기 바랍니다.</p>` +
   `<ul><li><p>대상: 기관 누리집 이용자</p></li><li><p>기간: 2026년 10월 1일 ~ 10월 31일</p></li></ul>` +
-  `<h2>문의</h2><p>담당 부서로 연락해 주시기 바랍니다.</p>`;
+  `<h3>문의</h3><p>담당 부서로 연락해 주시기 바랍니다.</p>`;
 
 const posts: MockPost[] = [];
 let seq = 1;
@@ -277,8 +285,8 @@ const pageSeed: { path: string; template: PageTemplate; protected: boolean; titl
     protected: true,
     title: '기관 소개',
     html:
-      '<h2>설립 목적</h2><p>한울진흥원(가상)은 지역 산업과 주민 생활의 질을 높이기 위해 설립된 가상의 공공기관입니다.</p>' +
-      '<h2>주요 기능</h2><ul><li><p>지역 산업 육성 사업 운영</p></li><li><p>주민 교육·참여 프로그램 운영</p></li><li><p>정책 연구와 정보 제공</p></li></ul>',
+      '<h3>설립 목적</h3><p>한울진흥원(가상)은 지역 산업과 주민 생활의 질을 높이기 위해 설립된 가상의 공공기관입니다.</p>' +
+      '<h3>주요 기능</h3><ul><li><p>지역 산업 육성 사업 운영</p></li><li><p>주민 교육·참여 프로그램 운영</p></li><li><p>정책 연구와 정보 제공</p></li></ul>',
   },
   {
     path: 'about/location',
@@ -287,8 +295,8 @@ const pageSeed: { path: string; template: PageTemplate; protected: boolean; titl
     title: '오시는 길',
     fields: { address: '(00000) 가상시 예시로 123 한울진흥원', phone: '000-0000-0000', mapUrl: 'https://map.example.com/place/hanul' },
     html:
-      '<h2>대중교통</h2><ul><li><p>버스: 가상시청 정류장 하차 후 도보 5분</p></li><li><p>지하철: 예시역 2번 출구에서 도보 10분</p></li></ul>' +
-      '<h2>주차</h2><p>방문객 주차장은 본관 뒤편에 있습니다. 공간이 좁으니 대중교통 이용을 권장합니다.</p>',
+      '<h3>대중교통</h3><ul><li><p>버스: 가상시청 정류장 하차 후 도보 5분</p></li><li><p>지하철: 예시역 2번 출구에서 도보 10분</p></li></ul>' +
+      '<h3>주차</h3><p>방문객 주차장은 본관 뒤편에 있습니다. 공간이 좁으니 대중교통 이용을 권장합니다.</p>',
   },
   {
     path: 'business',
@@ -302,14 +310,14 @@ const pageSeed: { path: string; template: PageTemplate; protected: boolean; titl
     template: 'basic',
     protected: false,
     title: '창업 지원 사업',
-    html: '<h2>사업 개요</h2><p>지역 예비 창업자에게 공간과 교육을 지원합니다.</p><h2>지원 대상</h2><p>가상시에 거주하는 예비 창업자</p>',
+    html: '<h3>사업 개요</h3><p>지역 예비 창업자에게 공간과 교육을 지원합니다.</p><h3>지원 대상</h3><p>가상시에 거주하는 예비 창업자</p>',
   },
   {
     path: 'business/education',
     template: 'basic',
     protected: false,
     title: '주민 교육 프로그램',
-    html: '<h2>사업 개요</h2><p>주민을 위한 디지털 활용 교육을 운영합니다.</p>',
+    html: '<h3>사업 개요</h3><p>주민을 위한 디지털 활용 교육을 운영합니다.</p>',
   },
   {
     path: 'business/archive',
@@ -326,14 +334,14 @@ const pageSeed: { path: string; template: PageTemplate; protected: boolean; titl
     title: '개인정보처리방침',
     html:
       '<p>이 내용은 시연용 예시입니다. 실제 납품 때는 기관이 제공하고 확인한 처리방침으로 바꿉니다.</p>' +
-      '<h2>개인정보의 처리 목적</h2><p>한울진흥원(가상)은 민원 처리를 위해 필요한 최소한의 개인정보를 처리합니다.</p>',
+      '<h3>개인정보의 처리 목적</h3><p>한울진흥원(가상)은 민원 처리를 위해 필요한 최소한의 개인정보를 처리합니다.</p>',
   },
   {
     path: 'policy/copyright',
     template: 'basic',
     protected: true,
     title: '저작권 정책',
-    html: '<p>이 내용은 시연용 예시입니다.</p><h2>저작물 이용 안내</h2><p>누리집의 저작물은 출처를 밝히고 비영리 목적으로 이용할 수 있습니다.</p>',
+    html: '<p>이 내용은 시연용 예시입니다.</p><h3>저작물 이용 안내</h3><p>누리집의 저작물은 출처를 밝히고 비영리 목적으로 이용할 수 있습니다.</p>',
   },
 ];
 
@@ -517,6 +525,91 @@ const settings: AdminSiteSettings = {
   updatedBy: '김관리',
 };
 
+// ---- 사이트 본문 CSS — 올린 원본(input)을 두고, 저장·되돌리기 때 변환한 결과(result)를 공개 CSS로 내보낸다
+interface SiteCssVersion {
+  input: SiteCssInput;
+  /** 저장할 때 센 규칙 수 (기록 목록을 그릴 때 다시 변환하지 않게) */
+  rules: number;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+const siteCss: { current: SiteCssVersion; history: SiteCssVersion[] } = {
+  current: { input: { sources: [], remBase: 16, wrapper: '', assets: {} }, rules: 0, version: 1, updatedAt: '2026-09-01T00:00:00.000Z', updatedBy: '김관리' },
+  history: [],
+};
+const SITE_CSS_HISTORY_MAX = 10;
+const convertSiteCssInput = (input: SiteCssInput): SiteCssResult =>
+  convertSiteCss(input.sources, {
+    remBase: input.remBase,
+    textBase: input.textBase,
+    wrapper: input.wrapper,
+    // CSS 파일과 같은 서버 주소라 상대 경로로 둔다
+    assetUrl: (name) => (input.assets[name] && files.has(input.assets[name]) ? `/files/${input.assets[name]}` : null),
+  });
+let siteCssResult = convertSiteCssInput(siteCss.current.input);
+const siteCssUrl = () => (siteCss.current.input.sources.length ? `http://localhost:${PORT}/api/public/site-css?v=${siteCss.current.version}` : undefined);
+const toHistoryItem = (v: SiteCssVersion): SiteCssHistoryItem => ({
+  version: v.version,
+  sources: v.input.sources.map((f) => f.name),
+  rules: v.rules,
+  updatedAt: v.updatedAt,
+  updatedBy: v.updatedBy,
+});
+const toAdminSiteCss = (): AdminSiteCss => {
+  const url = siteCssUrl();
+  const { current } = siteCss;
+  return {
+    ...(url ? { url } : {}),
+    sources: current.input.sources.map((f) => f.name),
+    files: current.input.sources.map((f) => ({ ...f })),
+    assets: { ...current.input.assets },
+    remBase: current.input.remBase,
+    ...(current.input.textBase ? { textBase: current.input.textBase } : {}),
+    wrapper: current.input.wrapper,
+    rules: siteCssResult.rules,
+    missingImages: siteCssResult.missingImages,
+    removed: siteCssResult.removed,
+    classes: siteCssResult.classes,
+    version: current.version,
+    updatedAt: current.updatedAt,
+    updatedBy: current.updatedBy,
+    history: siteCss.history.map(toHistoryItem),
+  };
+};
+/** 새 버전으로 바꾸고 이전 것은 기록에 (최근 것 먼저) */
+const replaceSiteCss = (input: SiteCssInput, by: string) => {
+  siteCss.history.unshift(siteCss.current);
+  siteCss.history.splice(SITE_CSS_HISTORY_MAX);
+  siteCssResult = convertSiteCssInput(input);
+  siteCss.current = { input, rules: siteCssResult.rules, version: siteCss.current.version + 1, updatedAt: new Date().toISOString(), updatedBy: by };
+};
+/** 올린 내용 확인 — 형식·개수·용량·rem 기준·감싸개 */
+const readSiteCssInput = (body: Record<string, unknown>): { input?: SiteCssInput; error?: string } => {
+  const sources = Array.isArray(body.sources) ? body.sources : null;
+  if (!sources) return { error: 'CSS 파일 목록이 없습니다.' };
+  if (sources.length > SITE_CSS_MAX_FILES) return { error: `CSS 파일은 한 번에 ${SITE_CSS_MAX_FILES}개까지 올릴 수 있습니다.` };
+  const list = sources.map((f) => ({ name: String((f as { name?: unknown }).name ?? ''), css: String((f as { css?: unknown }).css ?? '') }));
+  if (list.some((f) => !/\.css$/i.test(f.name) || f.name.length > 200 || /[\\/]/.test(f.name))) return { error: '.css 파일 이름(200자 이하, 경로 없이)만 올릴 수 있습니다.' };
+  if (new Set(list.map((f) => f.name)).size !== list.length) return { error: '이름이 같은 CSS 파일이 있습니다. 이름을 바꾸거나 하나만 고르세요.' };
+  if (list.reduce((n, f) => n + Buffer.byteLength(f.css), 0) > SITE_CSS_MAX_BYTES) return { error: 'CSS 합계가 1MB를 넘습니다. 본문에 쓰는 CSS만 올리세요.' };
+  const remBase = Number(body.remBase);
+  if (!(remBase >= SITE_CSS_REM_RANGE[0] && remBase <= SITE_CSS_REM_RANGE[1])) return { error: `rem 기준은 ${SITE_CSS_REM_RANGE[0]}~${SITE_CSS_REM_RANGE[1]}px로 넣으세요.` };
+  const textBase = body.textBase === undefined || body.textBase === null ? undefined : Number(body.textBase);
+  if (textBase !== undefined && !(textBase >= SITE_CSS_REM_RANGE[0] && textBase <= SITE_CSS_REM_RANGE[1])) return { error: `본문 글자 크기는 ${SITE_CSS_REM_RANGE[0]}~${SITE_CSS_REM_RANGE[1]}px로 넣으세요.` };
+  const wrapper = String(body.wrapper ?? '').trim();
+  if (wrapper && !SITE_CSS_WRAPPER_PATTERN.test(wrapper)) return { error: '본문 감싸개는 .contents나 #content처럼 클래스·id 하나로 넣으세요.' };
+  // 이미지 짝은 CSS가 실제로 쓰는 이름 + 이미지 파일만 남긴다 — 다른 파일(비공개 첨부 등)을 이 경로로 공개하지 못하게
+  const used = new Set(convertSiteCss(list, { remBase, wrapper, assetUrl: () => null }).images);
+  const assets: Record<string, string> = {};
+  for (const [name, id] of Object.entries((body.assets as Record<string, unknown>) ?? {})) {
+    const file = files.get(String(id));
+    if (used.has(name) && file?.mimeType.startsWith('image/')) assets[name] = file.id;
+  }
+  return { input: { sources: list, remBase, ...(textBase !== undefined ? { textBase } : {}), wrapper, assets } };
+};
+const usedBySiteCss = (id: string) => Object.values(siteCss.current.input.assets).includes(id);
+
 const toPublicSite = (): PublicSite => ({
   name: settings.name,
   ...(settings.logo ? { logoSrc: settings.logo.url } : {}),
@@ -528,6 +621,7 @@ const toPublicSite = (): PublicSite => ({
   copyright: settings.copyright,
   ...(settings.identifier ? { identifier: settings.identifier } : {}),
   sns: settings.sns.map((s) => ({ label: SNS_KINDS[s.kind], href: s.url, icon: s.kind })),
+  ...(siteCssUrl() ? { siteCssUrl: siteCssUrl() } : {}),
 });
 
 const withCount = (b: Omit<AdminBoard, 'postCount'>): AdminBoard => ({
@@ -733,8 +827,33 @@ const usesFile = (content: { attachments: Attachment[]; bodyHtml: string }, id: 
   content.attachments.some((f) => f.id === id) || fileRefs(content.bodyHtml).includes(id);
 const isPublicFile = (id: string) =>
   settings.logo?.id === id ||
+  usedBySiteCss(id) ||
   posts.some((p) => p.status === 'published' && p.published && usesFile(p.published, id)) ||
   pages.some((p) => isLivePage(p) && usesFile(p.published!, id));
+
+/** 사이트에서 쓰는 이미지 파일과 쓰는 곳 — 편집본·공개본 본문, 본문 CSS, 로고 */
+const listSiteImages = (): SiteImage[] => {
+  const uses = new Map<string, SiteImage['usedBy']>();
+  const add = (id: string, use: SiteImage['usedBy'][number]) => {
+    const list = uses.get(id) ?? [];
+    if (!list.some((u) => u.kind === use.kind && u.id === use.id)) list.push(use);
+    uses.set(id, list);
+  };
+  for (const p of pages) {
+    if (p.status === 'trashed') continue;
+    for (const c of [p.draft, p.published]) if (c) fileRefs(c.bodyHtml).forEach((id) => add(id, { kind: 'page', id: p.id, label: `${p.draft.title} (/${p.path})` }));
+  }
+  for (const p of posts) {
+    if (p.status === 'trashed') continue;
+    for (const c of [p.draft, p.published]) if (c) fileRefs(c.bodyHtml).forEach((id) => add(id, { kind: 'post', id: p.id, label: p.draft.title }));
+  }
+  Object.values(siteCss.current.input.assets).forEach((id) => add(id, { kind: 'site-css', label: '본문 CSS' }));
+  if (settings.logo) add(settings.logo.id, { kind: 'logo', label: '로고' });
+  return [...uses.entries()].flatMap(([id, usedBy]) => {
+    const file = files.get(id);
+    return file && file.mimeType.startsWith('image/') ? [{ ...toAttachment(file), usedBy }] : [];
+  });
+};
 
 const isUploadedSrc = (src: string) => {
   // 업로드 결과 주소(http://…/files/id) 또는 사이트 경로(/files/id)
@@ -791,11 +910,14 @@ const AUDIT_RULES: { method: string; pattern: RegExp; action: (m: RegExpMatchArr
   { method: 'PUT', pattern: /^\/api\/admin\/pages\/\d+$/, action: () => 'page.save', target: (_m, b) => titled('page', b) },
   { method: 'POST', pattern: /^\/api\/admin\/pages\/\d+\/(publish|unpublish|trash|restore)$/, action: (m) => `page.${m[1]}` as AuditAction, target: (_m, b) => titled('page', b) },
   { method: 'POST', pattern: /^\/api\/admin\/files\/import$/, action: () => 'file.import', target: (_m, b) => ({ type: 'file', id: String(b.id), label: String(b.name) }) },
+  { method: 'PUT', pattern: /^\/api\/admin\/files\/[\w-]+$/, action: () => 'file.replace', target: (_m, b) => ({ type: 'file', id: String(b.id), label: String(b.name) }) },
   { method: 'POST', pattern: /^\/api\/admin\/files$/, action: () => 'file.upload', target: (_m, b) => ({ type: 'file', id: String(b.id), label: String(b.name) }) },
   { method: 'POST', pattern: /^\/api\/admin\/boards$/, action: () => 'board.create', target: (_m, b) => ({ type: 'board', id: String(b.key), label: `${b.name} (/board/${b.key})` }) },
   { method: 'PUT', pattern: /^\/api\/admin\/boards\/[\w-]+$/, action: () => 'board.update', target: (_m, b) => ({ type: 'board', id: String(b.key), label: `${b.name} (/board/${b.key})` }) },
   { method: 'PUT', pattern: /^\/api\/admin\/menu$/, action: () => 'menu.save', target: () => ({ type: 'menu', label: '공개 메뉴' }) },
   { method: 'PUT', pattern: /^\/api\/admin\/settings$/, action: () => 'settings.save', target: () => ({ type: 'settings', label: '사이트 설정' }) },
+  { method: 'PUT', pattern: /^\/api\/admin\/site-css$/, action: () => 'site-css.save', target: (_m, b) => ({ type: 'site-css', label: `본문 CSS v${b.version}` }) },
+  { method: 'POST', pattern: /^\/api\/admin\/site-css\/restore$/, action: () => 'site-css.restore', target: (_m, b) => ({ type: 'site-css', label: `본문 CSS v${b.version} (되돌림)` }) },
   {
     method: 'POST',
     pattern: /^\/api\/admin\/users$/,
@@ -876,6 +998,7 @@ const saveState = () => {
     pages,
     menu,
     settings,
+    siteCss,
     auditLog,
     auditSeq,
     files: [...files.values()].map(toAttachment),
@@ -913,6 +1036,8 @@ const loadState = () => {
     pages.splice(0, pages.length, ...state.pages);
     Object.assign(menu, state.menu);
     Object.assign(settings, state.settings);
+    if (state.siteCss) Object.assign(siteCss, state.siteCss);
+    for (const v of [siteCss.current, ...siteCss.history]) v.rules ??= convertSiteCssInput(v.input).rules;
     auditLog.splice(0, auditLog.length, ...state.auditLog);
     auditSeq = state.auditSeq;
     files.clear();
@@ -920,6 +1045,7 @@ const loadState = () => {
       const path = join(FILES_DIR!, f.id);
       files.set(f.id, { ...f, url: fileUrl(f.id), data: existsSync(path) ? readFileSync(path) : Buffer.alloc(0) });
     }
+    siteCssResult = convertSiteCssInput(siteCss.current.input);
     return true;
   } catch (error) {
     console.error('[mock-api] 저장 파일을 읽지 못해 처음 데이터로 시작합니다', error);
@@ -988,6 +1114,15 @@ const server = createServer(async (req, res) => {
 
   if (method === 'GET' && path === '/api/public/menu') return send(res, 200, toPublicMenu());
   if (method === 'GET' && path === '/api/public/site') return send(res, 200, toPublicSite());
+  if (method === 'GET' && path === '/api/public/site-css') {
+    res.writeHead(200, {
+      'Content-Type': 'text/css; charset=utf-8',
+      // 주소에 버전이 있으므로 오래 두어도 된다 (새로 올리면 주소가 바뀜)
+      'Cache-Control': url.searchParams.get('v') === String(siteCss.current.version) ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.end(siteCssResult.css);
+  }
 
   if (method === 'GET' && path === '/api/public/pages') {
     const pagePath = (url.searchParams.get('path') ?? '').replace(/^\/+|\/+$/g, '');
@@ -1167,6 +1302,33 @@ const server = createServer(async (req, res) => {
   if (method === 'GET' && path === '/api/admin/files') {
     const ids = (url.searchParams.get('ids') ?? '').split(',').map((id) => id.trim()).filter(Boolean).slice(0, 100);
     return send(res, 200, ids.flatMap((id) => (files.has(id) ? [toAttachment(files.get(id)!)] : [])));
+  }
+
+  // ---- 사이트 이미지 목록·이미지 교체 (기관 관리자) — 파일 올리기에서 같은 이름 이미지를 바꿀 때
+  if (method === 'GET' && path === '/api/admin/site-images') {
+    if (user.role !== 'admin') return send(res, 403, { message: '사이트 이미지를 바꿀 권한이 없습니다.' });
+    return send(res, 200, listSiteImages());
+  }
+  const replacePath = path.match(/^\/api\/admin\/files\/([\w-]+)$/);
+  if (method === 'PUT' && replacePath) {
+    if (user.role !== 'admin') return send(res, 403, { message: '이미지를 바꿀 권한이 없습니다.' });
+    const target = files.get(replacePath[1]!);
+    if (!target || !target.mimeType.startsWith('image/')) return send(res, 404, { message: '바꿀 이미지를 찾을 수 없습니다.' });
+    let file: FormDataEntryValue | null = null;
+    try {
+      file = (await readForm(req, url)).get('file');
+    } catch {
+      return send(res, 400, { message: '파일을 읽지 못했습니다. 다시 선택하세요.' });
+    }
+    if (!file || typeof file === 'string') return send(res, 400, { message: '파일을 선택하세요.' });
+    const error = checkFile(file.name, file.size, ['image']);
+    if (error) return send(res, 400, { message: error });
+    const data = Buffer.from(await file.arrayBuffer());
+    const signatureError = checkSignature(file.name, new Uint8Array(data.subarray(0, 16)));
+    if (signatureError) return send(res, 400, { message: signatureError });
+    Object.assign(target, { name: baseName(file.name), size: data.length, mimeType: MIME[extensionOf(file.name)] ?? target.mimeType, data });
+    persistFile(target, true);
+    return send(res, 200, toAttachment(target));
   }
 
   // ---- 외부 이미지 가져오기 (기존 누리집 HTML 이전). 사이트 설정의 허용 도메인에서만, https만
@@ -1426,6 +1588,31 @@ const server = createServer(async (req, res) => {
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
       Object.assign(settings, input, { version: settings.version + 1, updatedAt: new Date().toISOString(), updatedBy: user.name });
       return send(res, 200, settings);
+    }
+  }
+
+  // ---- 사이트 본문 CSS (기관 관리자만)
+  if (path === '/api/admin/site-css' || path === '/api/admin/site-css/restore') {
+    if (user.role !== 'admin') return send(res, 403, { message: '본문 CSS를 바꿀 권한이 없습니다.' });
+    if (method === 'GET' && path === '/api/admin/site-css') return send(res, 200, toAdminSiteCss());
+    const stale = () => send(res, 409, { message: '다른 관리자가 먼저 본문 CSS를 바꿨습니다. 새로고침한 뒤 다시 올리세요.' });
+    if (method === 'PUT' && path === '/api/admin/site-css') {
+      const body = await readJson(req);
+      if (Number(body.version) !== siteCss.current.version) return stale();
+      const { input, error } = readSiteCssInput(body);
+      if (!input) return send(res, 400, { message: error });
+      replaceSiteCss(input, user.name);
+      (res as AuditResponse).auditDetail = input.sources.length ? `파일 ${input.sources.map((f) => f.name).join(', ')} · 규칙 ${siteCssResult.rules}개` : '본문 CSS 비움';
+      return send(res, 200, toAdminSiteCss());
+    }
+    if (method === 'POST' && path === '/api/admin/site-css/restore') {
+      const body = await readJson(req);
+      if (Number(body.version) !== siteCss.current.version) return stale();
+      const target = siteCss.history.find((v) => v.version === Number(body.target));
+      if (!target) return send(res, 404, { message: '되돌릴 버전을 찾을 수 없습니다.' });
+      replaceSiteCss(target.input, user.name);
+      (res as AuditResponse).auditDetail = `v${target.version}의 내용으로`;
+      return send(res, 200, toAdminSiteCss());
     }
   }
 

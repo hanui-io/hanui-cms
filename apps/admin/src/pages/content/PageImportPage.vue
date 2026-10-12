@@ -1,33 +1,63 @@
 <script setup lang="ts">
 /**
- * 내용관리 > 사이트 가져오기 (기관 관리자) — decisions.md 2026-10-06 · 사이트 가져오기
- * 퍼블리싱 폴더 하나를 고르면 HTML·이미지를 나누고, HTML마다 본문 영역만 가져와 고정 페이지 초안으로 만든다.
- * ① 폴더(또는 파일) 고르기 ② 묶음(왼쪽 메뉴 제목)별로 주소 앞 경로·메뉴 분류 여부를 정하고 페이지마다 확인·미리보기
- * ③ 가져오기 — 같은 주소 페이지가 있으면 본문 업데이트(컨펌 후 수정본 다시 올리기) ④ 검사 통과한 페이지 한 번에 게시
+ * 내용관리 > 파일 올리기 (기관 관리자) — decisions.md 2026-10-06 · 사이트 가져오기, 2026-10-12 · 올리는 곳 하나로
+ * 퍼블리싱 폴더(또는 고친 파일만)를 고르면 HTML·CSS·이미지를 나눠 처리한다. 터미널 `pnpm cms:upload`도 같은 처리(siteUpload.ts)를 쓴다.
+ * ① 고르기 ② 이미지: 같은 이름 이미지 내용 바꾸기(주소 그대로라 쓰는 곳 모두 반영) ③ 본문 CSS: 같은 이름 파일만 바꾸기
+ * ④ HTML: 묶음별 주소 앞 경로·메뉴 분류, 같은 주소면 본문 업데이트 ⑤ 검사 통과 페이지 한 번에 게시
  */
 import { computed, nextTick, onMounted, reactive, ref } from 'vue';
-import { Badge, Button, Spinner } from '@hanui/vue';
-import { ApiError, MENU_GROUPS_MAX, MENU_LABEL_MAX, checkContent, sanitizeHtml, type AdminMenuGroup } from '@hanui-cms/api';
+import { Badge, Button, Select, Spinner } from '@hanui/vue';
+import { sanitizeHtml, type AdminSiteCss, type SiteImage } from '@hanui-cms/api';
 import { toKrdsBody } from '@hanui-cms/views';
 import { adminApi } from '../../composables/useAuth';
 import { contentStyle, loadContentPolicy } from '../../composables/contentPolicy';
-import { parseBody, parseDocument } from '../../composables/htmlBody';
-import { BULK_MAX, CLASS_RENAME, NO_SECTION, checkRows, cleanClasses, collectClasses, groupRows, partitionFiles, rewriteLinks, suggestPrefix, toBulkRow, type BulkRow, type ExistingPage, type PickedEntry } from '../../composables/bulkImport';
-import { listBodyImages, matchFiles, replaceSources } from '../../composables/bodyImages';
-import { applyAutoFix } from '../../composables/autoFix';
-import { themeKeepClasses } from '../../composables/themeContent';
+import { parseDocument } from '../../composables/dom';
+import {
+  CLASS_CONVERT_LABEL,
+  CLASS_RENAME,
+  NO_SECTION,
+  BULK_MAX,
+  classTags,
+  cleanClasses,
+  collectClasses,
+  convertClasses,
+  defaultRemoveClasses,
+  groupRows,
+  type BulkRow,
+  type ClassConvert,
+  type ExistingPage,
+  type PickedEntry,
+} from '../../composables/bulkImport';
+import {
+  checkTargets,
+  defaultSections,
+  importPages,
+  indexSiteImages,
+  linkMenu,
+  loadExistingPages,
+  planImageReplace,
+  publishPassed,
+  readPicked,
+  replaceImages,
+  type ImageReplace,
+  type ImportResult,
+  type SectionSetting,
+} from '../../composables/siteUpload';
+import { themeKeepClasses } from '../../composables/siteCssProduct';
+import SiteCssForm from '../../components/SiteCssForm.vue';
 
-// ---- 기존 페이지 (같은 주소면 업데이트)
+
+// ---- 기존 페이지 (같은 주소면 업데이트)·사이트 이미지 (같은 이름이면 바꾸기)
 const existing = ref<Map<string, ExistingPage> | null>(null);
+const siteImages = ref(new Map<string, SiteImage[]>());
 const loadError = ref(false);
-const loadExisting = async () => {
-  const [live, trashed] = await Promise.all([adminApi.listPages(), adminApi.listPages({ status: 'trashed' })]);
-  existing.value = new Map([...trashed, ...live].map((p) => [p.path, { id: p.id, status: p.status }]));
+const loadSiteImages = async () => {
+  siteImages.value = indexSiteImages(await adminApi.listSiteImages());
 };
 onMounted(async () => {
   void loadContentPolicy();
   try {
-    await loadExisting();
+    [existing.value] = await Promise.all([loadExistingPages(adminApi), loadSiteImages()]);
   } catch {
     loadError.value = true;
   }
@@ -36,7 +66,7 @@ onMounted(async () => {
 // ---- ① 고르기
 const rows = ref<BulkRow[]>([]);
 const images = ref<PickedEntry[]>([]);
-const styleCount = ref(0);
+const cssEntries = ref<PickedEntry[]>([]);
 const folderInput = ref<HTMLInputElement | null>(null);
 const filesInput = ref<HTMLInputElement | null>(null);
 const status = ref('');
@@ -49,55 +79,118 @@ const announce = async (text: string, focus = false) => {
 };
 
 /** 묶음별 설정 — 이번에 가져올지, 주소 앞 경로, 메뉴 분류로 만들기 (많으면 묶음별로 나눠 가져온다) */
-const sections = reactive<Record<string, { on: boolean; prefix: string; menu: boolean }>>({});
+const sections = reactive<Record<string, SectionSetting>>({});
+const picked = ref(false);
 
 const onPick = async (event: Event) => {
   const target = event.target as HTMLInputElement;
   const entries = Array.from(target.files ?? []).map((file) => ({ file, path: file.webkitRelativePath || file.name }));
   target.value = '';
-  const parts = partitionFiles(entries);
-  if (!parts.html.length) return announce('HTML 파일이 없습니다. 퍼블리싱 폴더나 HTML 파일을 고르세요.', true);
-  const html = parts.html.slice(0, BULK_MAX);
-  rows.value = await Promise.all(html.map(async (e) => toBulkRow(e.file.name, e.path, await e.file.text())));
-  images.value = parts.images;
-  styleCount.value = parts.styles.length;
+  await announce('파일을 읽는 중…');
+  const set = await readPicked(entries);
+  if (!set.rows.length && !set.css.length && !set.images.length) return announce('올릴 파일이 없습니다. HTML·CSS·이미지가 든 폴더나 파일을 고르세요.', true);
+  await loadSiteImages().catch(() => undefined);
+  rows.value = set.rows;
+  images.value = set.images;
+  cssEntries.value = set.css.length ? [...set.css, ...set.images] : [];
+  cssSaved.value = null;
+  imagePlan.value = planImageReplace(set.images, siteImages.value);
+  imageSkip.value = new Set();
+  imageDone.value = null;
   for (const key of Object.keys(sections)) delete sections[key];
-  for (const g of groupRows(rows.value)) sections[g.section] = { on: true, prefix: suggestPrefix(g.rows), menu: g.section !== NO_SECTION };
+  Object.assign(sections, defaultSections(set.rows));
   results.value = [];
   published.value = null;
+  picked.value = true;
   await resetClassChoice();
   const skipped = rows.value.filter((r) => !r.include).length;
   await announce(
-    `HTML ${rows.value.length}개${parts.html.length > BULK_MAX ? `(${BULK_MAX}개까지)` : ''}·이미지 ${parts.images.length}개를 읽었습니다. ` +
-      `묶음 ${groups.value.length}개${skipped ? `, 빼 둔 파일 ${skipped}개` : ''}. 묶음마다 주소 앞 경로를 정하세요.`,
+    `읽었습니다 — HTML ${set.rows.length}개${set.htmlOver ? `(${BULK_MAX}개까지)` : ''}, CSS ${set.css.length}개, 이미지 ${set.images.length}개` +
+      `${imagePlan.value.replace.length ? `(사이트에 같은 이름 ${imagePlan.value.replace.length}개)` : ''}` +
+      `${skipped ? `, 빼 둔 HTML ${skipped}개` : ''}. 아래 단계를 위에서부터 진행하세요.`,
     true
   );
 };
 
-// ---- 원본 디자인 클래스 정리 — 지우면 표·제목·목록이 KRDS 기본 모양, 테마가 꾸미는 고유 블록 클래스는 기본으로 남김
+// ---- ② 이미지 바꾸기 — 같은 이름 이미지의 내용만 바꾼다(주소 그대로)
+const imagePlan = ref<{ replace: ImageReplace[]; fresh: PickedEntry[] }>({ replace: [], fresh: [] });
+const imageSkip = ref(new Set<string>());
+const imageBusy = ref(false);
+const imageDone = ref<{ replaced: number; failed: string[] } | null>(null);
+const toggleImage = (name: string, on: boolean) => {
+  const next = new Set(imageSkip.value);
+  if (on) next.delete(name);
+  else next.add(name);
+  imageSkip.value = next;
+};
+const usesOf = (plan: ImageReplace) => [...new Set(plan.targets.flatMap((t) => t.usedBy.map((u) => u.label)))];
+const runImages = async () => {
+  imageBusy.value = true;
+  const chosen = imagePlan.value.replace.filter((p) => !imageSkip.value.has(p.picked.file.name));
+  imageDone.value = await replaceImages(adminApi, chosen, (t) => (status.value = t));
+  imageBusy.value = false;
+  await announce(`이미지 ${chosen.length}개를 바꿨습니다(쓰는 곳 모두 반영, 공개 화면은 1분 안에 바뀜).${imageDone.value.failed.length ? ` 실패 ${imageDone.value.failed.length}개.` : ''}`, true);
+};
+
+// ---- ③ 본문 CSS
+const cssSaved = ref<AdminSiteCss | null>(null);
+
+// ---- 원본 디자인 클래스 정리 (decisions.md 2026-10-12 · 가져오기 기본은 제목·목록·표 = KRDS)
+// 남김(본문 CSS가 꾸미는 고유 블록) · 지움(표·제목·목록이 KRDS 기본 모양) · KRDS로 바꿈(제목처럼 꾸민 글자 → 제목, 목록 → 구역)
+// 기본: 제목·표에만 붙은 클래스는 지움, 그 밖은 본문 CSS가 꾸미면 남김
 const cleanOn = ref(true);
 const removeClasses = ref(new Set<string>());
+const convertMap = ref(new Map<string, ClassConvert>());
 const keepFromTheme = ref(new Set<string>());
-const classStats = computed(() => collectClasses(rows.value.filter((r) => r.include).map((r) => r.parsed.html)));
-const toggleClass = (name: string, remove: boolean) => {
-  const next = new Set(removeClasses.value);
-  if (remove) next.add(name);
-  else next.delete(name);
-  removeClasses.value = next;
+const includedHtml = computed(() => rows.value.filter((r) => r.include).map((r) => r.parsed.html));
+const classStats = computed(() => collectClasses(includedHtml.value));
+const tagsOfClass = computed(() => classTags(includedHtml.value));
+type ClassChoice = 'keep' | 'remove' | ClassConvert;
+const classOptions = [
+  { value: 'keep', label: '남김 (원본 모양)' },
+  { value: 'remove', label: '지움 (KRDS 기본 모양)' },
+  ...Object.entries(CLASS_CONVERT_LABEL).map(([value, label]) => ({ value, label })),
+];
+const choiceOf = (name: string): ClassChoice => convertMap.value.get(name) ?? (removeClasses.value.has(name) ? 'remove' : 'keep');
+const setChoice = (name: string, choice: string) => {
+  const remove = new Set(removeClasses.value);
+  const convert = new Map(convertMap.value);
+  remove.delete(name);
+  convert.delete(name);
+  if (choice === 'remove') remove.add(name);
+  else if (choice !== 'keep') {
+    convert.set(name, choice as ClassConvert);
+    remove.add(name); // 바꾼 뒤 남은 같은 클래스(목록 아닌 요소 등)도 지운다
+  }
+  removeClasses.value = remove;
+  convertMap.value = convert;
 };
 const resetClassChoice = async () => {
   keepFromTheme.value = await themeKeepClasses();
-  removeClasses.value = new Set(classStats.value.map(([c]) => c).filter((c) => !keepFromTheme.value.has(c)));
+  removeClasses.value = defaultRemoveClasses(classStats.value.map(([c]) => c), tagsOfClass.value, keepFromTheme.value);
+  convertMap.value = new Map();
 };
+/** 원본 클래스 정리 — KRDS로 바꾸기 → 지우기 (미리보기·가져오기 같은 규칙) */
+const cleanBody = (html: string) => cleanClasses(convertClasses(html, convertMap.value).html, removeClasses.value).html;
 const renameNames = Object.keys(CLASS_RENAME);
+/** 본문 CSS를 등록하면 그 CSS가 꾸미는 클래스를 다시 "남김"으로 */
+const onCssSaved = async (saved: AdminSiteCss, failed: string[]) => {
+  cssSaved.value = saved;
+  await loadSiteImages().catch(() => undefined);
+  await resetClassChoice();
+  await announce(
+    `본문 CSS를 등록했습니다(규칙 ${saved.rules}개). 이 CSS가 꾸미는 원본 클래스는 남기도록 다시 골랐습니다.` + (failed.length ? ` 올리지 못한 이미지 ${failed.length}개.` : ''),
+    true
+  );
+};
 
-// ---- ② 확인
+// ---- ④ HTML 확인
 const groups = computed(() => groupRows(rows.value.filter((r) => r.include)));
 const excluded = computed(() => rows.value.filter((r) => !r.include));
 /** 이번에 가져올 행 — 포함한 파일 중 켜 둔 묶음 */
 const active = computed(() => rows.value.filter((r) => r.include && sections[r.section]?.on !== false));
-const checks = computed(() => (existing.value ? checkRows(active.value, (s) => sections[s]?.prefix ?? '', existing.value) : new Map()));
-const allChecks = computed(() => (existing.value ? checkRows(rows.value, (s) => sections[s]?.prefix ?? '', existing.value) : new Map()));
+const checks = computed(() => (existing.value ? checkTargets({ sections, existing: existing.value }, active.value) : new Map()));
+const allChecks = computed(() => (existing.value ? checkTargets({ sections, existing: existing.value }, rows.value) : new Map()));
 const counts = computed(() => {
   const list = [...checks.value.values()];
   return { total: list.length, update: list.filter((c) => c.mode === 'update').length, errors: list.filter((c) => c.error).length };
@@ -111,7 +204,7 @@ const togglePreview = (row: BulkRow) => {
 };
 /** 미리보기 — 서버와 같은 규칙으로 정리한 본문 (이미지는 아직 올리지 않아 비어 보일 수 있음) */
 const previewOf = (row: BulkRow) => {
-  const html = cleanOn.value ? cleanClasses(row.parsed.html, removeClasses.value).html : row.parsed.html;
+  const html = cleanOn.value ? cleanBody(row.parsed.html) : row.parsed.html;
   return toKrdsBody(sanitizeHtml(html, parseDocument, { style: contentStyle.value }).html);
 };
 const setInclude = async (row: BulkRow, on: boolean) => {
@@ -120,26 +213,11 @@ const setInclude = async (row: BulkRow, on: boolean) => {
   await announce(on ? `${row.fileName}을(를) 가져올 목록에 넣었습니다.` : `${row.fileName}을(를) 뺐습니다.`);
 };
 
-// ---- ③ 가져오기
+// ---- 가져오기
 /** 가져올 때 자동 고치기 (제목 단계 맞추기·h1→h2·표 scope·새 창 안내·id 정리) — 의미 판단이 필요 없는 것만 */
 const autoFix = ref(true);
 const running = ref(false);
 const progress = ref('');
-interface ImportResult {
-  title: string;
-  path: string;
-  mode: 'new' | 'update';
-  id?: number;
-  version?: number;
-  error?: string;
-  images: number;
-  /** 게시 전 검사의 고칠 항목 수 */
-  blocking: number;
-  /** 자동 고친 곳 수 */
-  fixed: number;
-  /** 새 주소로 바꾼 페이지 사이 링크 수 */
-  links?: number;
-}
 const results = ref<ImportResult[]>([]);
 /** 실패한 행 — "실패한 것만 다시 시도" */
 const failedRows = ref<BulkRow[]>([]);
@@ -155,109 +233,33 @@ const run = async (only?: BulkRow[]) => {
     return;
   }
   running.value = true;
-  results.value = [];
-  failedRows.value = [];
   menuNote.value = '';
   published.value = null;
-  const uploaded = new Map<string, string>();
   const targets = only ?? groupRows(active.value).flatMap((g) => g.rows);
-  // 파일 → 새 주소 (이번에 고른 파일 전체 — 다른 묶음으로 나눠 가져와도 링크가 맞게)
-  const pathOfFile = new Map(rows.value.filter((r) => r.include).flatMap((r) => { const c = allChecks.value.get(r); return c && !c.error ? [[r.fileName.toLowerCase(), c.path] as [string, string]] : []; }));
-  for (const [i, row] of targets.entries()) {
-    const check = (checks.value.get(row) ?? allChecks.value.get(row))!;
-    progress.value = `가져오는 중 ${i + 1}/${targets.length}: ${row.title}`;
-    try {
-      // 이미지: 페이지 본문의 주소와 파일 이름으로 짝을 맞춰 올린다 (같은 파일은 한 번만)
-      let body = row.parsed.html;
-      let linked = 0;
-      if (images.value.length) {
-        const plan = matchFiles(listBodyImages(body), images.value, new Map());
-        const map = new Map<string, string>();
-        for (const m of plan.matches) {
-          let url = uploaded.get(m.picked.path);
-          if (!url) {
-            url = (await adminApi.uploadFile(m.picked.file)).url;
-            uploaded.set(m.picked.path, url);
-          }
-          m.srcs.forEach((src) => map.set(src, url!));
-          linked += m.places;
-        }
-        body = replaceSources(body, map);
-      }
-      const links = rewriteLinks(body, pathOfFile);
-      body = links.html;
-      if (cleanOn.value) body = cleanClasses(body, removeClasses.value).html;
-      let fixed = 0;
-      if (autoFix.value) {
-        const r = applyAutoFix(body);
-        body = r.html;
-        fixed = r.changes.reduce((n, c) => n + c.count, 0);
-      }
-      const title = row.title.trim();
-      let page;
-      if (check.mode === 'update') {
-        const current = await adminApi.getPage(existing.value.get(check.path)!.id);
-        page = await adminApi.savePage(current.id, { title, bodyHtml: body, attachments: current.attachments, fields: current.fields, version: current.version });
-      } else {
-        const created = await adminApi.createPage({ path: check.path, title, template: 'basic' });
-        page = await adminApi.savePage(created.id, { title, bodyHtml: body, attachments: [], fields: {}, version: created.version });
-        existing.value.set(check.path, { id: page.id, status: page.status });
-      }
-      const blocking = checkContent(parseBody(page.bodyHtml)).filter((x) => x.severity === 'error').length;
-      results.value.push({ title: page.title, path: check.path, mode: check.mode, id: page.id, version: page.version, images: linked, blocking, fixed, links: links.count });
-    } catch (error) {
-      failedRows.value.push(row);
-      results.value.push({ title: row.title, path: check.path, mode: check.mode, error: error instanceof ApiError ? error.message : '가져오지 못했습니다.', images: 0, blocking: 0, fixed: 0 });
-    }
-  }
+  const options = {
+    rows: rows.value,
+    targets,
+    sections,
+    images: images.value,
+    existing: existing.value,
+    removeClasses: cleanOn.value ? removeClasses.value : null,
+    convertClasses: convertMap.value,
+    autoFix: autoFix.value,
+    siteImages: siteImages.value,
+  };
+  const outcome = await importPages(adminApi, options, (t) => (progress.value = t));
+  // 다시 시도면 같은 주소 결과를 바꿔 끼운다
+  results.value = only ? [...results.value.filter((r) => !outcome.results.some((x) => x.path === r.path)), ...outcome.results] : outcome.results;
+  failedRows.value = outcome.failedRows;
   progress.value = '메뉴 연결 중…';
-  await linkMenu();
+  menuNote.value = await linkMenu(adminApi, options, targets, results.value, (r) => allChecks.value.get(r)?.path);
   running.value = false;
   progress.value = '';
   await nextTick();
   resultsRef.value?.focus();
 };
 
-/** 묶음을 메뉴 분류로 — 같은 이름 분류가 있으면 그 분류에, 없으면 새 분류. 이미 메뉴에 있는 페이지는 두지 않는다 */
-const linkMenu = async () => {
-  const wanted = groupRows(active.value).filter((g) => g.section !== NO_SECTION && sections[g.section]?.menu);
-  if (!wanted.length) return;
-  try {
-    const menu = await adminApi.getMenu();
-    const groupsNext: AdminMenuGroup[] = structuredClone(menu.groups);
-    const linkedPaths = new Set(groupsNext.flatMap((g) => g.items.flatMap((i) => (i.target.kind === 'page' ? [i.target.path] : []))));
-    let added = 0;
-    let seq = 0;
-    for (const g of wanted) {
-      const pages = g.rows
-        .map((r) => results.value.find((x) => x.id && x.path === (checks.value.get(r) ?? allChecks.value.get(r))?.path))
-        .filter((x): x is ImportResult => !!x && !linkedPaths.has(x.path));
-      if (!pages.length) continue;
-      let target = groupsNext.find((mg) => mg.label === g.section);
-      if (!target) {
-        if (groupsNext.length >= MENU_GROUPS_MAX) {
-          menuNote.value = `메뉴 분류가 ${MENU_GROUPS_MAX}개라 "${g.section}" 분류를 만들지 못했습니다. 메뉴설정에서 정리하세요.`;
-          continue;
-        }
-        target = { id: `g-import-${Date.now().toString(36)}-${seq++}`, label: g.section, visible: true, items: [] };
-        groupsNext.push(target);
-      }
-      for (const p of pages) {
-        target.items.push({ id: `new-import-${Date.now().toString(36)}-${seq++}`, label: p.title.slice(0, MENU_LABEL_MAX), visible: true, target: { kind: 'page', path: p.path } });
-        linkedPaths.add(p.path);
-        added++;
-      }
-    }
-    if (added) {
-      await adminApi.saveMenu({ groups: groupsNext, version: menu.version });
-      menuNote.value ||= `메뉴에 ${added}개 항목을 연결했습니다(초안 페이지는 게시해야 방문자에게 보입니다).`;
-    }
-  } catch (error) {
-    menuNote.value = `메뉴를 연결하지 못했습니다: ${error instanceof ApiError ? error.message : '다시 시도하세요'}. 메뉴설정에서 연결하세요.`;
-  }
-};
-
-// ---- ④ 한 번에 게시
+// ---- ⑤ 한 번에 게시
 const okResults = computed(() => results.value.filter((r) => r.id));
 const publishable = computed(() => okResults.value.filter((r) => r.blocking === 0));
 const publishing = ref(false);
@@ -266,60 +268,105 @@ const publishedRef = ref<HTMLElement | null>(null);
 const publishAll = async () => {
   if (publishing.value) return;
   publishing.value = true;
-  const failed: string[] = [];
-  let ok = 0;
-  for (const r of publishable.value) {
-    try {
-      await adminApi.publishPage(r.id!, r.version!);
-      ok++;
-    } catch (error) {
-      failed.push(`${r.title} — ${error instanceof ApiError ? error.message : '게시하지 못했습니다'}`);
-    }
-  }
+  published.value = await publishPassed(adminApi, results.value);
   publishing.value = false;
-  published.value = { ok, failed };
   await nextTick();
   publishedRef.value?.focus();
 };
+
+const TERMINAL_EXAMPLE = 'pnpm cms:upload ~/github/2000n-site';
 </script>
 
 <template>
   <div>
     <div class="admin-page-head">
-      <h1 class="admin-page-title">사이트 가져오기</h1>
+      <h1 class="admin-page-title">파일 올리기</h1>
     </div>
     <p class="admin-page-desc">
-      퍼블리싱 폴더를 고르면 HTML마다 본문 영역(<code>data-cms-body</code>, 없으면 <code>.contents</code>·<code>main</code> 등)만 가져와 페이지 초안으로 만들고, 이미지도 함께 올립니다.
-      같은 주소의 페이지가 있으면 본문을 업데이트합니다. 게시판·예약·회원 같은 기능 화면은 기본으로 빠집니다.
+      HTML·CSS·이미지를 모두 여기서 올립니다. 처음에는 퍼블리싱 폴더째, 고칠 때는 <strong>고친 파일만</strong> 골라도 됩니다 —
+      이미지는 같은 이름 이미지를 바꾸고(쓰는 곳 모두 반영), CSS는 같은 이름 파일만 바꾸고, HTML은 같은 주소 페이지의 본문을 업데이트합니다.
     </p>
+    <div class="admin-import-terminal">
+      <p><strong>터미널로도 올릴 수 있습니다</strong> (같은 규칙 · 개발자·퍼블리셔용, CMS 저장소 폴더에서):</p>
+      <pre><code>{{ TERMINAL_EXAMPLE }}</code></pre>
+      <p class="admin-import-hint">
+        관리자 아이디·비밀번호를 물어봅니다. <code>--publish</code> 검사 통과 페이지 게시 · <code>--no-menu</code> 메뉴 연결 안 함 ·
+        <code>--dry-run</code> 올리지 않고 무엇을 할지만 보기 · <code>--help</code> 모든 옵션.
+      </p>
+    </div>
 
-    <p v-if="loadError" class="admin-alert" role="alert">페이지 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+    <p v-if="loadError" class="admin-alert" role="alert">페이지·이미지 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
     <Spinner v-else-if="!existing" label="페이지 목록을 불러오는 중" />
     <template v-else>
       <!-- ① -->
       <section class="admin-import-step" aria-labelledby="import-step1">
-        <h2 id="import-step1" class="admin-import-title">1. 퍼블리싱 폴더 고르기</h2>
+        <h2 id="import-step1" class="admin-import-title">1. 파일 고르기</h2>
         <div class="admin-import-actions">
           <Button size="medium" :disabled="running" @click="folderInput?.click()">폴더 고르기</Button>
-          <Button size="medium" variant="secondary" :disabled="running" @click="filesInput?.click()">파일 고르기 (HTML·이미지 여러 개)</Button>
+          <Button size="medium" variant="secondary" :disabled="running" @click="filesInput?.click()">파일 고르기 (HTML·CSS·이미지 여러 개)</Button>
         </div>
         <p class="admin-import-hint">
-          폴더 안의 HTML·이미지를 나눠 읽습니다(layout·include 폴더의 조각 파일은 뺌). {{ BULK_MAX }}개까지.
-          <template v-if="rows.length">
-            읽은 파일: HTML {{ rows.length }}개 · 이미지 {{ images.length }}개<template v-if="styleCount"> · CSS·JS {{ styleCount }}개는 가져오지 않습니다(본문 CSS는 사이트 전용 CSS로)</template>.
-          </template>
+          폴더 안의 HTML·CSS·이미지를 나눠 읽습니다(layout·include 폴더의 조각 파일은 뺌). HTML은 {{ BULK_MAX }}개까지. 이미지 파일 이름은 사이트 전체에서 겹치지 않게 씁니다.
         </p>
         <input ref="folderInput" type="file" webkitdirectory hidden @change="onPick" />
-        <input ref="filesInput" type="file" multiple accept=".html,.htm,.png,.jpg,.jpeg,.webp,.gif" hidden @change="onPick" />
+        <input ref="filesInput" type="file" multiple accept=".html,.htm,.css,.png,.jpg,.jpeg,.webp,.gif" hidden @change="onPick" />
       </section>
 
       <div ref="statusRef" role="status" class="admin-import-status" tabindex="-1">
         <p v-if="status || progress">{{ progress || status }}</p>
       </div>
 
+      <!-- ② 같은 이름 이미지 바꾸기 -->
+      <section v-if="picked && imagePlan.replace.length" class="admin-import-step" aria-labelledby="import-images">
+        <h2 id="import-images" class="admin-import-title">이미지 바꾸기 — 사이트에 같은 이름 이미지 {{ imagePlan.replace.length }}개</h2>
+        <p class="admin-import-hint">주소는 그대로 두고 내용만 바꿉니다. 이 이미지를 쓰는 모든 페이지·본문 CSS에 바로 반영됩니다(공개 화면은 1분 안에). 바꾸지 않을 이미지는 체크를 끄세요.</p>
+        <p v-if="imageDone" class="admin-import-done">
+          바꿈 — {{ imageDone.replaced }}개<template v-if="imageDone.failed.length">, 실패: {{ imageDone.failed.join(' / ') }}</template>
+        </p>
+        <template v-else>
+          <ul class="admin-import-images">
+            <li v-for="plan in imagePlan.replace" :key="plan.picked.path" class="krds-form-check">
+              <input
+                :id="`import-image-${plan.picked.path}`"
+                type="checkbox"
+                :checked="!imageSkip.has(plan.picked.file.name)"
+                :disabled="imageBusy"
+                @change="toggleImage(plan.picked.file.name, ($event.target as HTMLInputElement).checked)"
+              />
+              <label :for="`import-image-${plan.picked.path}`">
+                <code>{{ plan.picked.file.name }}</code> <span class="admin-import-count">쓰는 곳: {{ usesOf(plan).join(', ') }}</span>
+              </label>
+            </li>
+          </ul>
+          <div class="admin-import-actions admin-import-run">
+            <Button size="medium" :disabled="imageBusy || imageSkip.size === imagePlan.replace.length" @click="runImages">
+              {{ imageBusy ? '바꾸는 중…' : `이미지 ${imagePlan.replace.length - imageSkip.size}개 바꾸기` }}
+            </Button>
+          </div>
+        </template>
+        <p v-if="imagePlan.fresh.length" class="admin-import-hint">
+          새 이미지 {{ imagePlan.fresh.length }}개는 아래 HTML·CSS가 쓰면 그때 함께 올라갑니다.
+        </p>
+      </section>
+
+      <!-- ③ 본문 CSS (그래야 원본 클래스가 남는다 — HTML보다 먼저) -->
+      <section v-if="picked && cssEntries.length" class="admin-import-step" aria-labelledby="import-css">
+        <h2 id="import-css" class="admin-import-title">본문 CSS</h2>
+        <p class="admin-import-hint">
+          HTML을 가져오기 <strong>전에</strong> 등록하세요 — 등록한 CSS가 꾸미는 원본 클래스는 아래 "원본 디자인 클래스"에서 자동으로 남습니다.
+          본문에만 적용되고 헤더·메뉴·푸터의 KRDS 틀은 바뀌지 않습니다. 원본 디자인 없이 KRDS 기본 모양으로 가져오려면 건너뛰세요.
+        </p>
+        <p v-if="cssSaved" class="admin-import-done">
+          등록함 — <code>{{ cssSaved.sources.join(', ') }}</code>, 규칙 {{ cssSaved.rules }}개. 빼기·되돌리기는 환경설정 &gt; 본문 CSS.
+        </p>
+        <SiteCssForm v-else :entries="cssEntries" :site-images="siteImages" id-prefix="import-css" @saved="onCssSaved" />
+      </section>
+
+      <p v-if="picked && !rows.length" class="admin-import-hint">고른 파일에 HTML이 없습니다 — 이미지·CSS만 바꿀 때는 위 단계만 하면 됩니다.</p>
+
       <!-- ② -->
       <section v-if="rows.length" class="admin-import-step" aria-labelledby="import-step2">
-        <h2 id="import-step2" class="admin-import-title">2. 묶음·주소 확인</h2>
+        <h2 id="import-step2" class="admin-import-title">HTML 페이지 — 묶음·주소 확인</h2>
         <p class="admin-import-hint">
           묶음은 HTML의 왼쪽 메뉴 제목(없으면 현재 위치)으로 정했습니다. 묶음마다 주소 앞 경로를 한 번 정하고, 페이지마다 뒷부분을 확인하세요(하위 폴더에 있으면 폴더·파일 이름이 주소가 됩니다).
           페이지가 많으면 묶음 체크를 끄고 <strong>묶음별로 나눠 가져오세요</strong> — 같은 주소는 다시 가져와도 본문만 업데이트됩니다.
@@ -392,7 +439,7 @@ const publishAll = async () => {
               </p>
               <p v-for="n in row.notes" :key="n" class="admin-import-note">{{ n }}</p>
               <!-- eslint-disable-next-line vue/no-v-html -- 서버와 같은 허용 목록으로 정리한 본문 -->
-              <div v-if="previewOpen.has(row)" class="cms-post-body admin-import-preview" v-html="previewOf(row)"></div>
+              <div v-if="previewOpen.has(row)" class="cms-body-frame"><div class="cms-post-body admin-import-preview" v-html="previewOf(row)"></div></div>
             </li>
           </ul>
         </section>
@@ -401,27 +448,30 @@ const publishAll = async () => {
           <h3 id="import-classes-title" class="admin-import-group-title">원본 디자인 클래스</h3>
           <span class="krds-form-check">
             <input id="import-clean" v-model="cleanOn" type="checkbox" :disabled="running" />
-            <label for="import-clean">가져올 때 원본 클래스 정리 (체크한 클래스를 지워 표·제목·목록을 KRDS 기본 모양으로)</label>
+            <label for="import-clean">가져올 때 원본 클래스 정리 (제목·목록·표를 KRDS 모양으로)</label>
           </span>
           <p class="admin-import-hint">
-            체크 해제한 클래스는 남습니다 — KRDS에 대응이 없는 고유 블록(조직도 등)은 남기고 그 CSS는 테마의 본문 블록 CSS에 둡니다.
-            <template v-if="keepFromTheme.size"> 테마 CSS가 꾸미는 클래스는 기본으로 남겼습니다.</template>
+            클래스마다 고릅니다 — <strong>지움</strong>: 표·제목·목록이 KRDS 기본 모양 ·
+            <strong>KRDS로 바꿈</strong>: 제목처럼 꾸민 글자를 KRDS 제목으로, 목록을 구역(항목 첫 글자 = 제목)으로 ·
+            <strong>남김</strong>: KRDS에 대응이 없는 고유 블록(조직도 등). 그 CSS는 본문 CSS(환경설정 &gt; 본문 CSS)에 둡니다.
+            기본으로 제목·표에만 붙은 클래스는 지우고<template v-if="keepFromTheme.size">, 본문 CSS가 꾸미는 그 밖의 클래스는 남겼습니다</template>.
             숨김 글자 클래스({{ renameNames.join('·') }})는 KRDS sr-only로 바꿉니다. 미리보기에 바로 반영됩니다.
           </p>
           <ul v-if="cleanOn" class="admin-import-classes">
-            <li v-for="[name, n] in classStats" :key="name" class="krds-form-check">
-              <input
-                :id="`import-class-${name}`"
-                type="checkbox"
-                :checked="removeClasses.has(name)"
-                :disabled="running"
-                @change="toggleClass(name, ($event.target as HTMLInputElement).checked)"
-              />
+            <li v-for="[name, n] in classStats" :key="name" class="admin-import-class">
               <label :for="`import-class-${name}`">
-                <code>{{ name }}</code> <span class="admin-import-count">{{ n }}곳</span>
-                <Badge v-if="keepFromTheme.has(name)" variant="bg-light" color="primary" size="small">테마 블록</Badge>
-                <span class="sr-only">{{ removeClasses.has(name) ? ' 지움' : ' 남김' }}</span>
+                <code>{{ name }}</code>
+                <span class="admin-import-count">{{ [...(tagsOfClass.get(name) ?? [])].join('·') }} {{ n }}곳</span>
+                <Badge v-if="keepFromTheme.has(name)" variant="bg-light" color="primary" size="small">본문 CSS</Badge>
               </label>
+              <Select
+                :id="`import-class-${name}`"
+                :model-value="choiceOf(name)"
+                :options="classOptions"
+                size="small"
+                :disabled="running"
+                @update:model-value="setChoice(name, $event)"
+              />
             </li>
           </ul>
         </section>
@@ -454,7 +504,7 @@ const publishAll = async () => {
       <!-- ③ ④ -->
       <section v-if="results.length" ref="resultsRef" class="admin-import-step" tabindex="-1" aria-labelledby="import-step3">
         <h2 id="import-step3" class="admin-import-title">
-          3. 결과 — {{ okResults.length }}개 완료{{ results.length > okResults.length ? `, ${results.length - okResults.length}개 실패` : '' }}
+          결과 — {{ okResults.length }}개 완료{{ results.length > okResults.length ? `, ${results.length - okResults.length}개 실패` : '' }}
         </h2>
         <p v-if="menuNote" class="admin-import-hint">{{ menuNote }}</p>
         <p v-if="failedRows.length" class="admin-import-actions">
@@ -523,6 +573,29 @@ const publishAll = async () => {
 .admin-import-autofix {
   margin-right: auto;
   margin-top: var(--krds-gap-5);
+}
+.admin-import-terminal {
+  margin-bottom: var(--krds-gap-7);
+  padding: var(--krds-padding-5);
+  border-radius: var(--krds-radius-medium3);
+  background: var(--krds-light-color-surface-gray-subtler);
+}
+.admin-import-terminal pre {
+  margin: var(--krds-gap-2) 0;
+  padding: var(--krds-padding-3) var(--krds-padding-4);
+  border-radius: var(--krds-radius-medium1);
+  background: var(--krds-light-color-surface-inverse-static);
+  color: var(--krds-light-color-text-inverse-static);
+  overflow-x: auto;
+}
+.admin-import-images {
+  display: flex;
+  flex-direction: column;
+  gap: var(--krds-gap-2);
+  margin: var(--krds-gap-3) 0;
+}
+.admin-import-done {
+  font-weight: var(--krds-font-weight-bold);
 }
 .admin-import-hint {
   margin-top: var(--krds-gap-1);
@@ -612,15 +685,25 @@ const publishAll = async () => {
   border-radius: var(--krds-radius-medium2);
 }
 .admin-import-classes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--krds-gap-2) var(--krds-gap-5);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(36rem, 1fr));
+  gap: var(--krds-gap-3) var(--krds-gap-7);
   margin-top: var(--krds-gap-3);
+}
+.admin-import-class {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--krds-gap-3);
 }
 .admin-import-classes label {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--krds-gap-1);
+}
+.admin-import-class .krds-form-select {
+  flex: 0 0 20rem;
 }
 .admin-import-excluded {
   margin-top: var(--krds-gap-5);

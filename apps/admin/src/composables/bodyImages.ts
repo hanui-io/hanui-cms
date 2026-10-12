@@ -1,5 +1,5 @@
 import { serializeChildren } from '@hanui-cms/api';
-import { parseBody, parseDocument } from './htmlBody';
+import { parseBody, parseDocument } from './dom';
 import { formatHtml } from './formatHtml';
 
 /**

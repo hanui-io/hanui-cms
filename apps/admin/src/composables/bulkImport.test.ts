@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkRows, cleanClasses, collectClasses, groupRows, joinPath, partitionFiles, rewriteLinks, suggestPrefix, suggestTail, toBulkRow } from './bulkImport';
+import { checkRows, classTags, cleanClasses, collectClasses, convertClasses, defaultRemoveClasses, groupRows, joinPath, partitionFiles, rewriteLinks, suggestPrefix, suggestTail, toBulkRow } from './bulkImport';
 
 /** 2000n 모양: 왼쪽 메뉴(.sec_nav h2 + .lnb) 아래에 고객센터 상자, 본문은 .contents */
 const page = (file: string, section: string, items: [string, string][], title: string, contents: string) => `<!doctype html><html><head><title>${title} : 이천시동행누리센터</title></head><body>
@@ -116,5 +116,40 @@ describe('사이트 가져오기', () => {
     expect(out).toContain('<div class="graphics_organogram">');
     expect(out).toContain('class="krds-txt"');
     expect(count).toBe(4);
+  });
+
+  it('원본 클래스 → KRDS 제목 — 고른 단계 제목으로 바꾸고 바꾼 클래스만 뺀다(id·다른 클래스는 남김)', () => {
+    const html = '<p class="tit_sub big" id="a">신청 방법</p><p class="tit_sub">제출 서류</p><p>본문</p>';
+    const { html: out, count } = convertClasses(html, new Map([['tit_sub', 'h3']]));
+    expect(out).toContain('<h3 class="big" id="a">신청 방법</h3>');
+    expect(out).toContain('<h3>제출 서류</h3>');
+    expect(out).toContain('<p>본문</p>');
+    expect(count).toBe(2);
+  });
+
+  it('원본 클래스 → 목록을 구역으로 — 항목 첫 글자는 제목, 나머지 내용은 그 아래로 (2000n lst_info)', () => {
+    const html = '<ul class="lst_info"><li>\n  안드로이드폰앱이란?\n  <p class="font_basic">설명</p></li><li>설치방법<ul class="lst_sequence"><li>Step 01</li></ul></li><li><p>제목 없는 항목</p></li></ul>';
+    const { html: out, count } = convertClasses(html, new Map([['lst_info', 'list-h3']]));
+    const body = new DOMParser().parseFromString(out, 'text/html').body;
+    expect(body.querySelector('ul.lst_info')).toBeNull();
+    expect([...body.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['안드로이드폰앱이란?', '설치방법']);
+    expect(body.querySelector('h3 + p.font_basic')?.textContent).toBe('설명');
+    expect(body.querySelector('h3 + ul.lst_sequence li')?.textContent).toBe('Step 01');
+    expect(out).toContain('<p>제목 없는 항목</p>');
+    expect(count).toBe(1);
+  });
+
+  it('목록 → 구역은 ul·ol에만 — 다른 요소에 붙은 같은 클래스는 그대로 둔다', () => {
+    const html = '<div class="lst_info">그대로</div>';
+    expect(convertClasses(html, new Map([['lst_info', 'list-h3']]))).toEqual({ html, count: 0 });
+  });
+
+  it('기본 정리 — 제목·표에만 붙은 클래스는 본문 CSS가 꾸며도 지우고(KRDS 모양), 고유 블록 클래스는 남긴다', () => {
+    const html = '<h2 class="tit_square">가</h2><table class="tbl_g"><tr><td class="tbl_g">나</td></tr></table><ul class="lst_info"><li>다</li></ul><div class="graphics_organogram">라</div><p class="tit_square">마</p>';
+    const names = collectClasses([html]).map(([c]) => c);
+    const keep = new Set(['tit_square', 'tbl_g', 'lst_info', 'graphics_organogram']);
+    expect([...defaultRemoveClasses(names, classTags([html]), keep)].sort()).toEqual(['tbl_g']);
+    const onlyHeading = '<h2 class="tit_square">가</h2>';
+    expect([...defaultRemoveClasses(['tit_square'], classTags([onlyHeading]), keep)]).toEqual(['tit_square']);
   });
 });

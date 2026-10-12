@@ -63,6 +63,8 @@ tags:
     description: 메뉴 설정 (M10)
   - name: settings
     description: 사이트 설정 (M09)
+  - name: site-css
+    description: 사이트 본문 CSS — 퍼블리싱 원본 CSS를 본문 범위로 바꿔 쓴다
   - name: users
     description: 계정 관리 (M11)
   - name: audit
@@ -152,6 +154,22 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PublicSite' }
+  /api/public/site-css:
+    get:
+      tags: [public, site-css]
+      summary: 사이트 본문 CSS
+      description: |
+        관리자가 올린 원본 CSS를 본문 범위(`.cms-post-body …`)로 바꾼 결과. 공개 사이트와 관리자 미리보기가 `<link>`로 불러온다.
+        올린 CSS가 없으면 빈 CSS. 주소의 `v`가 지금 버전이면 오래 캐시(immutable), 아니면 no-cache.
+      operationId: getPublicSiteCss
+      parameters:
+        - { name: v, in: query, required: false, schema: { type: integer } }
+      responses:
+        '200':
+          description: CSS
+          content:
+            text/css:
+              schema: { type: string }
   /files/{fileId}:
     get:
       tags: [public, files]
@@ -286,6 +304,49 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Attachment' }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/files/{fileId}:
+    put:
+      tags: [files]
+      summary: 이미지 내용 바꾸기 [admin]
+      description: |
+        파일 올리기에서 같은 이름 이미지를 올릴 때 쓴다. 주소(id)는 그대로라 이 이미지를 쓰는 모든 페이지·게시글·본문 CSS에 바로 반영된다.
+        이미지만(형식·내용 확인). 공개 파일은 최대 60초 캐시될 수 있다.
+      operationId: replaceFile
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: 바뀜
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Attachment' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/site-images:
+    get:
+      tags: [files]
+      summary: 사이트에서 쓰는 이미지와 쓰는 곳 [admin]
+      description: 휴지통이 아닌 페이지·게시글의 편집본·공개본 본문, 본문 CSS, 로고가 쓰는 이미지. 파일 올리기가 같은 이름 이미지를 찾을 때 쓴다.
+      operationId: listSiteImages
+      responses:
+        '200':
+          description: 이미지 목록
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SiteImage' } }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
   /api/admin/files/import:
@@ -707,6 +768,73 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
 
+  /api/admin/site-css:
+    get:
+      tags: [site-css]
+      summary: 사이트 본문 CSS 상태 [admin]
+      operationId: getSiteCss
+      responses:
+        '200':
+          description: 상태
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminSiteCss' }
+        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [site-css]
+      summary: 원본 CSS 올리기 [admin]
+      description: |
+        서버가 원본 CSS를 CSS 파서로 다시 읽어 저장한다(관리자 화면의 미리 결과와 같은 규칙, packages/api/src/site-css.ts).
+        선택자는 본문 범위로(형제 선택자·중첩 규칙은 버림), rem은 px로, 이미지 url()은 `assets`로 바꾼다.
+        허용하는 @규칙은 media·supports·container·keyframes, 값의 함수는 허용 목록만(image-set 등 주소를 부르는 함수가 든 선언은 버림), 외부 주소 url()은 none.
+        `sources`를 비우면 본문 CSS를 지운다. 이전 버전은 최대 10개 남는다.
+      operationId: saveSiteCss
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SiteCssInput'
+                - $ref: '#/components/schemas/VersionInput'
+      responses:
+        '200':
+          description: 저장됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminSiteCss' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/site-css/restore:
+    post:
+      tags: [site-css]
+      summary: 이전 버전으로 되돌리기 [admin]
+      description: 되돌린 결과도 새 버전으로 남는다.
+      operationId: restoreSiteCss
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, version]
+              properties:
+                target: { type: integer, minimum: 1, description: 되돌릴 이전 버전 }
+                version: { type: integer, minimum: 1, description: 지금 버전 }
+      responses:
+        '200':
+          description: 되돌림
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminSiteCss' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
   # ------------------------------------------------------------------ 계정
   /api/admin/users:
     get:
@@ -894,7 +1022,7 @@ components:
         rule:
           type: string
           enum:
-            [image-alt-missing, image-alt-filename, image-alt-generic, image-alt-long, image-external, table-no-header, table-empty-header, table-no-caption, heading-h1, heading-skip, heading-empty, link-empty, link-text-generic, link-text-url, link-new-window, id-duplicate, id-reserved, aria-ref-missing, color-contrast]
+            [image-alt-missing, image-alt-filename, image-alt-generic, image-alt-long, image-external, table-no-header, table-empty-header, table-no-caption, heading-h1, heading-top, heading-skip, heading-empty, link-empty, link-text-generic, link-text-url, link-new-window, id-duplicate, id-reserved, aria-ref-missing, color-contrast]
         severity: { type: string, enum: [error, warning], description: error는 게시를 막는다 }
         message: { type: string }
         path: { type: array, items: { type: integer, minimum: 0 }, description: 본문 요소 기준 자식 요소 순번 경로 }
@@ -1018,6 +1146,7 @@ components:
               note: { type: string }
         copyright: { type: string }
         identifier: { type: string }
+        siteCssUrl: { type: string, format: uri, description: 사이트 본문 CSS 주소(버전 포함). 올린 CSS가 없으면 빠짐 }
         sns:
           type: array
           items:
@@ -1347,6 +1476,80 @@ components:
             updatedAt: { type: string, format: date-time }
             updatedBy: { type: string }
 
+    # ---------------- 사이트 본문 CSS
+    SiteCssInput:
+      type: object
+      required: [sources, remBase, wrapper, assets]
+      properties:
+        sources:
+          type: array
+          maxItems: 20
+          description: 원본 CSS 파일 (이름순으로 합침, 합계 1MB 이하)
+          items:
+            type: object
+            required: [name, css]
+            properties:
+              name: { type: string, maxLength: 200, pattern: '^[^/\\]+\.css$', description: 파일 이름(경로 없이). 같은 이름이 둘이면 400 }
+              css: { type: string }
+        remBase: { type: number, minimum: 8, maximum: 32, description: 원본 rem 기준(px) }
+        textBase: { type: number, minimum: 8, maximum: 32, description: '바꿀 본문 글자 크기(px) — 원본 기준을 이 크기로 키운다(KRDS 본문 17). 없으면 원본 그대로' }
+        wrapper: { type: string, maxLength: 60, pattern: '^([.#][A-Za-z_][\w-]*)?$', description: 원본 본문 감싸개 선택자 (예 .contents) }
+        assets:
+          type: object
+          description: CSS가 쓰는 이미지 파일 이름 → 올린 파일 id. CSS가 쓰지 않는 이름·이미지가 아닌 파일·없는 id는 버린다
+          additionalProperties: { type: string }
+    SiteCssHistoryItem:
+      type: object
+      required: [version, sources, rules, updatedAt, updatedBy]
+      properties:
+        version: { type: integer }
+        sources: { type: array, items: { type: string } }
+        rules: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+    SiteImage:
+      allOf:
+        - $ref: '#/components/schemas/Attachment'
+        - type: object
+          required: [usedBy]
+          properties:
+            usedBy:
+              type: array
+              items:
+                type: object
+                required: [kind, label]
+                properties:
+                  kind: { type: string, enum: [page, post, site-css, logo] }
+                  id: { type: integer }
+                  label: { type: string }
+    AdminSiteCss:
+      type: object
+      required: [sources, files, assets, remBase, wrapper, rules, missingImages, removed, classes, version, updatedAt, updatedBy, history]
+      properties:
+        url: { type: string, format: uri, description: 공개 CSS 주소(버전 포함). 본문 CSS가 없으면 빠짐 }
+        sources: { type: array, items: { type: string } }
+        files:
+          type: array
+          description: 지금 원본 CSS (같은 이름 파일만 바꿔 올릴 때 나머지를 유지하려고)
+          items:
+            type: object
+            required: [name, css]
+            properties:
+              name: { type: string }
+              css: { type: string }
+        assets: { type: object, additionalProperties: { type: string }, description: 지금 이미지 짝 (파일 이름 → 파일 id) }
+        remBase: { type: number }
+        textBase: { type: number }
+        wrapper: { type: string }
+        rules: { type: integer }
+        missingImages: { type: array, items: { type: string } }
+        removed: { type: array, items: { type: string } }
+        classes: { type: array, items: { type: string } }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+        history: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/SiteCssHistoryItem' } }
+
     # ---------------- 변경 기록
     AuditEvent:
       type: object
@@ -1366,12 +1569,12 @@ components:
         action:
           type: string
           description: 'src/audit-labels.ts AUDIT_ACTIONS 키'
-          enum: [login, login.failed, login.locked, login.inactive, logout, password.change, account.create, account.update, account.reset-password, post.create, post.save, post.publish, post.unpublish, post.trash, post.restore, page.create, page.save, page.publish, page.unpublish, page.trash, page.restore, file.upload, file.import, board.create, board.update, menu.save, settings.save, access.denied]
+          enum: [login, login.failed, login.locked, login.inactive, logout, password.change, account.create, account.update, account.reset-password, post.create, post.save, post.publish, post.unpublish, post.trash, post.restore, page.create, page.save, page.publish, page.unpublish, page.trash, page.restore, file.upload, file.import, file.replace, board.create, board.update, menu.save, settings.save, site-css.save, site-css.restore, access.denied]
         target:
           type: object
           required: [type, label]
           properties:
-            type: { type: string, enum: [post, page, board, account, menu, settings, file, request] }
+            type: { type: string, enum: [post, page, board, account, menu, settings, site-css, file, request] }
             id: { type: string }
             label: { type: string }
         result: { type: string, enum: [success, denied, failure] }

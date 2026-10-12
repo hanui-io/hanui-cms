@@ -1,11 +1,11 @@
 import { MENU_LABEL_MAX, PAGE_TITLE_MAX, normalizePagePath, validatePageCreate } from '@hanui-cms/api';
 import { parseHtmlFile, type ParsedHtmlFile } from './htmlFile';
-import { parseBody, parseDocument } from './htmlBody';
+import { parseBody, parseDocument } from './dom';
 import { serializeChildren } from '@hanui-cms/api';
 import { formatHtml } from './formatHtml';
 
 /**
- * 사이트 가져오기 — 퍼블리싱 폴더(HTML·이미지)를 고정 페이지 초안으로 옮긴다 (decisions.md 2026-10-06 · 사이트 가져오기).
+ * 파일 올리기(옛 사이트 가져오기) — 퍼블리싱 폴더(HTML·이미지)를 고정 페이지 초안으로 옮긴다 (decisions.md 2026-10-06 · 사이트 가져오기).
  * - 파일마다 본문 영역만 가져온다(htmlFile).
  * - 묶음(섹션)을 알아낸다: data-cms-section → 왼쪽 메뉴(자기 링크가 있는 메뉴의 제목) → 현재 위치(breadcrumb) 둘째 단계.
  *   묶음마다 주소 앞 경로를 한 번 정하고, 메뉴 분류로 만들 수 있다.
@@ -295,6 +295,110 @@ export const cleanClasses = (html: string, remove: Set<string>) => {
     }
     if (next.length) el.setAttribute('class', [...new Set(next)].join(' '));
     else el.removeAttribute('class');
+  }
+  return { html: count ? formatHtml(serializeChildren(body), parseDocument) : html, count };
+};
+
+// ---------------- 원본 클래스 → KRDS 바꾸기 (decisions.md 2026-10-12 · 가져오기 기본은 제목·목록·표 = KRDS)
+
+/**
+ * 원본 클래스를 KRDS 구조로 바꾸는 방법
+ * - h3~h5: 그 클래스가 붙은 요소를 그 단계 제목으로 (예: `p.tit_sub` → `<h3>`)
+ * - list-h3·list-h4: 그 클래스가 붙은 목록을 구역으로 푼다 — 항목마다 첫 글자(블록 요소 앞)를 제목으로,
+ *   나머지 내용은 그 아래에 (예: `ul.lst_info > li` "안드로이드폰앱이란?<p>…</p>" → `<h3>안드로이드폰앱이란?</h3><p>…</p>`)
+ * 제목처럼 보이게 CSS로만 꾸민 글자는 기계가 알 수 없어, 사이트마다 클래스 단위로 한 번 정한다.
+ */
+export type ClassConvert = 'h3' | 'h4' | 'h5' | 'list-h3' | 'list-h4';
+/** 본문은 h3부터(BODY_HEADING_TOP — h1 페이지 제목 · h2 사이드 메뉴 제목). KRDS 사이트 이름: h3 sec-tit · h4 con-tit · h5 con-tit sm */
+export const CLASS_CONVERT_LABEL: Record<ClassConvert, string> = {
+  h3: 'KRDS 구역 제목 h3',
+  h4: 'KRDS 내용 제목 h4',
+  h5: 'KRDS 작은 제목 h5',
+  'list-h3': '목록 → 구역 (항목 첫 글자 h3)',
+  'list-h4': '목록 → 구역 (항목 첫 글자 h4)',
+};
+
+/** 클래스를 지우기만 해도 KRDS 본문 기본 모양이 되는 요소 — 가져오기 기본은 본문 CSS가 꾸며도 지운다 */
+const KRDS_BASE_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td']);
+
+/** 원본 클래스가 붙은 요소 태그 (클래스 → 태그 이름들) */
+export const classTags = (htmls: string[]) => {
+  const tags = new Map<string, Set<string>>();
+  for (const html of htmls) {
+    for (const el of Array.from(parseBody(html).querySelectorAll('[class]'))) {
+      for (const c of Array.from(el.classList)) {
+        if (KEEP_CLASS.test(c) || CLASS_RENAME[c]) continue;
+        let set = tags.get(c);
+        if (!set) tags.set(c, (set = new Set()));
+        set.add(el.tagName.toLowerCase());
+      }
+    }
+  }
+  return tags;
+};
+
+/**
+ * 기본으로 지울 클래스 — 제목·표에만 붙은 클래스는 지운다(KRDS 모양), 그 밖은 본문 CSS가 꾸미면 남긴다(고유 블록).
+ * keep: 본문 CSS가 꾸미는 클래스
+ */
+export const defaultRemoveClasses = (names: string[], tags: Map<string, Set<string>>, keep: Set<string>) =>
+  new Set(names.filter((c) => !keep.has(c) || [...(tags.get(c) ?? [])].every((t) => KRDS_BASE_TAGS.has(t))));
+
+const BLOCK_TAGS = new Set(['p', 'div', 'ul', 'ol', 'dl', 'table', 'blockquote', 'figure', 'section', 'article', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'hr']);
+
+/** 요소를 다른 태그로 — 자식·속성은 옮기고 바꾼 클래스만 뺀다 */
+const retag = (el: Element, tag: string, dropClass: string) => {
+  const next = el.ownerDocument.createElement(tag);
+  for (const attr of Array.from(el.attributes)) next.setAttribute(attr.name, attr.value);
+  next.classList.remove(dropClass);
+  if (!next.classList.length) next.removeAttribute('class');
+  while (el.firstChild) next.appendChild(el.firstChild);
+  el.replaceWith(next);
+};
+
+/** 목록을 구역으로 — 항목마다 앞쪽 글자(블록 요소 전까지)를 제목으로, 나머지는 그대로 이어 붙인다 */
+const unwrapList = (list: Element, tag: string) => {
+  const doc = list.ownerDocument;
+  const out = doc.createDocumentFragment();
+  for (const li of Array.from(list.children)) {
+    if (li.tagName !== 'LI') {
+      out.appendChild(li);
+      continue;
+    }
+    const heading = doc.createElement(tag);
+    while (li.firstChild && !(li.firstChild.nodeType === 1 && BLOCK_TAGS.has((li.firstChild as Element).tagName.toLowerCase()))) {
+      heading.appendChild(li.firstChild);
+    }
+    if ((heading.textContent ?? '').trim()) {
+      // 앞뒤 공백 정리
+      heading.normalize();
+      const first = heading.firstChild;
+      const last = heading.lastChild;
+      if (first?.nodeType === 3) first.textContent = first.textContent!.replace(/^\s+/, '');
+      if (last?.nodeType === 3) last.textContent = last.textContent!.replace(/\s+$/, '');
+      out.appendChild(heading);
+    } else {
+      while (heading.firstChild) out.appendChild(heading.firstChild);
+    }
+    while (li.firstChild) out.appendChild(li.firstChild);
+  }
+  list.replaceWith(out);
+};
+
+/** 원본 클래스를 KRDS 구조로 바꾼다 (cleanClasses 전에). 바꾼 요소 수를 돌려준다 */
+export const convertClasses = (html: string, convert: Map<string, ClassConvert>) => {
+  if (!convert.size) return { html, count: 0 };
+  const body = parseBody(html);
+  let count = 0;
+  for (const [name, to] of convert) {
+    for (const el of Array.from(body.getElementsByClassName(name))) {
+      if (!el.isConnected) continue;
+      if (to.startsWith('list-')) {
+        if (el.tagName !== 'UL' && el.tagName !== 'OL') continue;
+        unwrapList(el, to.slice(5));
+      } else retag(el, to, name);
+      count++;
+    }
   }
   return { html: count ? formatHtml(serializeChildren(body), parseDocument) : html, count };
 };

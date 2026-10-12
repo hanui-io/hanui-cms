@@ -301,6 +301,8 @@ defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath, root: () => su
 
 <template>
   <div class="admin-text-editor">
+    <!-- 올린 본문 CSS가 편집 화면 밖을 덮지 못하게 (cms-body-frame) -->
+    <div class="cms-body-frame">
     <div
       ref="surfaceRef"
       class="cms-post-body admin-text-surface"
@@ -321,6 +323,7 @@ defineExpose({ focus: () => surfaceRef.value?.focus(), focusPath, root: () => su
       @focusin="onFocusIn"
       @mousedown="onMouseDown"
     ></div>
+    </div>
     <p :id="hintId" class="form-hint">
       {{ hint ?? '글자와 이미지 대체텍스트만 고칠 수 있습니다. 문단·제목·표 같은 구조는 바뀌지 않습니다. 구조를 바꾸려면 HTML 소스를 쓰세요.' }}
     </p>

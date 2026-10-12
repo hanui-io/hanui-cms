@@ -12,6 +12,9 @@ import type {
   PasswordChangeInput,
   AdminSiteSettings,
   SiteSettingsInput,
+  AdminSiteCss,
+  SiteCssInput,
+  SiteImage,
   AdminMenu,
   AdminMenuSaveInput,
   AdminPage,
@@ -193,6 +196,20 @@ export const createAdminApi = (
     getSettings: () => request<AdminSiteSettings>('GET', '/api/admin/settings'),
     saveSettings: (input: SiteSettingsInput & { version: number }) =>
       request<AdminSiteSettings>('PUT', '/api/admin/settings', input),
+    /** 사이트에서 쓰는 이미지와 쓰는 곳 (기관 관리자) */
+    listSiteImages: () => request<SiteImage[]>('GET', '/api/admin/site-images'),
+    /** 이미지 내용 바꾸기 — 주소(id)는 그대로라 쓰는 모든 페이지·CSS에 바로 반영 (기관 관리자) */
+    replaceFile(id: string, file: File) {
+      const form = new FormData();
+      form.append('file', file);
+      return request<Attachment>('PUT', `/api/admin/files/${encodeURIComponent(id)}`, form);
+    },
+    getSiteCss: () => request<AdminSiteCss>('GET', '/api/admin/site-css'),
+    /** 원본 CSS를 올려 본문 CSS 교체 (서버가 본문 범위로 바꿈). 버전이 다르면 409 */
+    saveSiteCss: (input: SiteCssInput & { version: number }) => request<AdminSiteCss>('PUT', '/api/admin/site-css', input),
+    /** 이전 버전으로 되돌리기 (되돌린 것도 새 버전으로 남는다) */
+    restoreSiteCss: (target: number, version: number) =>
+      request<AdminSiteCss>('POST', '/api/admin/site-css/restore', { target, version }),
   };
 };
 

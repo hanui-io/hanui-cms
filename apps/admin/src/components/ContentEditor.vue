@@ -280,7 +280,7 @@ defineExpose({ focus, focusIssue, flush: body.flush });
           @update:model-value="html = $event"
         />
         <!-- eslint-disable-next-line vue/no-v-html -- 허용 목록으로 정리한 HTML -->
-        <div v-else-if="previewHtml" class="cms-post-body admin-ce-preview-body" v-html="previewHtml"></div>
+        <div v-else-if="previewHtml" class="cms-body-frame"><div class="cms-post-body admin-ce-preview-body" v-html="previewHtml"></div></div>
         <p v-else class="admin-ce-empty">본문을 쓰면 여기에 공개 화면 모양으로 보입니다.</p>
       </section>
     </div>

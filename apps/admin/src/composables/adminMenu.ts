@@ -32,12 +32,18 @@ export const adminMenu: AdminMenuItem[] = [
     children: [
       { label: '페이지 목록', path: '/pages' },
       { label: '페이지 추가', path: '/pages/new', roles: ['admin'] },
-      { label: '사이트 가져오기', path: '/pages/import', roles: ['admin'] },
+      { label: '파일 올리기', path: '/pages/import', roles: ['admin'] },
     ],
   },
   { label: '휴지통', path: '/trash' },
   { label: '메뉴설정', path: '/menus', roles: ['admin'] },
-  { label: '환경설정', path: '/settings', roles: ['admin'] },
+  {
+    label: '환경설정',
+    children: [
+      { label: '사이트 설정', path: '/settings', roles: ['admin'] },
+      { label: '본문 CSS', path: '/site-css', roles: ['admin'] },
+    ],
+  },
   { label: '계정관리', path: '/users', roles: ['admin'] },
   { label: '변경 기록', path: '/audit', roles: ['admin'] },
 ];

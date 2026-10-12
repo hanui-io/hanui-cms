@@ -22,8 +22,9 @@ describe('filterMenu', () => {
     const result = labels(filterMenu(adminMenu, 'admin'));
     expect(result).toContain('  게시판 추가');
     expect(result).toContain('  페이지 추가');
-    expect(result).toContain('  사이트 가져오기');
+    expect(result).toContain('  파일 올리기');
     expect(result).toContain('계정관리');
+    expect(result).toContain('  본문 CSS');
   });
   it('하위가 모두 숨겨진 분류는 뺀다', () => {
     expect(filterMenu([{ label: '분류', children: [{ label: 'x', roles: ['admin'] }] }], 'editor')).toEqual([]);

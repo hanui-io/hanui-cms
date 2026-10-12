@@ -245,6 +245,69 @@ export interface AdminSiteSettings extends SiteSettingsInput {
   updatedBy: string;
 }
 
+// ------------------------------------------------------------------ 사이트 본문 CSS (기관 관리자)
+// 퍼블리싱 원본 CSS를 올리면 서버가 본문 범위로 바꿔(site-css.ts) 공개 사이트·관리자 미리보기에 쓴다. 빌드 없이 바로 반영.
+
+export interface SiteCssInput {
+  /** 원본 CSS 파일 — 이름순으로 합친다. 비우면 본문 CSS를 지운다 */
+  sources: { name: string; css: string }[];
+  /** 원본 rem 기준(px, 원본 html 글자 크기) */
+  remBase: number;
+  /** 바꿀 본문 글자 크기(px) — 원본 기준을 이 크기로 키운다(KRDS 본문 17). 없으면 원본 그대로 */
+  textBase?: number;
+  /** 원본 본문 감싸개 선택자 (예: .contents, 없으면 '') */
+  wrapper: string;
+  /** CSS가 쓰는 이미지 파일 이름 → 올린 파일 id */
+  assets: Record<string, string>;
+}
+
+// ------------------------------------------------------------------ 사이트 이미지 (파일 올리기 — 같은 이름 이미지 교체)
+
+export interface SiteImageUse {
+  kind: 'page' | 'post' | 'site-css' | 'logo';
+  id?: number;
+  label: string;
+}
+
+/** 사이트에서 쓰는 이미지 파일과 쓰는 곳 — 같은 이름 이미지를 올리면 내용을 바꿔 모든 곳에 반영한다 */
+export interface SiteImage extends Attachment {
+  usedBy: SiteImageUse[];
+}
+
+export interface SiteCssHistoryItem {
+  version: number;
+  sources: string[];
+  rules: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface AdminSiteCss {
+  /** 공개 CSS 주소 (버전 포함). 본문 CSS가 없으면 빠진다 */
+  url?: string;
+  sources: string[];
+  /** 지금 원본 CSS — 같은 이름 파일만 바꿔 올릴 때(나머지 유지) 쓴다 */
+  files: { name: string; css: string }[];
+  /** 지금 이미지 짝 (파일 이름 → 파일 id) */
+  assets: Record<string, string>;
+  remBase: number;
+  /** 바꿀 본문 글자 크기(px). 없으면 원본 그대로(remBase) */
+  textBase?: number;
+  wrapper: string;
+  rules: number;
+  /** 짝을 찾지 못한 이미지 파일 이름 */
+  missingImages: string[];
+  /** 뺀 것 (외부 주소 이미지·@import 등) */
+  removed: string[];
+  /** CSS가 꾸미는 클래스 — 사이트 가져오기의 "원본 클래스 정리"가 기본으로 남긴다 */
+  classes: string[];
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  /** 이전 버전 (최근 것 먼저, 최대 10개) */
+  history: SiteCssHistoryItem[];
+}
+
 // ------------------------------------------------------------------ 계정 (M11 계정 관리, M13 내 계정)
 // 기존 비밀번호는 조회할 수 없다. 발급·초기화 때 한 번만 보이는 임시 비밀번호를 주고 첫 로그인 때 바꾸게 한다.
 
@@ -294,7 +357,7 @@ export interface AuditEvent {
   actor: { id?: number; username: string; name?: string } | null;
   action: AuditAction;
   /** 대상 (예: 게시글 #32 "행사 안내", 계정 kimstaff) */
-  target?: { type: 'post' | 'page' | 'board' | 'account' | 'menu' | 'settings' | 'file' | 'request'; id?: string; label: string };
+  target?: { type: 'post' | 'page' | 'board' | 'account' | 'menu' | 'settings' | 'site-css' | 'file' | 'request'; id?: string; label: string };
   result: 'success' | 'denied' | 'failure';
   /** 바뀐 내용 요약 (비밀번호·토큰은 넣지 않는다) */
   detail?: string;

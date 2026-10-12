@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./site-css": "./src/site-css.ts"
   },
   "scripts": {
     "mock": "MOCK_DATA_DIR=.mock-data node src/mock/server.ts",
@@ -15,6 +16,7 @@
   },
   "devDependencies": {
     "@redocly/cli": "2.57.0",
+    "@types/css-tree": "^3.2.0",
     "@types/node": "^22.10.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
@@ -22,5 +24,8 @@
     "typescript": "^5.7.3",
     "vitest": "^4.0.14",
     "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "css-tree": "^3.2.1"
   }
 }

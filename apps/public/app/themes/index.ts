@@ -1,7 +1,7 @@
 /**
  * 사이트 테마 목록 — decisions.md 2026-10-06 · 사이트 테마 (세 단계)
  *  ① krds        KRDS 공통 틀 그대로 (기본)
- *  ② krds-brand  KRDS 틀 그대로 + 기관 로고·푸터 링크만 — 공공 고객 권장 (본문 CSS는 테마와 상관없이 site-config/src/site.css 한 곳)
+ *  ② krds-brand  KRDS 틀 그대로 + 기관 로고·푸터 링크만 — 공공 고객 권장 (본문 CSS는 테마와 상관없이 관리자 > 환경설정 > 본문 CSS 한 곳)
  *                 (이 CMS의 강점은 KRDS + 웹접근성 — 헤더·주메뉴·사이드 메뉴·푸터 구조와 색은 KRDS를 지킨다)
  *  ③ custom      기관 디자인 틀(layouts/theme-<이름>.vue) — KRDS 미준수, KRDS 대상이 아닌 고객·기존 디자인 이전용
  * 납품 설정 NUXT_PUBLIC_THEME=<이름>으로 고른다.
