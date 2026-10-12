@@ -8,7 +8,7 @@ export { BOARD_KEY_PATTERN, LIST_SIZES, parseCategories, validateBoardInput } fr
 export { POST_TITLE_MAX, isEmptyBody, validatePost } from './post-validation';
 export { ALLOWED_EXTENSIONS, MAX_FILE_SIZE, acceptOf, checkFile, checkSignature, extensionOf, fileKindOf } from './file-policy';
 export type { FileKind } from './file-policy';
-export { RESERVED_IDS, checkContent, elementAtPath, hasBlockingIssues } from './content-check';
+export { BODY_HEADING_TOP, RESERVED_IDS, checkContent, elementAtPath, hasBlockingIssues } from './content-check';
 export type { ContentCheckOptions, ContentIssue, ContentIssueRule, ContentIssueSeverity } from './content-check';
 export { ALLOWED_TAGS, DROP_WITH_CONTENT, STYLE_MODES, cleanStyle, describeReport, emptyReport, hasChanges, isAllowedId, sanitizeHtml, serializeChildren } from './html-policy';
 export type { StyleMode } from './html-policy';
@@ -28,3 +28,4 @@ export {
 export { AUDIT_ACTIONS, AUDIT_CATEGORIES } from './audit-labels';
 export type { AuditAction, AuditCategory } from './audit-labels';
 export { normalizeBodyForCompare, sameBodyHtml } from './body-compare';
+// 본문 CSS 변환(site-css.ts)은 CSS 파서를 쓰므로 여기서 내보내지 않는다 — 필요한 화면만 '@hanui-cms/api/site-css'로 불러온다(관리자 첫 화면 번들에 넣지 않게)

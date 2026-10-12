@@ -147,10 +147,10 @@ describe('sanitizeHtml — 인라인 style (기관 설정)', () => {
 describe('checkContent — 게시 전 본문 검사 (HTML)', () => {
   it('문제없는 SI 구조는 결과가 없다', () => {
     const html =
-      `<div class="krds-section"><h2>행사 개요</h2><p>자세한 내용은 <a href="https://www.gov.kr" target="_blank" title="새 창">정부24</a></p>` +
+      `<div class="krds-section"><h3>행사 개요</h3><p>자세한 내용은 <a href="https://www.gov.kr" target="_blank" title="새 창">정부24</a></p>` +
       `<img src="${IMG}" alt="본관 안내도"><img src="${IMG}" alt="">` +
       `<div class="krds-table-wrap"><table class="tbl"><caption>일정</caption><tr><th scope="col">구분</th><th scope="col">일시</th></tr><tr><td>개막</td><td>10월 15일</td></tr></table></div>` +
-      `<h3>세부</h3><h2>문의</h2></div>`;
+      `<h4>세부</h4><h3>문의</h3></div>`;
     expect(checkContent(body(html))).toEqual([]);
   });
 
@@ -167,11 +167,13 @@ describe('checkContent — 게시 전 본문 검사 (HTML)', () => {
     expect(rules('<table role="presentation"><tr><td>a</td></tr></table>')).toEqual([]);
   });
 
-  it('제목: 본문 h1, 단계 건너뜀, 빈 제목', () => {
+  it('제목: 본문은 h3부터(h2는 사이드 메뉴 제목) — 본문 h1·h2, 단계 건너뜀, 빈 제목', () => {
+    expect(rules('<h3>개요</h3><h4>세부</h4><h3>다음</h3>')).toEqual([]);
     expect(rules('<h1>큰 제목</h1>')).toEqual(['heading-h1']);
-    expect(rules('<h2>개요</h2><h4>세부</h4>')).toEqual(['heading-skip']);
-    expect(rules('<h3>세부</h3>')).toEqual(['heading-skip']);
-    expect(rules('<h2></h2>')).toEqual(['heading-empty']);
+    expect(rules('<h2>개요</h2>')).toEqual(['heading-top']);
+    expect(rules('<h3>개요</h3><h5>세부</h5>')).toEqual(['heading-skip']);
+    expect(rules('<h4>세부</h4>')).toEqual(['heading-skip']);
+    expect(rules('<h3></h3>')).toEqual(['heading-empty']);
   });
 
   it('링크: 이름 없음·일반어 오류, 주소 문구·새 창 안내 없음 경고', () => {

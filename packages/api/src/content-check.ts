@@ -10,6 +10,12 @@
  * mock 서버(Node 타입 제거 실행) 때문에 다른 규칙 파일에서 값을 import하지 않는다.
  */
 
+/**
+ * 본문 제목 시작 단계 — KRDS 사이트(krds.go.kr) 구조: h1 페이지 제목 · h2 사이드 메뉴 제목(lnb-tit) · h3 구역(sec-tit) · h4 내용(con-tit).
+ * 본문은 h3부터 쓴다 (decisions.md 2026-10-12 · 본문 제목은 h3부터). 보이는 크기는 h3 heading-large(32px)부터.
+ */
+export const BODY_HEADING_TOP = 3;
+
 export type ContentIssueSeverity = 'error' | 'warning';
 
 export type ContentIssueRule =
@@ -22,6 +28,7 @@ export type ContentIssueRule =
   | 'table-empty-header'
   | 'table-no-caption'
   | 'heading-h1'
+  | 'heading-top'
   | 'heading-skip'
   | 'heading-empty'
   | 'link-empty'
@@ -160,7 +167,7 @@ export const checkContent = (root: Element | null | undefined, options: ContentC
   // ---- 표
   let tableNo = 0;
   // ---- 제목
-  let prevLevel = 1; // 페이지 제목(h1) 다음
+  let prevLevel = BODY_HEADING_TOP - 1; // 페이지 제목(h1)·사이드 메뉴 제목(h2) 다음
   // ---- 링크
   let linkNo = 0;
   // ---- id
@@ -208,7 +215,8 @@ export const checkContent = (root: Element | null | undefined, options: ContentC
       const level = Number(heading[1]);
       const text = normalize(el.textContent);
       if (!text) add('heading-empty', 'error', `빈 제목(h${level})이 있습니다. 내용을 쓰거나 일반 문단으로 바꾸세요.`, el);
-      if (level === 1) add('heading-h1', 'error', `본문에 1단계 제목(h1) "${text.slice(0, 20)}"이 있습니다. 페이지 제목이 h1이므로 본문은 h2부터 쓰세요.`, el);
+      if (level === 1) add('heading-h1', 'error', `본문에 1단계 제목(h1) "${text.slice(0, 20)}"이 있습니다. 페이지 제목이 h1이므로 본문은 h${BODY_HEADING_TOP}부터 쓰세요.`, el);
+      else if (level < BODY_HEADING_TOP) add('heading-top', 'error', `본문에 ${level}단계 제목(h${level}) "${text.slice(0, 20)}"이 있습니다. h2는 사이드 메뉴 제목이므로 본문은 h${BODY_HEADING_TOP}부터 쓰세요.`, el);
       else if (level > prevLevel + 1) add('heading-skip', 'error', `제목 "${text.slice(0, 20)}"이 h${prevLevel}에서 h${level}로 건너뜁니다. 단계를 차례대로 쓰세요(h${prevLevel + 1}).`, el);
       prevLevel = level;
     }

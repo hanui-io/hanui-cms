@@ -17,7 +17,7 @@ describe('검사 결과 묶기', () => {
     expect(groups).toHaveLength(2);
     expect(groups[0]).toMatchObject({ rule: 'heading-skip', grouped: false, label: 'heading-skip 0' });
     expect(groups[1]).toMatchObject({ rule: 'image-external', grouped: true });
-    expect(groups[1]!.label).toContain('외부 이미지 29개');
+    expect(groups[1]!.label).toContain('업로드하지 않은 이미지 29개');
     expect(groups[1]!.items).toHaveLength(29);
   });
 

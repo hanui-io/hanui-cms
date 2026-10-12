@@ -59,7 +59,8 @@ const editor = useEditor({
   content: props.modelValue,
   extensions: [
     StarterKit.configure({
-      heading: { levels: [2, 3] },
+      // 본문은 h3부터(BODY_HEADING_TOP) — h2는 예전 본문을 열 때 문단으로 바뀌지 않게만 읽는다(게시 전 검사·자동 고치기가 h3로 맞춤)
+      heading: { levels: [2, 3, 4] },
       code: false,
       codeBlock: false,
       blockquote: false,
@@ -164,8 +165,8 @@ const tools = computed<Tool[]>(() => {
   const e = editor.value;
   if (!e) return [];
   return [
-    { id: 'h2', label: '본문 제목', active: () => e.isActive('heading', { level: 2 }), run: () => e.chain().focus().toggleHeading({ level: 2 }).run() },
-    { id: 'h3', label: '소제목', active: () => e.isActive('heading', { level: 3 }), run: () => e.chain().focus().toggleHeading({ level: 3 }).run() },
+    { id: 'h3', label: '본문 제목', active: () => e.isActive('heading', { level: 3 }), run: () => e.chain().focus().toggleHeading({ level: 3 }).run() },
+    { id: 'h4', label: '소제목', active: () => e.isActive('heading', { level: 4 }), run: () => e.chain().focus().toggleHeading({ level: 4 }).run() },
     { id: 'bold', label: '굵게', active: () => e.isActive('bold'), run: () => e.chain().focus().toggleBold().run() },
     { id: 'ul', label: '글머리 목록', active: () => e.isActive('bulletList'), run: () => e.chain().focus().toggleBulletList().run() },
     { id: 'ol', label: '번호 목록', active: () => e.isActive('orderedList'), run: () => e.chain().focus().toggleOrderedList().run() },

@@ -1,5 +1,5 @@
-import { isAllowedId, serializeChildren } from '@hanui-cms/api';
-import { parseBody, parseDocument } from './htmlBody';
+import { BODY_HEADING_TOP, isAllowedId, serializeChildren } from '@hanui-cms/api';
+import { parseBody, parseDocument } from './dom';
 import { formatHtml } from './formatHtml';
 
 /**
@@ -17,8 +17,8 @@ export interface FixChange {
 }
 
 const LABEL: Record<FixKind, (n: number) => string> = {
-  'heading-h1': (n) => `본문의 1단계 제목(h1) ${n}개를 2단계(h2)로 바꿉니다 (페이지 제목이 h1).`,
-  'heading-shift': (n) => `본문 제목 ${n}개의 단계를 h2부터 시작하도록 한 단계씩 올립니다 (퍼블리싱 HTML이 h3부터 시작한 경우 — 서로의 단계 관계는 그대로).`,
+  'heading-h1': (n) => `본문의 1단계 제목(h1) ${n}개를 본문 제목으로 바꿉니다 (페이지 제목이 h1).`,
+  'heading-shift': (n) => `본문 제목 ${n}개의 단계를 h${BODY_HEADING_TOP}부터 시작하도록 맞춥니다 (h1 페이지 제목 · h2 사이드 메뉴 제목 — 서로의 단계 관계는 그대로).`,
   'heading-empty': (n) => `내용이 없는 제목 ${n}개를 지웁니다.`,
   'id-reserved': (n) => `공개 화면 틀이 쓰는 id·형식에 맞지 않는 id ${n}개 이름을 바꿉니다 (본문 안 #링크·aria 참조도 함께).`,
   'id-duplicate': (n) => `두 번째부터 겹치는 id ${n}개에 번호를 붙입니다 (첫 번째는 그대로).`,
@@ -68,12 +68,13 @@ const run = (html: string, serialize: boolean) => {
     }
   }
 
-  // 제목 단계 맞추기 — 본문 제목이 h3 이하부터 시작하면(페이지 제목이 h1, 본문은 h2부터) 모두 같은 만큼 올린다
+  // 제목 단계 맞추기 — 본문은 h3부터(BODY_HEADING_TOP, h1 페이지 제목 · h2 사이드 메뉴 제목). 가장 높은 제목이 h3가 되게 모두 같은 만큼 옮긴다(h6에서 멈춤)
   const headings = Array.from(body.querySelectorAll('h2,h3,h4,h5,h6'));
   const top = Math.min(...headings.map((h) => Number(h.tagName[1])));
-  if (headings.length && top > 2) {
+  if (headings.length && top !== BODY_HEADING_TOP) {
+    const delta = BODY_HEADING_TOP - top;
     for (const h of headings) {
-      renameTag(h, `h${Number(h.tagName[1]) - (top - 2)}`);
+      renameTag(h, `h${Math.min(6, Number(h.tagName[1]) + delta)}`);
       bump('heading-shift');
     }
   }

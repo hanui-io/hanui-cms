@@ -25,7 +25,8 @@ const telHref = computed(() => `tel:${field('phone').replace(/[^0-9]/g, '')}`);
 const isLocation = computed(() => props.page.template === 'location');
 const isIndex = computed(() => props.page.template === 'business-index');
 /** 하위 목록 제목은 페이지 제목보다 한 단계 아래 */
-const sectionTag = computed(() => (props.titleTag === 'h1' ? 'h2' : 'h3'));
+/** 하위 페이지 목록 제목 — 본문 구역 제목과 같은 단계(h3, h2는 사이드 메뉴 제목) */
+const sectionTag = 'h3';
 </script>
 
 <template>
@@ -53,7 +54,7 @@ const sectionTag = computed(() => (props.titleTag === 'h1' ? 'h2' : 'h3'));
     </dl>
 
     <!-- eslint-disable-next-line vue/no-v-html -- 서버에서 허용 태그만 남긴 본문 -->
-    <div v-if="body" class="cms-post-body cms-static-body" v-html="body"></div>
+    <div v-if="body" class="cms-body-frame"><div class="cms-post-body cms-static-body" v-html="body"></div></div>
 
     <section v-if="isIndex" class="cms-children" aria-labelledby="cms-children-title">
       <component :is="sectionTag" id="cms-children-title" class="cms-children-title">사업 안내</component>

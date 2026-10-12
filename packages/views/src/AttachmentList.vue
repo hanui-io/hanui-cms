@@ -12,7 +12,7 @@ defineProps<{ files: Attachment[] }>();
 
 <template>
   <section v-if="files.length" class="cms-post-files" aria-labelledby="cms-post-files-title">
-    <h2 id="cms-post-files-title" class="cms-post-files-title">첨부파일</h2>
+    <h3 id="cms-post-files-title" class="cms-post-files-title">첨부파일</h3>
     <ul>
       <li v-for="file in files" :key="file.id">
         <a :href="file.url" class="krds-btn medium text" download>

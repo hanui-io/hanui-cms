@@ -4,8 +4,13 @@
  * 공개 화면 본문 레이아웃 — KRDS 컴포넌트 킷에 없는 페이지 단위 배치만 둔다.
  * 값은 KRDS 토큰만 쓴다. 공개 앱과 관리자 미리보기가 함께 불러온다.
  */
+/*
+ * 제목 — KRDS 사이트 구조(krds.go.kr): h1 페이지 제목(h-tit, heading-xlarge) · h2 사이드 메뉴 제목(lnb-tit) ·
+ * 본문 h3 구역(sec-tit, heading-large) · h4 내용(con-tit, medium) · h5(con-tit sm, small) · h6(xsmall). 본문은 h3부터(BODY_HEADING_TOP).
+ * 예전 본문의 h2는 h3와 같은 크기로 보인다(게시 전 검사·자동 고치기가 h3로 맞춤).
+ */
 .cms-page-title {
-  font-size: var(--krds-pc-font-size-heading-large);
+  font-size: var(--krds-pc-font-size-heading-xlarge);
   font-weight: var(--krds-font-weight-bold);
   margin-bottom: var(--krds-pc-gap-layout-h1-h2);
 }
@@ -53,19 +58,150 @@
   content: '·';
   margin: 0 var(--krds-gap-3);
 }
+/*
+ * 본문 틀 — 관리자가 올린 본문 CSS(.cms-post-body 안만 선택 가능)가 본문 상자를 position:fixed·음수 여백 등으로 옮겨
+ * KRDS 헤더·메뉴·푸터나 관리자 화면을 덮지 못하게 한다. 올린 CSS는 이 틀을 선택할 수 없다(packages/api site-css.ts).
+ * contain: paint — 안쪽(fixed 포함)이 이 상자 밖으로 그려지지 않는다. 여백 4px은 가장자리 초점 테두리가 잘리지 않게.
+ */
+.cms-body-frame {
+  position: relative;
+  isolation: isolate;
+  contain: paint;
+  padding: 4px;
+  margin: -4px;
+}
 .cms-post-body {
   display: flex;
   flex-direction: column;
   gap: var(--krds-pc-gap-layout-text-text-medium);
   border-bottom: 0.1rem solid var(--krds-light-color-divider-gray);
 }
-.cms-post-body h2:not([class]) {
-  font-size: var(--krds-pc-font-size-heading-medium);
+.cms-post-body :is(h2, h3, h4, h5, h6):not([class]) {
   font-weight: var(--krds-font-weight-bold);
+  line-height: 1.5;
 }
-.cms-post-body h3:not([class]) {
+.cms-post-body :is(h2, h3):not([class]) {
+  font-size: var(--krds-pc-font-size-heading-large);
+}
+.cms-post-body h4:not([class]) {
+  font-size: var(--krds-pc-font-size-heading-medium);
+}
+.cms-post-body h5:not([class]) {
   font-size: var(--krds-pc-font-size-heading-small);
-  font-weight: var(--krds-font-weight-bold);
+}
+.cms-post-body h6:not([class]) {
+  font-size: var(--krds-pc-font-size-heading-xsmall);
+}
+/*
+ * 제목 위 간격 — KRDS 레이아웃 토큰(gap-layout-hN-hN, hN-hN+1). 본문은 h3부터라 KRDS 역할로 한 단계씩 짝짓는다:
+ * 본문 h3(예전 h2) = KRDS h2 구역 · h4 = h3 · h5 = h4 · h6 = h5. 페이지 제목 → 첫 제목은 .cms-page-title의 h1-h2.
+ * - 같은 단계 제목 앞(앞 구역과 나눔): hN-hN
+ * - 상위 제목 바로 아래 첫 하위 제목(사이에 문단 2개까지): hN-hN+1
+ * 제목이 원본 감싸개(div 등) 안에 있어도 적용한다. 본문 바로 아래 요소는 flex gap만큼 빼서 토큰 값이 되게 한다.
+ * 원본 클래스가 남은 제목(:not([class]))은 건드리지 않는다.
+ */
+.cms-post-body {
+  --cms-gap-h2-h2: var(--krds-pc-gap-layout-h2-h2);
+  --cms-gap-h2-h3: var(--krds-pc-gap-layout-h2-h3);
+  --cms-gap-h3-h3: var(--krds-pc-gap-layout-h3-h3);
+  --cms-gap-h3-h4: var(--krds-pc-gap-layout-h3-h4);
+  --cms-gap-h4-h4: var(--krds-pc-gap-layout-h4-h4);
+  --cms-gap-h4-h5: var(--krds-pc-gap-layout-h4-h5);
+  --cms-gap-h5-h5: var(--krds-pc-gap-layout-h5-h5);
+  --cms-gap-title-large: var(--krds-pc-gap-layout-title-body-large);
+  --cms-gap-title-medium: var(--krds-pc-gap-layout-title-body-medium);
+  --cms-gap-title-small: var(--krds-pc-gap-layout-title-body-small);
+}
+.cms-post-body * {
+  --cms-gap-flex: 0px;
+  --cms-gap-flex-after: 0px;
+}
+.cms-post-body > * {
+  --cms-gap-flex-after: var(--krds-pc-gap-layout-text-text-medium);
+}
+.cms-post-body > *,
+.cms-post-body > * > :first-child,
+.cms-post-body > * > :first-child > :first-child {
+  /* 본문 바로 아래 요소와, 구역 상자(<div><h3>…) 맨 앞 요소는 본문 flex gap 바로 뒤에 온다 */
+  --cms-gap-flex: var(--krds-pc-gap-layout-text-text-medium);
+}
+.cms-post-body :is(h2, h3):not([class]) {
+  margin-top: calc(var(--cms-gap-h2-h2) - var(--cms-gap-flex));
+}
+.cms-post-body h4:not([class]) {
+  margin-top: calc(var(--cms-gap-h3-h3) - var(--cms-gap-flex));
+}
+.cms-post-body h5:not([class]) {
+  margin-top: calc(var(--cms-gap-h4-h4) - var(--cms-gap-flex));
+}
+.cms-post-body h6:not([class]) {
+  margin-top: calc(var(--cms-gap-h5-h5) - var(--cms-gap-flex));
+}
+.cms-post-body :is(h2, h3) + h4:not([class]),
+.cms-post-body :is(h2, h3) + :not(h1, h2, h3, h4, h5, h6) + h4:not([class]),
+.cms-post-body :is(h2, h3) + :not(h1, h2, h3, h4, h5, h6) + :not(h1, h2, h3, h4, h5, h6) + h4:not([class]) {
+  margin-top: calc(var(--cms-gap-h2-h3) - var(--cms-gap-flex));
+}
+.cms-post-body h4 + h5:not([class]),
+.cms-post-body h4 + :not(h1, h2, h3, h4, h5, h6) + h5:not([class]),
+.cms-post-body h4 + :not(h1, h2, h3, h4, h5, h6) + :not(h1, h2, h3, h4, h5, h6) + h5:not([class]) {
+  margin-top: calc(var(--cms-gap-h3-h4) - var(--cms-gap-flex));
+}
+.cms-post-body h5 + h6:not([class]),
+.cms-post-body h5 + :not(h1, h2, h3, h4, h5, h6) + h6:not([class]),
+.cms-post-body h5 + :not(h1, h2, h3, h4, h5, h6) + :not(h1, h2, h3, h4, h5, h6) + h6:not([class]) {
+  margin-top: calc(var(--cms-gap-h4-h5) - var(--cms-gap-flex));
+}
+/*
+ * 제목 아래 간격 — KRDS gap-layout-title-body-large·medium·small (KRDS 사이트 sec-tit·con-tit·con-tit sm의 margin-bottom).
+ * 본문 h3 = large · h4 = medium · h5·h6 = small. 바로 아래가 제목이면 0(위 제목 사이 간격만 쓴다).
+ */
+.cms-post-body :is(h2, h3):not([class]) {
+  margin-bottom: calc(var(--cms-gap-title-large) - var(--cms-gap-flex-after));
+}
+.cms-post-body h4:not([class]) {
+  margin-bottom: calc(var(--cms-gap-title-medium) - var(--cms-gap-flex-after));
+}
+.cms-post-body :is(h5, h6):not([class]) {
+  margin-bottom: calc(var(--cms-gap-title-small) - var(--cms-gap-flex-after));
+}
+.cms-post-body :is(h2, h3, h4, h5, h6):not([class]):has(+ :is(h1, h2, h3, h4, h5, h6)),
+.cms-post-body :is(h2, h3, h4, h5, h6):not([class]):last-child {
+  margin-bottom: 0;
+}
+
+/*
+ * 예전 본문(h2부터 쓴 본문 — h3 기준 전에 올린 페이지): h2가 구역, h3·h4·h5가 그 아래 단계다.
+ * 다시 올리지 않아도 KRDS 간격이 맞게 한 단계씩 당겨 읽는다. :where()로 우선순위를 낮춰 아래 "맨 앞 제목" 규칙이 이기게 한다.
+ */
+.cms-post-body:where(:has(h2:not([class]))) h3:not([class]) {
+  font-size: var(--krds-pc-font-size-heading-medium);
+  margin-top: calc(var(--cms-gap-h3-h3) - var(--cms-gap-flex));
+  margin-bottom: calc(var(--cms-gap-title-medium) - var(--cms-gap-flex-after));
+}
+.cms-post-body:where(:has(h2:not([class]))) h4:not([class]) {
+  font-size: var(--krds-pc-font-size-heading-small);
+  margin-top: calc(var(--cms-gap-h4-h4) - var(--cms-gap-flex));
+  margin-bottom: calc(var(--cms-gap-title-small) - var(--cms-gap-flex-after));
+}
+.cms-post-body:where(:has(h2:not([class]))) h5:not([class]) {
+  font-size: var(--krds-pc-font-size-heading-xsmall);
+  margin-top: calc(var(--cms-gap-h5-h5) - var(--cms-gap-flex));
+}
+.cms-post-body:where(:has(h2:not([class]))) :is(h2 + h3, h2 + :not(h1, h2, h3, h4, h5, h6) + h3, h2 + :not(h1, h2, h3, h4, h5, h6) + :not(h1, h2, h3, h4, h5, h6) + h3):not([class]) {
+  margin-top: calc(var(--cms-gap-h2-h3) - var(--cms-gap-flex));
+}
+.cms-post-body:where(:has(h2:not([class]))) :is(h3 + h4, h3 + :not(h1, h2, h3, h4, h5, h6) + h4, h3 + :not(h1, h2, h3, h4, h5, h6) + :not(h1, h2, h3, h4, h5, h6) + h4):not([class]) {
+  margin-top: calc(var(--cms-gap-h3-h4) - var(--cms-gap-flex));
+}
+.cms-post-body:where(:has(h2:not([class]))) :is(h4 + h5, h4 + :not(h1, h2, h3, h4, h5, h6) + h5, h4 + :not(h1, h2, h3, h4, h5, h6) + :not(h1, h2, h3, h4, h5, h6) + h5):not([class]) {
+  margin-top: calc(var(--cms-gap-h4-h5) - var(--cms-gap-flex));
+}
+/* 본문 맨 앞 제목은 띄우지 않는다 — 본문의 첫 요소, 또는 첫 상자 안 첫 요소(구역마다 상자로 감싼 원본: 두 번째 상자부터는 띄움) */
+.cms-post-body > :is(h2, h3, h4, h5, h6):not([class]):first-child,
+.cms-post-body > :first-child > :is(h2, h3, h4, h5, h6):not([class]):first-child,
+.cms-post-body > :first-child > :first-child > :is(h2, h3, h4, h5, h6):not([class]):first-child {
+  margin-top: 0;
 }
 .cms-post-body ul:not([class]) {
   list-style: disc;
@@ -140,7 +276,7 @@
   border-bottom: 0.1rem solid var(--krds-light-color-divider-gray);
 }
 .cms-children-title {
-  font-size: var(--krds-pc-font-size-heading-medium);
+  font-size: var(--krds-pc-font-size-heading-large);
   font-weight: var(--krds-font-weight-bold);
   margin-bottom: var(--krds-gap-5);
 }
@@ -170,8 +306,33 @@
 
 @media (max-width: 767px) {
   .cms-page-title {
-    font-size: var(--krds-mobile-font-size-heading-large);
+    font-size: var(--krds-mobile-font-size-heading-xlarge);
     margin-bottom: var(--krds-mobile-gap-layout-h1-h2);
+  }
+  .cms-post-body :is(h2, h3):not([class]),
+  .cms-children-title {
+    font-size: var(--krds-mobile-font-size-heading-large);
+  }
+  .cms-post-body h4:not([class]) {
+    font-size: var(--krds-mobile-font-size-heading-medium);
+  }
+  .cms-post-body h5:not([class]) {
+    font-size: var(--krds-mobile-font-size-heading-small);
+  }
+  .cms-post-body h6:not([class]) {
+    font-size: var(--krds-mobile-font-size-heading-xsmall);
+  }
+  .cms-post-body {
+    --cms-gap-h2-h2: var(--krds-mobile-gap-layout-h2-h2);
+    --cms-gap-h2-h3: var(--krds-mobile-gap-layout-h2-h3);
+    --cms-gap-h3-h3: var(--krds-mobile-gap-layout-h3-h3);
+    --cms-gap-h3-h4: var(--krds-mobile-gap-layout-h3-h4);
+    --cms-gap-h4-h4: var(--krds-mobile-gap-layout-h4-h4);
+    --cms-gap-h4-h5: var(--krds-mobile-gap-layout-h4-h5);
+    --cms-gap-h5-h5: var(--krds-mobile-gap-layout-h5-h5);
+    --cms-gap-title-large: var(--krds-mobile-gap-layout-title-body-large);
+    --cms-gap-title-medium: var(--krds-mobile-gap-layout-title-body-medium);
+    --cms-gap-title-small: var(--krds-mobile-gap-layout-title-body-small);
   }
   .cms-board-search {
     flex-wrap: wrap;
@@ -185,4 +346,17 @@
 }
 [data-krds-mode='high-contrast'] .cms-location {
   background-color: var(--krds-high-contrast-color-surface-gray-subtler);
+}
+
+/* 예전 본문(h2부터) 모바일 글자 크기 — 위 모바일 제목 규칙보다 뒤에 둔다 */
+@media (max-width: 767px) {
+  .cms-post-body:where(:has(h2:not([class]))) h3:not([class]) {
+    font-size: var(--krds-mobile-font-size-heading-medium);
+  }
+  .cms-post-body:where(:has(h2:not([class]))) h4:not([class]) {
+    font-size: var(--krds-mobile-font-size-heading-small);
+  }
+  .cms-post-body:where(:has(h2:not([class]))) h5:not([class]) {
+    font-size: var(--krds-mobile-font-size-heading-xsmall);
+  }
 }

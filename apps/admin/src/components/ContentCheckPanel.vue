@@ -4,7 +4,7 @@
  * 결과(issues)는 부모가 본문이 바뀔 때마다 다시 계산해 넘긴다. 항목을 누르면 go로 편집기 위치 이동을 요청한다.
  * 검사하기를 누르면 패널로 초점을 옮기고 결과 요약을 상태 영역(role=status)으로 알린다.
  * 같은 종류가 여러 개면 한 줄로 묶고 펼치면 항목별로 이동할 수 있다(issueGroups).
- * 업로드하지 않은 외부 이미지가 있으면 "외부 이미지 가져오기"로 한 번에 업로드 파일로 바꾼다(importImages — 부모가 본문을 바꾼다).
+ * 업로드하지 않은 이미지가 있으면 "이미지 가져오기"로 한 번에 업로드 파일로 바꾼다(퍼블리싱 상대 주소는 사이트의 같은 이름 이미지로, 외부 주소는 내려받기 — importImages, 부모가 본문을 바꾼다).
  */
 import { computed, nextTick, ref } from 'vue';
 import { Badge, Button } from '@hanui/vue';
@@ -42,7 +42,7 @@ const runImport = async () => {
   importResult.value = null;
   try {
     importResult.value = await props.importImages((done, total) => {
-      progress.value = `외부 이미지 가져오는 중 ${done}/${total}`;
+      progress.value = `이미지 가져오는 중 ${done}/${total}`;
     });
   } finally {
     importing.value = false;
@@ -121,14 +121,14 @@ const run = async () => {
       </div>
       <div v-if="importImages && (externalCount || importResult)" class="admin-check-import">
         <Button v-if="externalCount" size="small" variant="primary" :disabled="importing" @click="runImport">
-          {{ importing ? progress || '가져오는 중…' : `외부 이미지 ${externalCount}개 가져오기` }}
+          {{ importing ? progress || '가져오는 중…' : `이미지 ${externalCount}개 가져오기` }}
         </Button>
         <p v-if="externalCount && !importResult" class="admin-check-hint">
-          사이트 설정에서 허용한 도메인의 이미지를 내려받아 업로드 파일로 바꿉니다. 대체텍스트는 그대로입니다. 저장해야 반영됩니다.
+          퍼블리싱 주소(./images/…)는 사이트에 올린 같은 이름 이미지로, 외부 주소는 사이트 설정에서 허용한 도메인에서 내려받아 업로드 파일로 바꿉니다. 대체텍스트는 그대로입니다. 저장해야 반영됩니다.
         </p>
         <div aria-live="polite" class="sr-only">{{ progress }}</div>
         <div v-if="importResult" ref="resultRef" class="admin-check-import-result" tabindex="-1">
-          <p><strong>외부 이미지 {{ importResult.imported }}개를 가져왔습니다.</strong>{{ importDetail }}</p>
+          <p><strong>이미지 {{ importResult.imported }}개를 가져왔습니다.</strong>{{ importDetail }}</p>
           <ul v-if="importResult.failed.length" class="admin-check-failed">
             <li v-for="f in importResult.failed" :key="f.src">
               <span class="admin-check-src">{{ f.src }}</span> — {{ f.message }}

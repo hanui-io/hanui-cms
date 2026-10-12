@@ -7,7 +7,7 @@ import type { ContentIssue, ContentIssueRule } from '@hanui-cms/api';
 export const GROUP_MIN = 3;
 
 const GROUP_LABEL: Partial<Record<ContentIssueRule, (n: number) => string>> = {
-  'image-external': (n) => `업로드하지 않은 외부 이미지 ${n}개 — "외부 이미지 가져오기"로 한 번에 바꾸거나 파일을 올린 뒤 그 주소를 쓰세요.`,
+  'image-external': (n) => `업로드하지 않은 이미지 ${n}개 — "이미지 가져오기"로 한 번에 바꾸거나(사이트에 같은 이름 이미지가 있으면 그 주소로) 파일을 올린 뒤 그 주소를 쓰세요.`,
   'image-alt-missing': (n) => `alt 속성이 없는 이미지 ${n}개 — 대체텍스트를 넣거나 꾸밈용이면 alt=""를 넣으세요.`,
   'image-alt-filename': (n) => `대체텍스트가 파일 이름인 이미지 ${n}개`,
   'image-alt-generic': (n) => `대체텍스트만으로 내용을 알 수 없는 이미지 ${n}개`,

@@ -238,7 +238,7 @@ describe('계약 테스트 — 관리자 API', () => {
     const fixed = await call(
       'PUT',
       `/api/admin/posts/${id}`,
-      { ...content, bodyHtml: '<div class="krds-section"><h2>개요</h2><p>본문</p></div>', version: saved.data.version },
+      { ...content, bodyHtml: '<div class="krds-section"><h3>개요</h3><p>본문</p></div>', version: saved.data.version },
       { expect: 200 }
     );
     const published = await call('POST', `/api/admin/posts/${id}/publish`, { version: fixed.data.version }, { expect: 200 });
@@ -270,7 +270,7 @@ describe('계약 테스트 — 관리자 API', () => {
       body: JSON.stringify({ path: 'loc2', title: '템플릿', template: 'location' }),
     });
     expect(badTemplate.status).toBe(400);
-    const saved = await call('PUT', `/api/admin/pages/${created.data.id}`, { title: '서울색', bodyHtml: '<h2>올해의 서울색</h2><p>설명</p>', attachments: [], fields: {}, version: 1 }, { expect: 200 });
+    const saved = await call('PUT', `/api/admin/pages/${created.data.id}`, { title: '서울색', bodyHtml: '<h3>올해의 서울색</h3><p>설명</p>', attachments: [], fields: {}, version: 1 }, { expect: 200 });
     await call('POST', `/api/admin/pages/${created.data.id}/publish`, { version: saved.data.version }, { expect: 200 });
     const editorToken = await login('editor', 'editor1234!');
     await call('POST', '/api/admin/pages', { path: 'by-editor', title: '담당자', template: 'basic' }, { auth: editorToken, expect: 403 });
@@ -335,6 +335,98 @@ describe('계약 테스트 — 관리자 API', () => {
     const fake = await call('POST', '/api/admin/files/import', { url: `http://127.0.0.1:${IMAGE_PORT}/fake.png` }, { expect: 400 });
     expect(fake.data.message).toContain('PNG');
     await call('PUT', '/api/admin/settings', { ...rest, version: version + 1 }, { expect: 200 });
+  });
+
+  it('사이트 본문 CSS — 올리면 본문 범위로 바꿔 공개, 이미지 짝, 되돌리기, 담당자 403', async () => {
+    const before = await call('GET', '/api/admin/site-css', undefined, { expect: 200 });
+    expect(before.data.url).toBeUndefined();
+    const form = new FormData();
+    form.append('file', new Blob([PNG_BYTES], { type: 'image/png' }), 'bg.png');
+    const image = await call('POST', '/api/admin/files', form, { expect: 201 });
+    const input = {
+      sources: [{ name: 'contents.css', css: '.contents .tit { font-size: 1.2rem; background: url(../images/bg.png) } header { display: none } .x { background: url(https://t.example/p.gif) }' }],
+      remBase: 15,
+      wrapper: '.contents',
+      assets: { 'bg.png': image.data.id },
+    };
+    const saved = await call('PUT', '/api/admin/site-css', { ...input, version: before.data.version }, { expect: 200 });
+    expect(saved.data).toMatchObject({ sources: ['contents.css'], rules: 3, missingImages: [], removed: ['외부 주소 이미지'], classes: ['tit', 'x'] });
+    expect(saved.data.url).toContain(`v=${saved.data.version}`);
+    await call('PUT', '/api/admin/site-css', { ...input, version: before.data.version }, { expect: 409 });
+
+    // 공개 CSS — 틀(header)은 본문 범위 안으로, rem→px, 이미지는 공개 파일
+    await call('GET', `/api/public/site-css?v=${saved.data.version}`, undefined, { auth: null, expect: 200 });
+    const css = await (await fetch(saved.data.url)).text();
+    expect(css).toContain('.cms-post-body .tit{');
+    expect(css).toContain('font-size:18px');
+    expect(css).toContain('.cms-post-body header{');
+    expect(css).not.toMatch(/(^|\n)header/);
+    expect(css).toContain(`url(/files/${image.data.id})`);
+    expect(css).not.toContain('t.example');
+    expect((await fetch(`${BASE}/files/${image.data.id}`)).status).toBe(200);
+    const site = await call('GET', '/api/public/site', undefined, { auth: null, expect: 200 });
+    expect(site.data.siteCssUrl).toBe(saved.data.url);
+
+    // 잘못된 값 — rem 기준 범위, css가 아닌 파일
+    // 계약 밖 값(rem 100)은 요청 검사를 거치지 않고 직접 보낸다
+    const badRem = await fetch(`${BASE}/api/admin/site-css`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...input, remBase: 100, version: saved.data.version }),
+    });
+    expect(badRem.status).toBe(400);
+    const notCss = await fetch(`${BASE}/api/admin/site-css`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...input, sources: [{ name: 'a.js', css: '' }], version: saved.data.version }),
+    });
+    expect(notCss.status).toBe(400);
+    const twice = await call('PUT', '/api/admin/site-css', { ...input, sources: [...input.sources, ...input.sources], version: saved.data.version }, { expect: 400 });
+    expect(twice.data.message).toContain('이름이 같은');
+
+    // CSS가 쓰지 않는 파일은 assets에 넣어도 공개되지 않는다
+    const privateForm = new FormData();
+    privateForm.append('file', new Blob([PNG_BYTES], { type: 'image/png' }), 'secret.png');
+    const secret = await call('POST', '/api/admin/files', privateForm, { expect: 201 });
+    const sneaky = await call('PUT', '/api/admin/site-css', { ...input, assets: { ...input.assets, 'secret.png': secret.data.id }, version: saved.data.version }, { expect: 200 });
+    expect((await fetch(`${BASE}/files/${secret.data.id}`)).status).toBe(404);
+    expect((await fetch(sneaky.data.url)).headers.get('cache-control')).toContain('immutable');
+    expect((await fetch(`${BASE}/api/public/site-css?v=99999`)).headers.get('cache-control')).toBe('no-cache');
+
+    // 비우기 → 되돌리기
+    const cleared = await call('PUT', '/api/admin/site-css', { ...input, sources: [], version: sneaky.data.version }, { expect: 200 });
+    expect(cleared.data.url).toBeUndefined();
+    expect(cleared.data.history[0]).toMatchObject({ version: sneaky.data.version, sources: ['contents.css'], rules: 3 });
+    await call('POST', '/api/admin/site-css/restore', { target: 9999, version: cleared.data.version }, { expect: 404 });
+    const restored = await call('POST', '/api/admin/site-css/restore', { target: saved.data.version, version: cleared.data.version }, { expect: 200 });
+    expect(restored.data).toMatchObject({ sources: ['contents.css'], rules: 3, version: cleared.data.version + 1 });
+
+    expect(restored.data.files).toEqual(input.sources);
+    expect(restored.data.assets).toEqual(input.assets);
+
+    // 사이트 이미지 — 본문 CSS가 쓰는 이미지가 목록에 있고, 내용을 바꿔도 주소는 그대로
+    const siteImages = await call('GET', '/api/admin/site-images', undefined, { expect: 200 });
+    const bg = (siteImages.data as Json[]).find((f) => f.id === image.data.id);
+    expect(bg?.usedBy).toEqual([{ kind: 'site-css', label: '본문 CSS' }]);
+    const next = new FormData();
+    next.append('file', new Blob([PNG_BYTES, Buffer.from('v2')], { type: 'image/png' }), 'bg.png');
+    const replaced = await call('PUT', `/api/admin/files/${image.data.id}`, next, { expect: 200 });
+    expect(replaced.data).toMatchObject({ id: image.data.id, url: image.data.url, size: PNG_BYTES.length + 2 });
+    expect((await (await fetch(`${BASE}/files/${image.data.id}`)).arrayBuffer()).byteLength).toBe(PNG_BYTES.length + 2);
+    const notImage = new FormData();
+    notImage.append('file', new Blob([Buffer.from('%PDF-1.4')], { type: 'application/pdf' }), 'a.pdf');
+    await call('PUT', `/api/admin/files/${image.data.id}`, notImage, { expect: 400 });
+    await call('PUT', '/api/admin/files/없는-id', next, { expect: 404 });
+    // 폴더째 고른 파일은 이름에 경로가 붙어 온다 — 파일 이름만 남긴다
+    const nested = new FormData();
+    nested.append('file', new Blob([PNG_BYTES], { type: 'image/png' }), 'site/images/s1/nested.png');
+    expect((await call('POST', '/api/admin/files', nested, { expect: 201 })).data.name).toBe('nested.png');
+
+    const editor = await login('editor', 'editor1234!');
+    await call('GET', '/api/admin/site-css', undefined, { auth: editor, expect: 403 });
+    await call('GET', '/api/admin/site-images', undefined, { auth: editor, expect: 403 });
+    // 다른 시나리오에 영향이 없게 비운다
+    await call('PUT', '/api/admin/site-css', { ...input, sources: [], version: restored.data.version }, { expect: 200 });
   });
 
   it('본문 style 정책 — limited는 허용 속성만 남기고, strict로 바꾸면 모두 지운다', async () => {

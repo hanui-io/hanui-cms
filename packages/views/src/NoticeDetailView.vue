@@ -42,7 +42,7 @@ const body = computed(() => toKrdsBody(props.post.bodyHtml));
     </header>
 
     <!-- eslint-disable-next-line vue/no-v-html -- 서버에서 허용 태그만 남긴 본문 -->
-    <div class="cms-post-body" v-html="body"></div>
+    <div class="cms-body-frame"><div class="cms-post-body" v-html="body"></div></div>
 
     <AttachmentList :files="post.attachments" />
 

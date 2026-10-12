@@ -35,4 +35,13 @@ describe('외부 이미지 가져오기', () => {
     expect(result.html).toBe(html);
     expect(result.failed.map((f) => f.message)).toEqual(['가져오지 못했습니다.', '가져오지 못했습니다.']);
   });
+
+  it('퍼블리싱 상대 주소는 사이트에 있는 같은 이름 이미지로 바꾸고, 없는 이름은 이유와 함께 남긴다', async () => {
+    const body = '<img src="./images/s2/img-sample.gif" alt="가"><img src="./images/s2/img-sample.gif" alt="나"><img src="./images/none.gif" alt="다">';
+    const site = new Map([['img-sample.gif', [{ id: 's1', name: 'img-sample.gif', size: 1, mimeType: 'image/gif', url: '/files/s1', usedBy: [] }]]]);
+    const result = await importExternalImages(body, () => {}, async () => ({ url: '/files/x' }), async () => site);
+    expect(result.html.match(/\/files\/s1/g)).toHaveLength(2);
+    expect(result.imported).toBe(2);
+    expect(result.failed).toEqual([{ src: './images/none.gif', message: '사이트에 같은 이름 이미지가 없습니다. 파일 올리기에서 이미지를 올리세요.' }]);
+  });
 });
