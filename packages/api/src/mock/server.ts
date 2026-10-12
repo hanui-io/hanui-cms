@@ -19,6 +19,8 @@ import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { Readable } from 'node:stream';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Attachment, PageResult, PublicMenuNode, PublicPage, PublicSite, PublicPostDetail, PublicPostSummary } from '../types.ts';
 import type {
   AdminBoard,
@@ -55,6 +57,19 @@ import { checkPassword, validateAccount } from '../account-policy.ts';
 import { AUDIT_ACTIONS, type AuditAction, type AuditCategory } from '../audit-labels.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
+
+// ---- 파일로 저장 (개발용) — MOCK_DATA_DIR가 있으면 바뀐 내용을 state.json·files/에 저장하고 켤 때 불러온다.
+// `pnpm mock`은 packages/api/.mock-data를 쓴다(git 제외). 처음 상태로: `pnpm mock:reset`. 계약 테스트는 저장하지 않는다(설정 없음).
+// 실제 백엔드는 DB에 저장하므로 이 기능이 필요 없다.
+const DATA_DIR = process.env.MOCK_DATA_DIR ? join(process.cwd(), process.env.MOCK_DATA_DIR) : null;
+const FILES_DIR = DATA_DIR ? join(DATA_DIR, 'files') : null;
+if (FILES_DIR) mkdirSync(FILES_DIR, { recursive: true });
+/** 올린 파일의 내용은 바로 디스크에 (state.json에는 정보만) */
+const persistFile = (file: { id: string; data: Buffer }) => {
+  if (!FILES_DIR) return;
+  const target = join(FILES_DIR, file.id);
+  if (!existsSync(target)) writeFileSync(target, file.data);
+};
 
 // ---------------------------------------------------------------- 데이터
 
@@ -194,6 +209,7 @@ const toAttachment = ({ data: _d, ...file }: StoredFile): Attachment => file;
 const storeFile = (id: string, name: string, data: Buffer, size = data.length): Attachment => {
   const file: StoredFile = { id, name, size, mimeType: MIME[extensionOf(name)] ?? 'application/octet-stream', url: fileUrl(id), data };
   files.set(id, file);
+  persistFile(file);
   return toAttachment(file);
 };
 const MAX_ATTACHMENTS = 10;
@@ -844,6 +860,73 @@ const auditOnFinish = (req: IncomingMessage, res: AuditResponse, path: string, m
 /** 조회 필터 — 날짜는 한국 시간 기준 */
 const kstDate = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600000).toISOString().slice(0, 10);
 
+// ---------------------------------------------------------------- 저장·불러오기 (MOCK_DATA_DIR)
+const STATE_VERSION = 1;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+const saveState = () => {
+  if (!DATA_DIR) return;
+  const state = {
+    version: STATE_VERSION,
+    savedAt: new Date().toISOString(),
+    users,
+    userSeq,
+    boards,
+    posts,
+    seq,
+    pages,
+    menu,
+    settings,
+    auditLog,
+    auditSeq,
+    files: [...files.values()].map(toAttachment),
+  };
+  const target = join(DATA_DIR, 'state.json');
+  writeFileSync(`${target}.tmp`, JSON.stringify(state));
+  renameSync(`${target}.tmp`, target); // 쓰는 도중에 꺼져도 이전 파일이 남게
+};
+/** 바뀐 요청 뒤에 잠깐 모아서 저장 */
+const scheduleSave = () => {
+  if (!DATA_DIR) return;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      saveState();
+    } catch (error) {
+      console.error('[mock-api] 저장 실패', error);
+    }
+  }, 300);
+};
+const loadState = () => {
+  if (!DATA_DIR || !existsSync(join(DATA_DIR, 'state.json'))) return false;
+  try {
+    const state = JSON.parse(readFileSync(join(DATA_DIR, 'state.json'), 'utf8'));
+    if (state.version !== STATE_VERSION) {
+      console.warn('[mock-api] 저장 형식이 달라 처음 데이터로 시작합니다 (pnpm mock:reset 권장)');
+      return false;
+    }
+    users.splice(0, users.length, ...state.users);
+    userSeq = state.userSeq;
+    boards.splice(0, boards.length, ...state.boards);
+    posts.splice(0, posts.length, ...state.posts);
+    seq = state.seq;
+    pages.splice(0, pages.length, ...state.pages);
+    Object.assign(menu, state.menu);
+    Object.assign(settings, state.settings);
+    auditLog.splice(0, auditLog.length, ...state.auditLog);
+    auditSeq = state.auditSeq;
+    files.clear();
+    for (const f of state.files as Attachment[]) {
+      const path = join(FILES_DIR!, f.id);
+      files.set(f.id, { ...f, url: fileUrl(f.id), data: existsSync(path) ? readFileSync(path) : Buffer.alloc(0) });
+    }
+    return true;
+  } catch (error) {
+    console.error('[mock-api] 저장 파일을 읽지 못해 처음 데이터로 시작합니다', error);
+    return false;
+  }
+};
+
 // ---------------------------------------------------------------- 라우팅
 
 const server = createServer(async (req, res) => {
@@ -851,7 +934,11 @@ const server = createServer(async (req, res) => {
   const path = url.pathname;
   const method = req.method ?? 'GET';
   setCors(req, res);
-  res.on('finish', () => auditOnFinish(req, res as AuditResponse, path, method));
+  res.on('finish', () => {
+    auditOnFinish(req, res as AuditResponse, path, method);
+    // 로그인·파일 열람 외에 바뀌는 요청이면 저장 (실패 응답도 변경 기록이 남으므로 함께)
+    if (method !== 'GET' && method !== 'OPTIONS') scheduleSave();
+  });
   if (method === 'OPTIONS') return send(res, 204);
 
   // ---------- 공개 API (공개본만)
@@ -1523,6 +1610,16 @@ const server = createServer(async (req, res) => {
   send(res, 404, { message: 'Not Found' });
 });
 
+const restored = loadState();
+if (DATA_DIR && !restored) {
+  // 처음 데이터의 첨부 파일 내용도 저장해 둔다
+  for (const f of files.values()) persistFile(f);
+  saveState();
+}
+
 server.listen(PORT, () => {
-  console.log(`[mock-api] http://localhost:${PORT}  (게시판 ${boards.length}개, 게시글 ${posts.length}건, 페이지 ${pages.length}개, 계정 admin·editor)`);
+  console.log(
+    `[mock-api] http://localhost:${PORT}  (게시판 ${boards.length}개, 게시글 ${posts.length}건, 페이지 ${pages.length}개, 계정 ${users.length}개)` +
+      (DATA_DIR ? `\n[mock-api] ${restored ? '저장된 데이터를 불러왔습니다' : '처음 데이터로 시작합니다'} — ${DATA_DIR} (처음 상태로: pnpm mock:reset)` : '')
+  );
 });

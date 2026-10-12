@@ -7,10 +7,11 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "mock": "node src/mock/server.ts",
+    "mock": "MOCK_DATA_DIR=.mock-data node src/mock/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "pnpm lint:contract && vitest run",
-    "lint:contract": "redocly lint openapi.yaml"
+    "lint:contract": "redocly lint openapi.yaml",
+    "mock:reset": "node -e \"require('node:fs').rmSync('.mock-data',{recursive:true,force:true});console.log('mock 데이터를 지웠습니다 — 다음 pnpm mock은 처음 데이터로 시작합니다')\""
   },
   "devDependencies": {
     "@redocly/cli": "2.57.0",

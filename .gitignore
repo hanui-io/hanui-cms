@@ -11,3 +11,5 @@ dist
 coverage
 .omc
 .playwright-mcp
+# mock 서버 저장 데이터 (개발용)
+packages/api/.mock-data

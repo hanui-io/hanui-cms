@@ -13,6 +13,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "site-css": "node packages/site-config/scripts/import-css.mjs"
+    "site-css": "node packages/site-config/scripts/import-css.mjs",
+    "mock:reset": "pnpm --filter @hanui-cms/api mock:reset"
   }
 }
