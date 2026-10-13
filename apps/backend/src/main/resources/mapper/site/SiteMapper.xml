@@ -16,4 +16,8 @@
          WHERE id = 1
     </select>
 
+    <select id="selectContentStyle" resultType="string">
+        SELECT content_style FROM site_settings WHERE id = 1
+    </select>
+
 </mapper>

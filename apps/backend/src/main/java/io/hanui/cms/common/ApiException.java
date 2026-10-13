@@ -9,6 +9,8 @@ public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final Map<String, String> fieldErrors;
+    /** 429 등에서 Retry-After(초) 헤더로 보낼 값 */
+    private Long retryAfterSeconds;
 
     public ApiException(HttpStatus status, String message) {
         this(status, message, null, null);
@@ -23,6 +25,25 @@ public class ApiException extends RuntimeException {
 
     public static ApiException notFound(String message) {
         return new ApiException(HttpStatus.NOT_FOUND, message);
+    }
+
+    /** 입력 오류 400 — 계약 fieldErrors 키 */
+    public static ApiException invalid(Map<String, String> fieldErrors) {
+        return new ApiException(HttpStatus.BAD_REQUEST, "입력 내용을 확인하세요.", null, fieldErrors);
+    }
+
+    /** 409 + 오류 코드 (version-conflict·invalid-state·duplicate·last-admin·self-action·protected-page) */
+    public static ApiException conflict(String code, String message) {
+        return new ApiException(HttpStatus.CONFLICT, message, code, null);
+    }
+
+    public ApiException retryAfter(long seconds) {
+        this.retryAfterSeconds = seconds;
+        return this;
+    }
+
+    public Long getRetryAfterSeconds() {
+        return retryAfterSeconds;
     }
 
     public HttpStatus getStatus() {

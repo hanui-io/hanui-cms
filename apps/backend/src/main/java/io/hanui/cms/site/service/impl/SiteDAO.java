@@ -11,4 +11,8 @@ public class SiteDAO extends EgovAbstractMapper {
     public SiteSettingsVO selectSiteSettings() {
         return selectOne("site.selectSiteSettings");
     }
+
+    public String selectContentStyle() {
+        return selectOne("site.selectContentStyle");
+    }
 }

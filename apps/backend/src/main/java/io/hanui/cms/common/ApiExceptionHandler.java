@@ -20,7 +20,9 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorBody> handleApi(ApiException e) {
-        return ResponseEntity.status(e.getStatus()).body(e.toBody());
+        ResponseEntity.BodyBuilder res = ResponseEntity.status(e.getStatus());
+        if (e.getRetryAfterSeconds() != null) res.header("Retry-After", String.valueOf(e.getRetryAfterSeconds()));
+        return res.body(e.toBody());
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

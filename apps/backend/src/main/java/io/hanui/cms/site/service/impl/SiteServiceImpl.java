@@ -50,6 +50,11 @@ public class SiteServiceImpl extends EgovAbstractServiceImpl implements SiteServ
             null); // 본문 CSS는 다음 단계
     }
 
+    @Override
+    public String getContentStyle() {
+        return siteDAO.selectContentStyle();
+    }
+
     private List<Map<String, String>> readSns(String raw) {
         try {
             return json.readValue(raw == null ? "[]" : raw, new TypeReference<>() {});

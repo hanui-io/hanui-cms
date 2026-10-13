@@ -15,7 +15,7 @@
     "test": "pnpm -r test",
     "mock:reset": "pnpm --filter @hanui-cms/api mock:reset",
     "cms:upload": "tsx apps/admin/scripts/cms-upload.ts",
-    "backend": "cd apps/backend && ./mvnw -q spring-boot:run",
+    "backend": "cd apps/backend && SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-local} ./mvnw -q spring-boot:run",
     "backend:test": "cd apps/backend && ./mvnw -q test",
     "contract:backend": "CONTRACT_BACKEND_URL=${CONTRACT_BACKEND_URL:-http://localhost:4020} pnpm --filter @hanui-cms/api exec vitest run src/backend-contract.test.ts"
   },

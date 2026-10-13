@@ -5,4 +5,7 @@ public interface SiteService {
 
     /** 공개 기관 정보 — 계약 "공개 화면 값 만들기" 규칙으로 만든다 */
     PublicSite getPublicSite();
+
+    /** 본문 인라인 style 정책 (limited·strict) — 계약 GET /api/admin/content-policy */
+    String getContentStyle();
 }

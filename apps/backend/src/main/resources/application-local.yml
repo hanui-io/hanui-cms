@@ -1,0 +1,3 @@
+# 로컬 개발 (pnpm backend가 SPRING_PROFILES_ACTIVE=local로 켠다)
+hanui:
+  dev-accounts: true

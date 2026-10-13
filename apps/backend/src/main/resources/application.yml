@@ -5,6 +5,14 @@ server:
     encoding:
       charset: UTF-8
       force: true
+    # 관리자 세션 (계약 securitySchemes HANUI_SESSION) — 운영(HTTPS)은 HANUI_COOKIE_SECURE=true
+    session:
+      timeout: ${HANUI_SESSION_TIMEOUT:30m}
+      cookie:
+        name: HANUI_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${HANUI_COOKIE_SECURE:false}
 
 spring:
   application:
@@ -25,6 +33,12 @@ spring:
       max-request-size: 25MB
   mvc:
     throw-exception-if-no-handler-found: true
+
+hanui:
+  # 처음 켤 때 계정이 없으면 만드는 관리자(admin)의 비밀번호 — 없으면 임시 비밀번호를 만들어 한 번만 로그에 남긴다(첫 로그인 때 변경)
+  initial-admin-password: ${HANUI_INITIAL_ADMIN_PASSWORD:}
+  # 개발·시험용 계정(admin/admin1234!, editor/editor1234!) — local·test 설정에서만 true
+  dev-accounts: false
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml

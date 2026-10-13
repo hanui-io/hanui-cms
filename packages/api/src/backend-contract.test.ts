@@ -29,7 +29,46 @@ const validate = (pointer: string, data: unknown) => {
 const errorBody = (data: unknown) => validate('components/schemas/ErrorBody', data);
 
 /** 백엔드가 구현한 계약 동작 */
-const IMPLEMENTED = ['GET /api/public/site'];
+const IMPLEMENTED = [
+  'GET /api/public/site',
+  'GET /api/admin/auth/csrf',
+  'POST /api/admin/auth/login',
+  'POST /api/admin/auth/logout',
+  'GET /api/admin/auth/me',
+  'GET /api/admin/content-policy',
+  'POST /api/admin/account/password',
+  'GET /api/admin/users',
+  'POST /api/admin/users',
+  'GET /api/admin/users/{id}',
+  'PUT /api/admin/users/{id}',
+  'POST /api/admin/users/{id}/reset-password',
+];
+
+/** 브라우저처럼 쿠키를 들고 다니고, 쓰기 요청에는 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 보낸다 */
+const client = () => {
+  const jar = new Map<string, string>();
+  const keep = (res: Response) => {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair, ...attrs] = line.split(';');
+      const [name, value] = [pair!.slice(0, pair!.indexOf('=')).trim(), pair!.slice(pair!.indexOf('=') + 1).trim()];
+      if (!value || attrs.some((a) => /max-age=0/i.test(a))) jar.delete(name);
+      else jar.set(name, value);
+    }
+  };
+  const send = async (method: string, path: string, body?: unknown) => {
+    if (method !== 'GET' && !jar.has('XSRF-TOKEN')) keep(await fetch(`${BASE}/api/admin/auth/csrf`, { headers: { Cookie: cookie() } }));
+    const headers: Record<string, string> = { Cookie: cookie(), Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (method !== 'GET' && jar.has('XSRF-TOKEN')) headers['X-XSRF-TOKEN'] = decodeURIComponent(jar.get('XSRF-TOKEN')!);
+    const res = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    keep(res);
+    const text = await res.text();
+    return { status: res.status, headers: res.headers, data: text ? JSON.parse(text) : undefined };
+  };
+  const cookie = () => [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+  return { send, jar };
+};
+const schema = (name: string) => `components/schemas/${name}`;
 
 describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
   it(`구현한 동작: ${IMPLEMENTED.join(', ')}`, () => {
@@ -46,6 +85,78 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
     const data = await res.json();
     validate('components/schemas/PublicSite', data);
     for (const value of Object.values(data)) expect(value).not.toBeNull();
+  });
+
+  it('로그인·내 정보·로그아웃 — 세션 쿠키(HttpOnly)·CSRF 쿠키(HttpOnly 아님), 응답 모양', async () => {
+    const c = client();
+    const csrf = await fetch(`${BASE}/api/admin/auth/csrf`);
+    expect(csrf.status).toBe(204);
+    const csrfCookie = csrf.headers.getSetCookie().find((l) => l.startsWith('XSRF-TOKEN='));
+    expect(csrfCookie).toBeTruthy();
+    expect(csrfCookie).not.toMatch(/HttpOnly/i);
+
+    const wrong = await c.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'wrong' });
+    expect(wrong.status).toBe(401);
+    errorBody(wrong.data);
+    const login = await c.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    expect(login.status).toBe(200);
+    validate(schema('LoginResponse'), login.data);
+    expect(login.data.token).toBeUndefined();
+    const sessionCookie = login.headers.getSetCookie().find((l) => l.startsWith('HANUI_SESSION='));
+    expect(sessionCookie).toMatch(/HttpOnly/i);
+    expect(sessionCookie).toMatch(/SameSite=Lax/i);
+
+    const me = await c.send('GET', '/api/admin/auth/me');
+    validate(schema('AdminUser'), me.data);
+    validate(schema('ContentPolicy'), (await c.send('GET', '/api/admin/content-policy')).data);
+    expect((await c.send('POST', '/api/admin/auth/logout')).status).toBe(204);
+    expect((await c.send('GET', '/api/admin/auth/me')).status).toBe(401);
+  });
+
+  it('계정 관리 — 목록·발급·조회·수정·초기화·임시 비밀번호 변경, 오류 코드', async () => {
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const list = await admin.send('GET', '/api/admin/users');
+    expect(list.status).toBe(200);
+    for (const a of list.data) validate(schema('AdminAccount'), a);
+
+    const username = `c${Date.now().toString(36)}`.slice(0, 20);
+    const created = await admin.send('POST', '/api/admin/users', { username, name: '계약 검사', role: 'editor' });
+    expect(created.status).toBe(201);
+    validate(schema('AccountIssueResult'), created.data);
+    const id = created.data.account.id;
+    const got = await admin.send('GET', `/api/admin/users/${id}`);
+    validate(schema('AdminAccount'), got.data);
+    const updated = await admin.send('PUT', `/api/admin/users/${id}`, { name: '계약 검사2', role: 'editor', active: true, version: got.data.version });
+    validate(schema('AdminAccount'), updated.data);
+    const stale = await admin.send('PUT', `/api/admin/users/${id}`, { name: 'x', role: 'editor', active: true, version: got.data.version });
+    expect(stale.status).toBe(409);
+    expect(stale.data.code).toBe('version-conflict');
+    const reset = await admin.send('POST', `/api/admin/users/${id}/reset-password`, { version: updated.data.version });
+    validate(schema('AccountIssueResult'), reset.data);
+
+    const staff = client();
+    await staff.send('POST', '/api/admin/auth/login', { username, password: reset.data.temporaryPassword });
+    const blocked = await staff.send('GET', '/api/admin/users');
+    expect(blocked.status).toBe(403);
+    expect(blocked.data.code).toBe('password-change-required');
+    const changed = await staff.send('POST', '/api/admin/account/password', { currentPassword: reset.data.temporaryPassword, newPassword: 'Contract12!' });
+    expect(changed.status).toBe(200);
+    validate(schema('LoginResponse'), changed.data);
+    expect((await staff.send('GET', '/api/admin/content-policy')).status).toBe(200);
+    const forbidden = await staff.send('GET', '/api/admin/users');
+    expect(forbidden.status).toBe(403);
+    errorBody(forbidden.data);
+  });
+
+  it('로그인 잠김 — 429 login-locked + Retry-After', async () => {
+    const c = client();
+    const nobody = `n${Date.now().toString(36)}`;
+    for (let i = 0; i < 5; i++) expect((await c.send('POST', '/api/admin/auth/login', { username: nobody, password: 'x' })).status).toBe(401);
+    const locked = await c.send('POST', '/api/admin/auth/login', { username: nobody, password: 'x' });
+    expect(locked.status).toBe(429);
+    expect(locked.data.code).toBe('login-locked');
+    expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0);
   });
 
   it('오류는 모두 ErrorBody — 없는 경로 404, 로그인 필요 401, CSRF 없음 403 csrf-invalid', async () => {
