@@ -1,6 +1,12 @@
 # HANUI CMS 백엔드 설정 — 비밀값은 환경 변수로만 (HANUI_DB_PASSWORD 등). 개발 기본값은 로컬 PostgreSQL(비밀번호 없는 로컬 접속).
 server:
   port: ${HANUI_PORT:4020}
+  # 리버스 프록시 뒤에서는 HANUI_FORWARD_HEADERS=native + HANUI_TRUSTED_PROXIES(프록시 IP 정규식)를 함께 —
+  # 그래야 로그인 IP 제한·Secure 판단이 실제 사용자 기준이 된다. 신뢰하지 않는 X-Forwarded-For는 무시 (보안 검토 M3)
+  forward-headers-strategy: ${HANUI_FORWARD_HEADERS:none}
+  tomcat:
+    remoteip:
+      internal-proxies: ${HANUI_TRUSTED_PROXIES:127\.0\.0\.1|::1}
   servlet:
     encoding:
       charset: UTF-8
@@ -12,7 +18,8 @@ server:
         name: HANUI_SESSION
         http-only: true
         same-site: lax
-        secure: ${HANUI_COOKIE_SECURE:false}
+        # 운영 기본은 Secure(HTTPS). 개발(local)·테스트만 false (보안 검토 M5)
+        secure: ${HANUI_COOKIE_SECURE:true}
 
 spring:
   application:
@@ -37,8 +44,10 @@ spring:
 hanui:
   # 처음 켤 때 계정이 없으면 만드는 관리자(admin)의 비밀번호 — 없으면 임시 비밀번호를 만들어 한 번만 로그에 남긴다(첫 로그인 때 변경)
   initial-admin-password: ${HANUI_INITIAL_ADMIN_PASSWORD:}
-  # 개발·시험용 계정(admin/admin1234!, editor/editor1234!) — local·test 설정에서만 true
+  # 개발·시험용 계정(admin/admin1234!, editor/editor1234!) — local·test 설정에서만 true (Secure 쿠키와 함께 켜면 기동 거부)
   dev-accounts: false
+  # 첫 관리자 임시 비밀번호 파일 등을 두는 곳
+  data-dir: ${HANUI_DATA_DIR:./data}
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml

@@ -42,6 +42,8 @@ pnpm contract:backend   # 켜 둔 백엔드를 API 계약(openapi.yaml)으로 �
 ```
 
 - 설정은 환경 변수로: `HANUI_PORT`(기본 4020), `HANUI_DB_URL`, `HANUI_DB_USER`, `HANUI_DB_PASSWORD`(비밀값은 파일에 쓰지 않는다).
+  운영: 세션 쿠키는 기본 Secure(HTTPS 필요, 개발 http는 local 설정이 끔). 리버스 프록시 뒤면 `HANUI_FORWARD_HEADERS=native` + `HANUI_TRUSTED_PROXIES`(프록시 IP 정규식).
+  첫 관리자: `HANUI_INITIAL_ADMIN_PASSWORD`(비밀번호 규칙 검사) 또는 `HANUI_DATA_DIR/initial-admin-password.txt`(본인만 읽기, 첫 로그인 뒤 삭제).
 - 지금 구현: 공개 기관 정보(`GET /api/public/site`), 로그인·로그아웃·내 정보·내 비밀번호(세션 쿠키 HANUI_SESSION + CSRF), 본문 정리 규칙, 계정 관리(발급·수정·초기화). 오류 응답 ErrorBody. 화면은 아직 mock(4010)을 쓴다.
 - 계정: `pnpm backend`(local 설정)는 처음 켤 때 시험 계정 admin / admin1234!, editor / editor1234!를 만든다. 운영은 `HANUI_INITIAL_ADMIN_PASSWORD`로 첫 관리자(admin)를 만들거나, 없으면 임시 비밀번호를 한 번만 로그에 남긴다(첫 로그인 때 변경). 운영(HTTPS)은 `HANUI_COOKIE_SECURE=true`.
 - VS Code Java 확장이 켜져 있으면 같은 `target/`을 동시에 빌드해 테스트가 "클래스를 찾을 수 없음"으로 실패할 수 있다 — 잠시 뒤 다시 실행.

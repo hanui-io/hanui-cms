@@ -18,6 +18,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 /**
  * 요청마다 세션의 로그인 정보를 DB 계정과 맞춰 본다 (계약 "인증").
@@ -31,6 +32,8 @@ public class SessionUserFilter extends OncePerRequestFilter {
     /** 임시 비밀번호 상태에서도 쓸 수 있는 요청 (계약 "인증") */
     private static final Set<String> PASSWORD_CHANGE_ALLOWED = Set.of(
         "/api/admin/auth/me", "/api/admin/account/password", "/api/admin/auth/logout", "/api/admin/auth/csrf", "/api/admin/content-policy");
+
+    private static final UrlPathHelper PATH_HELPER = new UrlPathHelper();
 
     private final AccountService accountService;
     private final ObjectMapper json;
@@ -62,7 +65,8 @@ public class SessionUserFilter extends OncePerRequestFilter {
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(auth);
                 SecurityContextHolder.setContext(context);
-                String path = request.getRequestURI();
+                // 디코딩·정규화한 경로로 본다 — /api/%61dmin/… 같은 인코딩으로 게이트를 건너뛰지 못하게 (보안 검토 M2)
+                String path = PATH_HELPER.getPathWithinApplication(request);
                 if (user.isMustChangePassword() && path.startsWith("/api/admin/") && !PASSWORD_CHANGE_ALLOWED.contains(path)) {
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);

@@ -1,3 +1,8 @@
-# 로컬 개발 (pnpm backend가 SPRING_PROFILES_ACTIVE=local로 켠다)
+# 로컬 개발 (pnpm backend가 SPRING_PROFILES_ACTIVE=local로 켠다) — http라서 Secure 쿠키를 끈다
 hanui:
   dev-accounts: true
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false

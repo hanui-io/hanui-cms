@@ -15,3 +15,5 @@ coverage
 packages/api/.mock-data
 # 백엔드 빌드 결과 (Maven)
 apps/backend/target
+# 백엔드 실행 데이터 (첫 관리자 임시 비밀번호 파일 등)
+apps/backend/data

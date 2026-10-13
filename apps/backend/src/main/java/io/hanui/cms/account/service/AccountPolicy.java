@@ -17,6 +17,7 @@ public final class AccountPolicy {
     public static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-z][a-z0-9]{3,19}$");
     public static final int ACCOUNT_NAME_MAX = 20;
     public static final int PASSWORD_MAX = 64;
+    public static final int BCRYPT_MAX_BYTES = 72;
     public static final String PASSWORD_RULE_TEXT = "영문·숫자·특수문자 중 2종류 이상 10자 이상, 또는 3종류 이상 8자 이상";
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -36,6 +37,8 @@ public final class AccountPolicy {
         if (password == null || password.isEmpty()) return "새 비밀번호를 입력하세요.";
         if (password.matches(".*\\s.*")) return "비밀번호에 공백을 쓸 수 없습니다.";
         if (password.length() > PASSWORD_MAX) return "비밀번호는 " + PASSWORD_MAX + "자 이하로 입력하세요.";
+        // BCrypt는 72바이트까지만 쓴다 — 한글 등 여러 바이트 글자로 넘으면 저장할 수 없다 (보안 검토 L4)
+        if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) return "비밀번호가 너무 깁니다. 영문·숫자·특수문자로 줄여 입력하세요.";
         int kinds = kindsOf(password);
         boolean ok = (kinds >= 2 && password.length() >= 10) || (kinds >= 3 && password.length() >= 8);
         if (!ok) return PASSWORD_RULE_TEXT + "으로 입력하세요.";

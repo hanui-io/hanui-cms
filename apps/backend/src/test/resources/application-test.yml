@@ -1,6 +1,11 @@
 # 테스트는 따로 만든 로컬 DB(hanui_cms_test)를 쓴다 — 개발 데이터와 섞이지 않게
 hanui:
   dev-accounts: true
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
 
 spring:
   datasource:

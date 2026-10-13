@@ -7,6 +7,8 @@ import io.hanui.cms.account.service.AccountDtos.PasswordChangeInput;
 import io.hanui.cms.account.service.AccountService;
 import io.hanui.cms.account.service.AdminUserVO;
 import io.hanui.cms.auth.SessionUser;
+import io.hanui.cms.common.ApiException;
+import org.springframework.http.HttpStatus;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -65,11 +67,30 @@ public class AuthController {
     @PostMapping("/api/admin/account/password")
     public LoginResponse changePassword(@AuthenticationPrincipal AdminUserVO user, @RequestBody(required = false) PasswordChangeInput body,
                                         HttpServletRequest request, HttpServletResponse response) {
-        AdminUserVO changed = accountService.changePassword(user.getId(),
-            body == null ? null : body.currentPassword(), body == null ? null : body.newPassword());
-        startSession(request, response, changed);
-        return new LoginResponse(AdminUser.of(changed));
+        try {
+            AdminUserVO changed = accountService.changePassword(user.getId(),
+                body == null ? null : body.currentPassword(), body == null ? null : body.newPassword());
+            startSession(request, response, changed);
+            return new LoginResponse(AdminUser.of(changed));
+        } catch (ApiException e) {
+            // 현재 비밀번호를 5번 틀리면 세션을 끊는다 — 세션을 가로챈 사람이 비밀번호를 계속 추측하지 못하게 (보안 검토 L6)
+            if (e.toBody().fieldErrors() != null && e.toBody().fieldErrors().containsKey("currentPassword")) {
+                HttpSession session = request.getSession(false);
+                if (session != null) {
+                    Integer misses = (Integer) session.getAttribute(PASSWORD_MISSES);
+                    int next = (misses == null ? 0 : misses) + 1;
+                    if (next >= 5) {
+                        session.invalidate();
+                        throw new ApiException(HttpStatus.UNAUTHORIZED, "현재 비밀번호를 여러 번 틀려 로그아웃했습니다. 다시 로그인하세요.");
+                    }
+                    session.setAttribute(PASSWORD_MISSES, next);
+                }
+            }
+            throw e;
+        }
     }
+
+    private static final String PASSWORD_MISSES = "HANUI_PASSWORD_MISSES";
 
     /** 세션 고정 방지(새 세션 ID) + 로그인 정보 저장 + CSRF 토큰 새로 */
     private void startSession(HttpServletRequest request, HttpServletResponse response, AdminUserVO user) {

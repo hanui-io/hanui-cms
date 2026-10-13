@@ -19,7 +19,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.egovframe.rte.fdl.cmmn.EgovAbstractServiceImpl;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -38,8 +48,11 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
 
     static final int LOGIN_MAX_FAILURES = 5;
     static final int LOCK_MINUTES = 10;
-    /** IP 하나에서 10분 동안 허용하는 로그인 실패 수 */
-    static final int IP_MAX_FAILURES = 30;
+    /** IP 하나에서 10분 동안 허용하는 로그인 시도 수 (성공·실패 모두, 진행 중 포함) */
+    static final int IP_MAX_ATTEMPTS = 60;
+    /** 로그인 입력 최대 길이 — 넘으면 DB를 건드리지 않고 실패 (보안 검토 L5) */
+    static final int USERNAME_INPUT_MAX = 20;
+    static final int PASSWORD_INPUT_MAX = 128;
     private static final String LOGIN_FAILED = "아이디 또는 비밀번호가 올바르지 않습니다.";
     private static final String NOT_FOUND = "계정을 찾을 수 없습니다.";
 
@@ -47,14 +60,24 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     private final PasswordEncoder passwordEncoder;
     private final String dummyHash;
     private final String initialAdminPassword;
-    private final Map<String, Deque<Instant>> ipFailures = new ConcurrentHashMap<>();
+    private final Path dataDir;
+    private final boolean cookieSecure;
+    /** IP별 최근 시도 시각 — 크기·시간 제한(보안 검토 M3) */
+    private final Cache<String, Deque<Instant>> ipAttempts = Caffeine.newBuilder()
+        .maximumSize(100_000).expireAfterAccess(Duration.ofMinutes(LOCK_MINUTES)).build();
+    /** 인증 전 BCrypt 동시 계산 상한 — CPU 고갈 방지 (보안 검토 H1) */
+    private final Semaphore hashing = new Semaphore(Math.max(2, Runtime.getRuntime().availableProcessors() * 2));
 
     public AccountServiceImpl(AccountDAO accountDAO, PasswordEncoder passwordEncoder,
-                              @Value("${hanui.initial-admin-password:}") String initialAdminPassword) {
+                              @Value("${hanui.initial-admin-password:}") String initialAdminPassword,
+                              @Value("${hanui.data-dir:./data}") String dataDir,
+                              @Value("${server.servlet.session.cookie.secure:true}") boolean cookieSecure) {
         this.accountDAO = accountDAO;
         this.passwordEncoder = passwordEncoder;
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
         this.initialAdminPassword = initialAdminPassword;
+        this.dataDir = Path.of(dataDir);
+        this.cookieSecure = cookieSecure;
     }
 
     // ---------------------------------------------------------------- 로그인
@@ -63,14 +86,17 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     public AdminUserVO login(String rawUsername, String password, String clientIp) {
         String username = rawUsername == null ? "" : rawUsername;
         String pw = password == null ? "" : password;
-        accountDAO.deleteStaleAttempts(LOCK_MINUTES);
-        long ipWait = ipRetryAfter(clientIp);
-        if (ipWait > 0) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "로그인 시도가 너무 많습니다. 잠시 뒤 다시 시도하세요.", "rate-limited", null).retryAfter(ipWait);
+        ipCheckAndRecord(clientIp);
+        // 너무 긴 입력은 DB에 닿지 않게 — 같은 해시 계산 후 같은 실패(계정 존재를 흘리지 않음)
+        if (username.length() > USERNAME_INPUT_MAX || pw.length() > PASSWORD_INPUT_MAX
+            || pw.getBytes(StandardCharsets.UTF_8).length > AccountPolicy.BCRYPT_MAX_BYTES) {
+            hashed(() -> passwordEncoder.matches("x", dummyHash));
+            throw new ApiException(HttpStatus.UNAUTHORIZED, LOGIN_FAILED);
         }
-        LoginAttemptVO attempt = accountDAO.selectAttempt(username);
+        // 시도를 먼저 센다(원자적) — 동시 요청으로 5번 제한을 넘지 못하게
+        LoginAttemptVO attempt = accountDAO.reserveAttempt(username, LOGIN_MAX_FAILURES, LOCK_MINUTES);
         OffsetDateTime now = OffsetDateTime.now();
-        if (attempt != null && attempt.getLockedUntil() != null && attempt.getLockedUntil().isAfter(now)) {
+        if (attempt.getLockedUntil() != null && attempt.getLockedUntil().isAfter(now)) {
             long seconds = Math.max(1, Duration.between(now, attempt.getLockedUntil()).toSeconds());
             long minutes = (seconds + 59) / 60;
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
@@ -78,18 +104,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
                 "login-locked", null).retryAfter(seconds);
         }
         AdminUserVO user = accountDAO.selectByUsername(username);
-        boolean ok = user != null ? passwordEncoder.matches(pw, user.getPasswordHash()) : dummyCheck(pw);
-        if (!ok) {
-            int count = (attempt == null ? 0 : attempt.getFailCount()) + 1;
-            OffsetDateTime lockedUntil = null;
-            if (count >= LOGIN_MAX_FAILURES) {
-                lockedUntil = now.plusMinutes(LOCK_MINUTES);
-                count = 0;
-            }
-            accountDAO.upsertAttempt(new LoginAttemptVO(username, count, lockedUntil));
-            recordIpFailure(clientIp);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, LOGIN_FAILED);
-        }
+        boolean ok = hashed(() -> user != null ? passwordEncoder.matches(pw, user.getPasswordHash()) : dummyCheck(pw));
+        if (!ok) throw new ApiException(HttpStatus.UNAUTHORIZED, LOGIN_FAILED);
         accountDAO.deleteAttempt(username);
         // 비밀번호가 맞을 때만 사용 중지 여부를 알린다 (계정 존재를 흘리지 않도록)
         if (!user.isActive()) throw new ApiException(HttpStatus.FORBIDDEN, "사용이 중지된 계정입니다. 기관 관리자에게 문의하세요.");
@@ -103,22 +119,42 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         return false;
     }
 
-    private long ipRetryAfter(String ip) {
-        Deque<Instant> list = ipFailures.get(ip == null ? "" : ip);
-        if (list == null) return 0;
-        synchronized (list) {
-            Instant cutoff = Instant.now().minus(Duration.ofMinutes(LOCK_MINUTES));
-            while (!list.isEmpty() && list.peekFirst().isBefore(cutoff)) list.pollFirst();
-            if (list.size() < IP_MAX_FAILURES) return 0;
-            return Math.max(1, Duration.between(cutoff, list.peekFirst()).toSeconds());
+    /** BCrypt 계산은 동시 상한 안에서 — 넘치면 잠시 뒤 다시 (429) */
+    private boolean hashed(java.util.function.BooleanSupplier work) {
+        boolean acquired = false;
+        try {
+            acquired = hashing.tryAcquire(2, TimeUnit.SECONDS);
+            if (!acquired) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "로그인 요청이 많습니다. 잠시 뒤 다시 시도하세요.", "rate-limited", null).retryAfter(5);
+            }
+            return work.getAsBoolean();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "로그인 요청이 많습니다. 잠시 뒤 다시 시도하세요.", "rate-limited", null).retryAfter(5);
+        } finally {
+            if (acquired) hashing.release();
         }
     }
 
-    private void recordIpFailure(String ip) {
-        Deque<Instant> list = ipFailures.computeIfAbsent(ip == null ? "" : ip, k -> new ArrayDeque<>());
+    /** IP 단위 제한 — 시도를 시작할 때 센다(진행 중 포함). 리버스 프록시 뒤면 HANUI_FORWARD_HEADERS·신뢰 프록시 설정 필요 */
+    private void ipCheckAndRecord(String ip) {
+        Deque<Instant> list = ipAttempts.get(ip == null ? "" : ip, k -> new ArrayDeque<>());
+        long wait = 0;
         synchronized (list) {
-            list.addLast(Instant.now());
+            Instant cutoff = Instant.now().minus(Duration.ofMinutes(LOCK_MINUTES));
+            while (!list.isEmpty() && list.peekFirst().isBefore(cutoff)) list.pollFirst();
+            if (list.size() >= IP_MAX_ATTEMPTS) wait = Math.max(1, Duration.between(cutoff, list.peekFirst()).toSeconds());
+            else list.addLast(Instant.now());
         }
+        if (wait > 0) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "로그인 시도가 너무 많습니다. 잠시 뒤 다시 시도하세요.", "rate-limited", null).retryAfter(wait);
+        }
+    }
+
+    /** 오래된 로그인 실패 기록 정리 — 인증 전 요청마다 지우지 않고 주기적으로 (보안 검토 L5) */
+    @Scheduled(fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
+    public void cleanupAttempts() {
+        accountDAO.deleteStaleAttempts(LOCK_MINUTES);
     }
 
     @Override
@@ -174,7 +210,11 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         user.setActive(true);
         user.setMustChangePassword(true);
         user.setPasswordHash(passwordEncoder.encode(temp));
-        accountDAO.insertUser(user);
+        try {
+            accountDAO.insertUser(user);
+        } catch (DuplicateKeyException e) { // 같은 아이디를 동시에 발급
+            throw ApiException.invalid(Map.of("username", "이미 사용 중인 아이디입니다."));
+        }
         return new AccountIssueResult(AdminAccount.of(accountDAO.selectById(user.getId())), temp);
     }
 
@@ -182,11 +222,19 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     @Transactional
     public AdminAccount updateAccount(long actorId, long id, AccountUpdateInput input) {
         AdminUserVO target = load(id);
+        // 계약: active·version 필수 (빠지면 사용 중지 계정이 의도치 않게 살아나지 않게 — 보안 검토 L7)
+        if (input.version() == null || input.active() == null) {
+            Map<String, String> missing = new HashMap<>();
+            if (input.version() == null) missing.put("version", "버전이 없습니다. 새로고침한 뒤 다시 하세요.");
+            if (input.active() == null) missing.put("active", "사용 여부를 선택하세요.");
+            throw ApiException.invalid(missing);
+        }
         if (!Objects.equals(input.version(), target.getVersion())) throw versionConflict();
         String name = input.name() == null ? "" : input.name().trim();
-        boolean active = !Boolean.FALSE.equals(input.active());
+        boolean active = input.active();
         Map<String, String> errors = AccountPolicy.validateAccount(null, name, input.role(), false);
         if (!errors.isEmpty()) throw ApiException.invalid(errors);
+        accountDAO.lockActiveAdmins(); // 마지막 관리자 확인 전에 관리자 행을 잠근다 (동시 강등 방지)
         if (target.getId() == actorId && !active) throw ApiException.conflict("self-action", "본인 계정은 비활성화할 수 없습니다.");
         boolean losesAdmin = "admin".equals(target.getRole()) && target.isActive() && (!"admin".equals(input.role()) || !active);
         if (losesAdmin && accountDAO.countActiveAdminsExcept(target.getId()) == 0) {
@@ -207,6 +255,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     @Transactional
     public AccountIssueResult resetPassword(long actorId, long id, Integer version) {
         AdminUserVO target = load(id);
+        if (version == null) throw ApiException.invalid(Map.of("version", "버전이 없습니다. 새로고침한 뒤 다시 하세요."));
         if (!Objects.equals(version, target.getVersion())) throw versionConflict();
         if (target.getId() == actorId) throw ApiException.conflict("self-action", "본인 비밀번호는 내 계정에서 바꾸세요.");
         String temp = AccountPolicy.temporaryPassword();
@@ -220,19 +269,43 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     @Override
     @Transactional
     public void bootstrapIfEmpty(boolean devAccounts) {
+        // 운영(Secure 쿠키)에서 개발 계정을 켜면 기동하지 않는다 (보안 검토 L3)
+        if (devAccounts && cookieSecure) {
+            throw new IllegalStateException("hanui.dev-accounts=true는 개발(local·test)에서만 씁니다. 운영 설정에서 끄세요.");
+        }
         if (accountDAO.countAll() > 0) return;
         if (devAccounts) {
-            // 개발·시험용 계정 (mock과 같음 — 실제 계정이 아니다). local·test 설정에서만 켠다
+            // 개발·시험용 계정 (mock과 같음 — 실제 계정이 아니다)
             insert("admin", "김관리", "admin", "admin1234!", false);
             insert("editor", "이담당", "editor", "editor1234!", false);
             egovLogger.warn("개발용 계정 admin / editor를 만들었습니다 (hanui.dev-accounts=true). 운영에서는 켜지 마세요.");
             return;
         }
         boolean given = initialAdminPassword != null && !initialAdminPassword.isBlank();
+        if (given) {
+            String error = AccountPolicy.checkPassword(initialAdminPassword, "admin", null);
+            if (error != null) throw new IllegalStateException("HANUI_INITIAL_ADMIN_PASSWORD가 비밀번호 규칙에 맞지 않습니다: " + error);
+        }
         String password = given ? initialAdminPassword : AccountPolicy.temporaryPassword();
         insert("admin", "기관 관리자", "admin", password, true);
-        if (given) egovLogger.warn("첫 관리자 계정 admin을 만들었습니다(HANUI_INITIAL_ADMIN_PASSWORD). 첫 로그인 때 비밀번호를 바꿔야 합니다.");
-        else egovLogger.warn("첫 관리자 계정 admin을 만들었습니다. 임시 비밀번호: {} — 첫 로그인 때 바꿔야 하며 이 기록은 다시 나오지 않습니다.", password);
+        if (given) {
+            egovLogger.warn("첫 관리자 계정 admin을 만들었습니다(HANUI_INITIAL_ADMIN_PASSWORD). 첫 로그인 때 비밀번호를 바꿔야 합니다.");
+            return;
+        }
+        // 임시 비밀번호는 로그에 남기지 않고 본인만 읽는 파일로 (보안 검토 L1)
+        Path file = dataDir.resolve("initial-admin-password.txt");
+        try {
+            Files.createDirectories(dataDir);
+            Files.writeString(file, "admin " + password + System.lineSeparator(), StandardCharsets.UTF_8);
+            try {
+                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+            } catch (UnsupportedOperationException ignored) {
+                // POSIX 권한이 없는 파일 시스템
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("첫 관리자 임시 비밀번호 파일을 쓰지 못했습니다: " + file, e);
+        }
+        egovLogger.warn("첫 관리자 계정 admin을 만들었습니다. 임시 비밀번호는 {} 에 있습니다 — 첫 로그인 뒤 이 파일을 지우세요.", file.toAbsolutePath());
     }
 
     private void insert(String username, String name, String role, String password, boolean mustChange) {

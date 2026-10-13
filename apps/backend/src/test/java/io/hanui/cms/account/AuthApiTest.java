@@ -25,6 +25,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 /** 로그인·세션·계정 관리 — 계약과 mock 계약 테스트의 시나리오를 실제 서버로 */
 @SpringBootTest
+@org.springframework.context.annotation.Import(io.hanui.cms.CleanDatabaseConfig.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AuthApiTest {
@@ -79,6 +80,57 @@ class AuthApiTest {
             .andExpect(status().isTooManyRequests())
             .andExpect(jsonPath("$.code").value("login-locked"))
             .andExpect(header().string("Retry-After", org.hamcrest.Matchers.matchesPattern("\\d+")));
+    }
+
+    @Test
+    void 동시에_몰아쳐도_실패는_5번까지만_나머지는_잠금() throws Exception {
+        String target = "race" + UUID.randomUUID().toString().substring(0, 6);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(12);
+        java.util.List<java.util.concurrent.Future<Integer>> results = new java.util.ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            results.add(pool.submit(() -> mvc.perform(post("/api/admin/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"username\":\"" + target + "\",\"password\":\"x\"}"))
+                .andReturn().getResponse().getStatus()));
+        }
+        int unauthorized = 0;
+        int locked = 0;
+        for (var f : results) {
+            int code = f.get();
+            if (code == 401) unauthorized++;
+            if (code == 429) locked++;
+        }
+        pool.shutdown();
+        org.assertj.core.api.Assertions.assertThat(unauthorized).isLessThanOrEqualTo(5);
+        org.assertj.core.api.Assertions.assertThat(unauthorized + locked).isEqualTo(24);
+    }
+
+    @Test
+    void 인코딩한_경로로_임시_비밀번호_게이트를_건너뛰지_못한다() throws Exception {
+        MockHttpSession admin = login("admin", "admin1234!");
+        String username = "temp" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        MvcResult created = mvc.perform(post("/api/admin/users").with(csrf()).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"" + username + "\",\"name\":\"임시\",\"role\":\"editor\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        MockHttpSession temp = login(username, body(created).get("temporaryPassword").asText());
+        mvc.perform(get(java.net.URI.create("/api/%61dmin/users")).session(temp))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("password-change-required"));
+    }
+
+    @Test
+    void 잘못된_요청은_400() throws Exception {
+        MockHttpSession admin = login("admin", "admin1234!");
+        mvc.perform(post("/api/admin/users").with(csrf()).session(admin).contentType(MediaType.APPLICATION_JSON).content("{not json"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").exists());
+        MvcResult list = mvc.perform(get("/api/admin/users").session(admin)).andReturn();
+        long editorId = 0;
+        for (JsonNode a : body(list)) if ("editor".equals(a.get("username").asText())) editorId = a.get("id").asLong();
+        mvc.perform(put("/api/admin/users/" + editorId).with(csrf()).session(admin).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"이담당\",\"role\":\"editor\"}"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.active").exists()).andExpect(jsonPath("$.fieldErrors.version").exists());
+        // 너무 긴 아이디는 DB에 닿지 않고 같은 실패
+        mvc.perform(post("/api/admin/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"" + "a".repeat(5000) + "\",\"password\":\"x\"}"))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test

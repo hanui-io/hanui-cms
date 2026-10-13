@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** 계약 GET /api/public/site — 처음 데이터(가상 기관)가 계약 모양대로 나오는지, 오류는 ErrorBody인지 */
 @SpringBootTest
+@org.springframework.context.annotation.Import(io.hanui.cms.CleanDatabaseConfig.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class PublicSiteApiTest {
