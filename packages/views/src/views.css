@@ -360,3 +360,94 @@
     font-size: var(--krds-mobile-font-size-heading-xsmall);
   }
 }
+
+/* ---- 홈 (HomeView) — 메인 비주얼 한 장·주요 서비스 바로가기·게시판 최근 글·고객센터 안내 */
+.cms-home-visual {
+  margin-top: var(--krds-gap-5);
+}
+.cms-home-visual img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--krds-radius-medium3);
+}
+.cms-home-section {
+  margin-top: var(--krds-gap-9);
+}
+.cms-home-title {
+  font-size: var(--krds-pc-font-size-heading-medium);
+  font-weight: var(--krds-font-weight-bold);
+  margin-bottom: var(--krds-gap-5);
+}
+.cms-home-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: var(--krds-gap-4);
+}
+.cms-home-quick a {
+  display: flex;
+  flex-direction: column;
+  gap: var(--krds-gap-2);
+  height: 100%;
+  padding: var(--krds-padding-6);
+  border: 0.1rem solid var(--krds-light-color-divider-gray-light);
+  border-radius: var(--krds-radius-medium3);
+  color: var(--krds-light-color-text-basic);
+  text-decoration: none;
+}
+.cms-home-quick a:hover,
+.cms-home-quick a:focus-visible {
+  border-color: var(--krds-light-color-border-primary);
+}
+.cms-home-quick strong {
+  font-size: var(--krds-pc-font-size-heading-xsmall);
+  color: var(--krds-light-color-text-primary);
+}
+.cms-home-quick span {
+  color: var(--krds-light-color-text-subtle);
+}
+.cms-home-boards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(32rem, 1fr));
+  column-gap: var(--krds-gap-9);
+}
+.cms-home-board-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--krds-gap-3);
+}
+.cms-home-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--krds-gap-5);
+  padding: var(--krds-gap-4) 0;
+  border-bottom: 0.1rem solid var(--krds-light-color-divider-gray-light);
+}
+.cms-home-list a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cms-home-date,
+.cms-home-empty {
+  color: var(--krds-light-color-text-subtle);
+  white-space: nowrap;
+}
+.cms-home-contact ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--krds-gap-3) var(--krds-gap-7);
+  padding: var(--krds-padding-6);
+  border-radius: var(--krds-radius-medium3);
+  background: var(--krds-light-color-surface-gray-subtler);
+  font-size: var(--krds-pc-font-size-body-large, 1.9rem);
+}
+@media (max-width: 767px) {
+  .cms-home-title {
+    font-size: var(--krds-mobile-font-size-heading-medium);
+  }
+  .cms-home-section {
+    margin-top: var(--krds-gap-7);
+  }
+}

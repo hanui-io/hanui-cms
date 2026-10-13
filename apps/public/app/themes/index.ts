@@ -6,6 +6,28 @@
  *  ③ custom      기관 디자인 틀(layouts/theme-<이름>.vue) — KRDS 미준수, KRDS 대상이 아닌 고객·기존 디자인 이전용
  * 납품 설정 NUXT_PUBLIC_THEME=<이름>으로 고른다.
  */
+import type { HomeQuickLink, HomeVisual } from '@hanui-cms/views';
+
+/**
+ * 첫 화면 구성 — 납품 때 개발자가 정한다("페이지 디자인·배치는 개발자, 담당자는 내용만"). decisions.md 2026-10-13
+ * 최근 글은 게시판에서 자동으로. 관리자가 비주얼·배너·팝업을 바꾸는 기능은 2차(팝업레이어).
+ */
+export interface HomeConfig {
+  /** 메인 비주얼 한 장 (자동 슬라이드 없음) */
+  visual?: HomeVisual;
+  /** 주요 서비스 바로가기 */
+  quickLinks?: HomeQuickLink[];
+  /** 최근 글을 보여 줄 게시판 주소(key) — 없는 게시판은 건너뛴다 */
+  recentBoards: string[];
+  /** 게시판마다 최근 글 수 (기본 5) */
+  recentSize?: number;
+  /** 고객센터 안내(사이트 설정의 대표전화·팩스) */
+  showContact?: boolean;
+}
+
+/** 기본 첫 화면 — 최근 공지 + 고객센터 안내 */
+export const DEFAULT_HOME: HomeConfig = { recentBoards: ['notices'], showContact: true };
+
 export interface BrandTheme {
   /** 사이트 설정에 로고가 없을 때 쓰는 로고 */
   logoSrc?: string;
@@ -18,6 +40,8 @@ export interface ThemeConfig {
   label: string;
   kind: 'krds' | 'krds-brand' | 'custom';
   brand?: BrandTheme;
+  /** 첫 화면 구성 (없으면 DEFAULT_HOME) */
+  home?: HomeConfig;
 }
 
 const BASE_2000N = '/themes/2000n';
@@ -39,6 +63,20 @@ export const THEMES: Record<string, ThemeConfig> = {
         { label: '저작권보호 및 정책', href: '/policy/copyright' },
         { label: '이메일무단수집거부', href: '/policy/no-email' },
       ],
+    },
+    home: {
+      visual: {
+        imageSrc: `${BASE_2000N}/images/main/slide-top.jpg`,
+        imageAlt: '이천시 교통약자이동지원센터의 새 이름 이천시동행누리센터. 항상 사랑과 행복을 싣고 언제나 여러분의 날개가 되어드리겠습니다!',
+      },
+      quickLinks: [
+        { label: '이용안내', href: '/guide/usage', description: '접수 안내, 이용 요금, 차량 운행 안내' },
+        { label: '인터넷예약 이용안내', href: '/guide/online-booking', description: '인터넷으로 예약하는 방법' },
+        { label: '고객앱 이용안내', href: '/guide/app', description: '앱 설치와 이용 방법' },
+        { label: '찾아오시는 길', href: '/center/location', description: '센터 위치와 교통편' },
+      ],
+      recentBoards: ['notices', 'press'],
+      showContact: true,
     },
   },
   '2000n-custom': { label: '이천시동행누리센터 (완전 기관 테마, KRDS 미준수)', kind: 'custom' },
