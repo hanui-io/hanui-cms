@@ -87,6 +87,11 @@ class AccountPolicyApiTest {
         String temp = json.readTree(created.getResponse().getContentAsString()).get("temporaryPassword").asText();
         db.update("UPDATE admin_users SET temp_password_expires_at = now() - interval '1 hour' WHERE username = ?", username);
         tryLogin(username, temp).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("temp-password-expired"));
+        // 변경 기록: 계정 상태로 거부(login.inactive·denied), 이유는 detail
+        mvc.perform(get("/api/admin/audit?category=auth&actor=" + username).session(admin))
+            .andExpect(jsonPath("$.items[0].action").value("login.inactive"))
+            .andExpect(jsonPath("$.items[0].result").value("denied"))
+            .andExpect(jsonPath("$.items[0].detail").value("임시 비밀번호 사용 기간(72시간) 지남"));
     }
 
     @Test

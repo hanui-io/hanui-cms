@@ -8,6 +8,10 @@ import io.hanui.cms.account.service.AccountPolicy;
 import io.hanui.cms.account.service.AccountService;
 import io.hanui.cms.account.service.AdminUserVO;
 import io.hanui.cms.account.service.LoginAttemptVO;
+import io.hanui.cms.audit.service.AuditAction;
+import io.hanui.cms.audit.service.AuditDtos.Actor;
+import io.hanui.cms.audit.service.AuditDtos.Target;
+import io.hanui.cms.audit.service.AuditService;
 import io.hanui.cms.common.ApiException;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,13 +41,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 로그인·계정 — 규칙은 mock(packages/api/src/mock/server.ts)·계약과 같다.
  * - 있는 아이디·없는 아이디의 응답(시간·문구·잠금)을 같게 한다(없는 아이디도 같은 해시 계산).
  * - 아이디 기준 5번 실패 → 10분 잠금(429 login-locked + Retry-After). IP 기준 제한(429 rate-limited)도 함께.
  * - 비밀번호 초기화·변경·사용 중지 때 session_version을 올려 기존 세션을 끊는다.
+ * - 변경 기록: 로그인 성공·실패·잠김·사용 중지, 계정 발급·변경·초기화, 내 비밀번호 변경 (쓰기는 같은 트랜잭션 안에서).
  */
 @Service("accountService")
 public class AccountServiceImpl extends EgovAbstractServiceImpl implements AccountService {
@@ -59,6 +66,9 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     static final int TEMP_PASSWORD_HOURS = 72;
     private static final String LOGIN_FAILED = "아이디 또는 비밀번호가 올바르지 않습니다.";
     private static final String NOT_FOUND = "계정을 찾을 수 없습니다.";
+    /** 없는 아이디로 로그인 실패 — 입력값은 남기지 않는다(비밀번호를 아이디 칸에 잘못 넣은 경우 등, mock과 같음) */
+    static final String UNKNOWN_USERNAME = "(등록되지 않은 아이디)";
+    private static final Map<String, String> ROLE_NAME = Map.of("admin", "기관 관리자", "editor", "콘텐츠 담당자");
 
     private final AccountDAO accountDAO;
     private final PasswordEncoder passwordEncoder;
@@ -68,6 +78,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     private final boolean cookieSecure;
     private final int dormantDays;
     private final SiteService siteService;
+    private final AuditService auditService;
+    private final TransactionTemplate tx;
     /** IP별 최근 시도 시각 — 크기·시간 제한(보안 검토 M3) */
     private final Cache<String, Deque<Instant>> ipAttempts = Caffeine.newBuilder()
         .maximumSize(100_000).expireAfterAccess(Duration.ofMinutes(LOCK_MINUTES)).build();
@@ -79,7 +91,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
                               @Value("${hanui.data-dir:./data}") String dataDir,
                               @Value("${server.servlet.session.cookie.secure:true}") boolean cookieSecure,
                               @Value("${hanui.dormant-days:90}") int dormantDays,
-                              SiteService siteService) {
+                              SiteService siteService, AuditService auditService, PlatformTransactionManager transactionManager) {
         this.accountDAO = accountDAO;
         this.passwordEncoder = passwordEncoder;
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -88,6 +100,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         this.cookieSecure = cookieSecure;
         this.dormantDays = dormantDays;
         this.siteService = siteService;
+        this.auditService = auditService;
+        this.tx = new TransactionTemplate(transactionManager);
     }
 
     // ---------------------------------------------------------------- 로그인
@@ -95,6 +109,55 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     @Override
     public AdminUserVO login(String rawUsername, String password, String clientIp) {
         String username = rawUsername == null ? "" : rawUsername;
+        try {
+            return authenticate(username, password, clientIp);
+        } catch (ApiException e) {
+            auditLoginRejected(username, e);
+            throw e;
+        }
+    }
+
+    /**
+     * 로그인 거부 기록 — 짧은 시간 폭주(rate-limited)는 남기지 않는다(IP 제한이 이미 막음, 기록이 끝없이 늘지 않게).
+     * 기록이 실패해도 원래 응답(401·403·429 + Retry-After)은 그대로 — 오류는 서버 로그로.
+     */
+    private void auditLoginRejected(String username, ApiException e) {
+        if ("rate-limited".equals(e.getCode())) return;
+        try {
+            recordLoginRejected(username, e);
+        } catch (RuntimeException failure) {
+            egovLogger.error("로그인 거부를 변경 기록에 남기지 못했습니다", failure);
+        }
+    }
+
+    private void recordLoginRejected(String username, ApiException e) {
+        AdminUserVO known = username.isEmpty() || username.length() > USERNAME_INPUT_MAX ? null : accountDAO.selectByUsername(username);
+        Actor actor = known != null ? actorOf(known) : new Actor(null, UNKNOWN_USERNAME, null);
+        int status = e.getStatus().value();
+        if (status == 429) {
+            auditService.record(actor, AuditAction.LOGIN_LOCKED, AuditService.DENIED, null, null);
+        } else if (status == 403) {
+            // 계정 상태로 거부 (mock과 같이 login.inactive·denied) — 이유는 detail로
+            String detail = switch (String.valueOf(e.getCode())) {
+                case "account-dormant" -> dormantDays + "일 넘게 사용하지 않아 사용 중지";
+                case "temp-password-expired" -> "임시 비밀번호 사용 기간(" + TEMP_PASSWORD_HOURS + "시간) 지남";
+                default -> null;
+            };
+            auditService.record(actor, AuditAction.LOGIN_INACTIVE, AuditService.DENIED, null, detail);
+        } else {
+            auditService.record(actor, AuditAction.LOGIN_FAILED, AuditService.FAILURE, null, null);
+        }
+    }
+
+    private static Actor actorOf(AdminUserVO u) {
+        return new Actor(u.getId(), u.getUsername(), u.getName());
+    }
+
+    private static Target accountTarget(AdminUserVO u) {
+        return new Target("account", String.valueOf(u.getId()), u.getName() + " (" + u.getUsername() + ")");
+    }
+
+    private AdminUserVO authenticate(String username, String password, String clientIp) {
         String pw = password == null ? "" : password;
         ipCheckAndRecord(clientIp);
         // 너무 긴 입력은 DB에 닿지 않게 — 같은 해시 계산 후 같은 실패(계정 존재를 흘리지 않음)
@@ -132,9 +195,12 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
             throw new ApiException(HttpStatus.FORBIDDEN,
                 "임시 비밀번호 사용 기간(" + TEMP_PASSWORD_HOURS + "시간)이 지났습니다. 기관 관리자에게 비밀번호 초기화를 요청하세요.", "temp-password-expired", null);
         }
-        // 직전 접속 기록 + 세션 버전 올림 — 다른 곳에서 열려 있던 세션은 끊긴다(동시 로그인 끊기)
-        accountDAO.recordLogin(user.getId(), clientIp);
-        return accountDAO.selectById(user.getId());
+        // 직전 접속 기록 + 세션 버전 올림(다른 곳에서 열려 있던 세션은 끊긴다, 동시 로그인 끊기) + 변경 기록 — 한 트랜잭션
+        return tx.execute(status -> {
+            accountDAO.recordLogin(user.getId(), clientIp);
+            auditService.record(actorOf(user), AuditAction.LOGIN, AuditService.SUCCESS, null, null);
+            return accountDAO.selectById(user.getId());
+        });
     }
 
     private ApiException dormant() {
@@ -232,6 +298,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         if (error != null) throw ApiException.invalid(Map.of("newPassword", error));
         int rows = accountDAO.updatePassword(passwordParams(me, newPassword, false));
         if (rows == 0) throw versionConflict();
+        auditService.record(actorOf(me), AuditAction.PASSWORD_CHANGE, AuditService.SUCCESS, null, null);
         return accountDAO.selectById(userId);
     }
 
@@ -271,7 +338,9 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         } catch (DuplicateKeyException e) { // 같은 아이디를 동시에 발급
             throw ApiException.invalid(Map.of("username", "이미 사용 중인 아이디입니다."));
         }
-        return new AccountIssueResult(AdminAccount.of(accountDAO.selectById(user.getId())), temp);
+        AdminUserVO created = accountDAO.selectById(user.getId());
+        auditService.success(AuditAction.ACCOUNT_CREATE, accountTarget(created), "역할: " + ROLE_NAME.getOrDefault(created.getRole(), created.getRole()));
+        return new AccountIssueResult(AdminAccount.of(created), temp);
     }
 
     @Override
@@ -304,7 +373,18 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         params.put("active", active);
         params.put("deactivate", target.isActive() && !active); // 사용 중지면 기존 세션 즉시 차단
         if (accountDAO.updateProfile(params) == 0) throw versionConflict();
-        return AdminAccount.of(accountDAO.selectById(id));
+        AdminUserVO updated = accountDAO.selectById(id);
+        auditService.success(AuditAction.ACCOUNT_UPDATE, accountTarget(updated), changes(target, name, input.role(), active));
+        return AdminAccount.of(updated);
+    }
+
+    /** 계정 변경 내용 (변경 기록 detail, mock과 같은 문구) */
+    private static String changes(AdminUserVO before, String name, String role, boolean active) {
+        List<String> list = new java.util.ArrayList<>();
+        if (!before.getName().equals(name)) list.add("이름: " + before.getName() + " → " + name);
+        if (!before.getRole().equals(role)) list.add("역할: " + ROLE_NAME.get(before.getRole()) + " → " + ROLE_NAME.get(role));
+        if (before.isActive() != active) list.add("사용: " + (before.isActive() ? "사용 중" : "사용 중지") + " → " + (active ? "사용 중" : "사용 중지"));
+        return list.isEmpty() ? "바뀐 내용 없음" : String.join(", ", list);
     }
 
     @Override
@@ -317,6 +397,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         String temp = AccountPolicy.temporaryPassword();
         if (accountDAO.updatePassword(passwordParams(target, temp, true)) == 0) throw versionConflict();
         accountDAO.deleteAttempt(target.getUsername());
+        auditService.success(AuditAction.ACCOUNT_RESET_PASSWORD, accountTarget(target), null);
         return new AccountIssueResult(AdminAccount.of(accountDAO.selectById(id)), temp);
     }
 

@@ -1,10 +1,15 @@
 package io.hanui.cms.common;
 
+import io.hanui.cms.account.service.AdminUserVO;
+import io.hanui.cms.audit.service.AuditService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.util.UrlPathHelper;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -21,8 +26,22 @@ public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    private static final UrlPathHelper PATH_HELPER = new UrlPathHelper();
+
+    private final AuditService auditService;
+
+    public ApiExceptionHandler(AuditService auditService) {
+        this.auditService = auditService;
+    }
+
     @ExceptionHandler(ApiException.class)
-    public ResponseEntity<ErrorBody> handleApi(ApiException e) {
+    public ResponseEntity<ErrorBody> handleApi(ApiException e, HttpServletRequest request) {
+        // 업무 규칙으로 거부한 403도 변경 기록에 (로그인 거부는 AccountServiceImpl이 따로 남긴다)
+        String path = PATH_HELPER.getPathWithinApplication(request);
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (e.getStatus() == HttpStatus.FORBIDDEN && auth != null && auth.getPrincipal() instanceof AdminUserVO && !path.equals("/api/admin/auth/login")) {
+            auditService.denied(request.getMethod(), path, e.getMessage());
+        }
         ResponseEntity.BodyBuilder res = ResponseEntity.status(e.getStatus());
         if (e.getRetryAfterSeconds() != null) res.header("Retry-After", String.valueOf(e.getRetryAfterSeconds()));
         return res.body(e.toBody());

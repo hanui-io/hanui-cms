@@ -6,6 +6,9 @@ import io.hanui.cms.account.service.AccountDtos.LoginResponse;
 import io.hanui.cms.account.service.AccountDtos.PasswordChangeInput;
 import io.hanui.cms.account.service.AccountService;
 import io.hanui.cms.account.service.AdminUserVO;
+import io.hanui.cms.audit.service.AuditAction;
+import io.hanui.cms.audit.service.AuditDtos.Actor;
+import io.hanui.cms.audit.service.AuditService;
 import io.hanui.cms.auth.SessionUser;
 import io.hanui.cms.common.ApiException;
 import org.springframework.http.HttpStatus;
@@ -27,10 +30,12 @@ public class AuthController {
 
     private final AccountService accountService;
     private final CsrfTokenRepository csrfTokenRepository;
+    private final AuditService auditService;
 
-    public AuthController(AccountService accountService, CsrfTokenRepository csrfTokenRepository) {
+    public AuthController(AccountService accountService, CsrfTokenRepository csrfTokenRepository, AuditService auditService) {
         this.accountService = accountService;
         this.csrfTokenRepository = csrfTokenRepository;
+        this.auditService = auditService;
     }
 
     /** CSRF 토큰 받기 — 토큰을 명시적으로 읽어 XSRF-TOKEN 쿠키를 쓰게 한다 (계약 getCsrfToken) */
@@ -51,7 +56,8 @@ public class AuthController {
     }
 
     @PostMapping("/api/admin/auth/logout")
-    public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal AdminUserVO user, HttpServletRequest request, HttpServletResponse response) {
+        if (user != null) auditService.record(new Actor(user.getId(), user.getUsername(), user.getName()), AuditAction.LOGOUT, AuditService.SUCCESS, null, null);
         HttpSession session = request.getSession(false);
         if (session != null) session.invalidate();
         csrfTokenRepository.saveToken(null, request, response); // 토큰 새로 (계약: 로그아웃 때 바뀜)

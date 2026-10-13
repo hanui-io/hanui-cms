@@ -3,6 +3,7 @@ package io.hanui.cms.auth;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.hanui.cms.account.service.AccountService;
 import io.hanui.cms.account.service.AdminUserVO;
+import io.hanui.cms.audit.service.AuditService;
 import io.hanui.cms.common.ErrorBody;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -37,10 +38,12 @@ public class SessionUserFilter extends OncePerRequestFilter {
 
     private final AccountService accountService;
     private final ObjectMapper json;
+    private final AuditService auditService;
 
-    public SessionUserFilter(AccountService accountService, ObjectMapper json) {
+    public SessionUserFilter(AccountService accountService, ObjectMapper json, AuditService auditService) {
         this.accountService = accountService;
         this.json = json;
+        this.auditService = auditService;
     }
 
     @Override
@@ -72,6 +75,11 @@ public class SessionUserFilter extends OncePerRequestFilter {
                 // 디코딩·정규화한 경로로 본다 — /api/%61dmin/… 같은 인코딩으로 게이트를 건너뛰지 못하게 (보안 검토 M2)
                 String path = PATH_HELPER.getPathWithinApplication(request);
                 if (path.startsWith("/api/admin/") && !PASSWORD_CHANGE_ALLOWED.contains(path) && accountService.requiresPasswordChange(user)) {
+                    try {
+                        auditService.denied(request.getMethod(), path, "임시 비밀번호를 먼저 바꾸세요.");
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                     response.setCharacterEncoding("UTF-8");

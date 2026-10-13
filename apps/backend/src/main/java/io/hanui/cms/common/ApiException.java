@@ -46,6 +46,10 @@ public class ApiException extends RuntimeException {
         return retryAfterSeconds;
     }
 
+    public String getCode() {
+        return code;
+    }
+
     public HttpStatus getStatus() {
         return status;
     }

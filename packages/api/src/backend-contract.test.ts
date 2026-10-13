@@ -1,5 +1,5 @@
 /**
- * 실제 백엔드 계약 검사 — apps/backend가 구현한 동작을 openapi.yaml(1.0.0)로 검사한다.
+ * 실제 백엔드 계약 검사 — apps/backend가 구현한 동작을 openapi.yaml로 검사한다.
  * 백엔드를 띄운 뒤에만 돈다: CONTRACT_BACKEND_URL=http://localhost:4020 pnpm --filter @hanui-cms/api test backend-contract
  * (환경 변수가 없으면 건너뛴다 — 평소 테스트는 mock 계약 테스트 contract.test.ts)
  * 구현한 동작이 늘면 IMPLEMENTED와 시나리오를 함께 늘린다. 모든 동작이 들어오면 contract.test.ts를 이 서버에도 돌린다(쿠키+CSRF 방식).
@@ -42,6 +42,8 @@ const IMPLEMENTED = [
   'GET /api/admin/users/{id}',
   'PUT /api/admin/users/{id}',
   'POST /api/admin/users/{id}/reset-password',
+  'GET /api/admin/audit',
+  'DELETE /api/admin/audit',
 ];
 
 /** 브라우저처럼 쿠키를 들고 다니고, 쓰기 요청에는 XSRF-TOKEN 쿠키 값을 X-XSRF-TOKEN 헤더로 보낸다 */
@@ -156,6 +158,30 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
     const forbidden = await staff.send('GET', '/api/admin/users');
     expect(forbidden.status).toBe(403);
     errorBody(forbidden.data);
+  });
+
+  it('변경 기록 — AuditPage 모양, 로그인·계정 기록, 조회 전용(405), 편집 담당자는 403', async () => {
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const page = await admin.send('GET', '/api/admin/audit?category=auth&size=5');
+    expect(page.status).toBe(200);
+    validate(schema('AuditPage'), page.data);
+    expect(page.data.items[0].action).toBe('login');
+    for (const e of page.data.items) expect('actor' in e).toBe(true);
+    const all = await admin.send('GET', '/api/admin/audit?size=100');
+    validate(schema('AuditPage'), all.data);
+    expect(JSON.stringify(all.data)).not.toMatch(/admin1234!|temporaryPassword/);
+    const del = await admin.send('DELETE', '/api/admin/audit');
+    expect(del.status).toBe(405);
+    errorBody(del.data);
+    expect((await admin.send('GET', '/api/admin/audit/1')).status).toBe(405);
+    const editor = client();
+    await editor.send('POST', '/api/admin/auth/login', { username: 'editor', password: 'editor1234!' });
+    const denied = await editor.send('GET', '/api/admin/audit');
+    expect(denied.status).toBe(403);
+    errorBody(denied.data);
+    const recorded = await admin.send('GET', '/api/admin/audit?category=denied&actor=editor&size=1');
+    expect(recorded.data.items[0]).toMatchObject({ action: 'access.denied', result: 'denied', target: { type: 'request', label: 'GET /api/admin/audit' } });
   });
 
   it('로그인 잠김 — 429 login-locked + Retry-After', async () => {
