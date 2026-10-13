@@ -1,0 +1,95 @@
+{
+  "about": "입력 → 결과 정답 예제. packages/api/src/fixtures.test.ts가 만든다(UPDATE_FIXTURES=1). 직접 고치지 않는다.",
+  "cases": [
+    {
+      "name": "KRDS 클래스·aria·data·role 유지",
+      "style": "strict",
+      "input": "<div class=\"krds-info-list\" role=\"list\" data-x=\"1\"><p aria-label=\"안내\" class=\"txt\">본문</p></div>",
+      "output": "<div class=\"krds-info-list\" role=\"list\" data-x=\"1\"><p aria-label=\"안내\" class=\"txt\">본문</p></div>"
+    },
+    {
+      "name": "위험 요소는 내용째, 이벤트 속성 제거",
+      "style": "strict",
+      "input": "<p onclick=\"x()\">글</p><script>alert(1)</script><style>p{}</style><iframe src=\"https://x\"></iframe><form><input></form><svg><circle/></svg>",
+      "output": "<p>글</p>"
+    },
+    {
+      "name": "목록 밖 태그는 벗기고 내용 유지",
+      "style": "strict",
+      "input": "<center><font color=\"red\">가운데</font></center><marquee>흐름</marquee>",
+      "output": "가운데흐름"
+    },
+    {
+      "name": "javascript:·data: 주소 제거",
+      "style": "strict",
+      "input": "<a href=\"javascript:alert(1)\">a</a><a href=\"data:text/html,x\">b</a><img src=\"data:image/png;base64,AAAA\" alt=\"c\">",
+      "output": "<a>a</a><a>b</a><img alt=\"c\">"
+    },
+    {
+      "name": "새 창 링크 rel 보강",
+      "style": "strict",
+      "input": "<a href=\"https://www.epeople.go.kr\" target=\"_blank\">국민신문고</a>",
+      "output": "<a rel=\"noopener noreferrer\" href=\"https://www.epeople.go.kr\" target=\"_blank\">국민신문고</a>"
+    },
+    {
+      "name": "예약 id·형식 밖 id 제거",
+      "style": "strict",
+      "input": "<h3 id=\"main-content\">a</h3><h3 id=\"GNB-1\">b</h3><h3 id=\"__x\">c</h3><h3 id=\"1abc\">d</h3><h3 id=\"ok-id\">e</h3>",
+      "output": "<h3>a</h3><h3>b</h3><h3>c</h3><h3>d</h3><h3 id=\"ok-id\">e</h3>"
+    },
+    {
+      "name": "예약 data 속성 제거",
+      "style": "strict",
+      "input": "<p data-v-123=\"\" data-nuxt=\"x\" data-ok=\"1\">글</p>",
+      "output": "<p data-ok=\"1\">글</p>"
+    },
+    {
+      "name": "strict는 style 모두 제거",
+      "style": "strict",
+      "input": "<p style=\"text-align:center;color:#333\">가운데</p>",
+      "output": "<p>가운데</p>"
+    },
+    {
+      "name": "limited는 허용 속성만",
+      "style": "limited",
+      "input": "<p style=\"text-align:center; position:fixed; z-index:99; color:#333; background:url(https://t/a.png); margin:-10px\">가운데</p>",
+      "output": "<p style=\"text-align: center; color: #333\">가운데</p>"
+    },
+    {
+      "name": "limited 숨기기·따옴표 값 제거",
+      "style": "limited",
+      "input": "<p style=\"display:none\">a</p><p style=\"font-family:'x'; width:50%\">b</p>",
+      "output": "<p>a</p><p style=\"width: 50%\">b</p>"
+    },
+    {
+      "name": "속성값 이스케이프",
+      "style": "strict",
+      "input": "<a href=\"/a?x=1&amp;y=2\" title=\"&quot;따옴표&quot; &lt;태그&gt;\">링크</a>",
+      "output": "<a href=\"/a?x=1&amp;y=2\" title=\"&quot;따옴표&quot; &lt;태그&gt;\">링크</a>"
+    },
+    {
+      "name": "표 구조·scope 유지",
+      "style": "strict",
+      "input": "<table><caption>요금</caption><thead><tr><th scope=\"col\">구분</th></tr></thead><tbody><tr><td>1,000원</td></tr></tbody></table>",
+      "output": "<table><caption>요금</caption><thead><tr><th scope=\"col\">구분</th></tr></thead><tbody><tr><td>1,000원</td></tr></tbody></table>"
+    },
+    {
+      "name": "이미지 상대 주소 유지",
+      "style": "strict",
+      "input": "<p><img src=\"/files/up-1\" alt=\"센터 전경\"></p>",
+      "output": "<p><img src=\"/files/up-1\" alt=\"센터 전경\"></p>"
+    },
+    {
+      "name": "빈 문단·공백",
+      "style": "strict",
+      "input": "<p></p><p>&nbsp;</p><p>  글  </p>",
+      "output": "<p></p><p>&nbsp;</p><p>  글  </p>"
+    },
+    {
+      "name": "표 tr은 tbody로 감쌈(파서 차이 없애기)",
+      "style": "strict",
+      "input": "<table><caption>c</caption><tr><th scope=\"col\">a</th></tr><tr><td><img src=\"/files/x\" alt=\"b\"></td></tr></table>",
+      "output": "<table><caption>c</caption><tbody><tr><th scope=\"col\">a</th></tr><tr><td><img src=\"/files/x\" alt=\"b\"></td></tr></tbody></table>"
+    }
+  ]
+}

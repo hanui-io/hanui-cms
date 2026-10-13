@@ -51,7 +51,7 @@ import { validateBoardInput } from '../board-validation.ts';
 import { validatePost } from '../post-validation.ts';
 import { MAX_FILE_SIZE, checkFile, checkSignature, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
-import { sanitizeHtml } from '../html-policy.ts';
+import { relativeFileUrls, sanitizeHtml } from '../html-policy.ts';
 import { sameBodyHtml } from '../body-compare.ts';
 import { parseHTML } from 'linkedom';
 import { PAGE_TEMPLATES, normalizePagePath, validatePage, validatePageCreate, type PageTemplate } from '../page-templates.ts';
@@ -209,7 +209,8 @@ const MIME: Record<string, string> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
-const fileUrl = (id: string) => `http://localhost:${PORT}/files/${id}`;
+/** 파일 주소는 사이트 기준 상대 주소 — 리버스 프록시 아래 같은 도메인(/files/*는 /api 밖)에서 연다. 도메인이 바뀌어도 본문 주소가 깨지지 않게 (계약 독립 검토 B1) */
+const fileUrl = (id: string) => `/files/${id}`;
 const toAttachment = ({ data: _d, ...file }: StoredFile): Attachment => file;
 /** 파일 이름만 (브라우저 폴더 고르기는 "폴더/하위/파일"로 보낸다) */
 const baseName = (name: string) => name.split(/[\\/]/).pop() || name;
@@ -548,7 +549,7 @@ const convertSiteCssInput = (input: SiteCssInput): SiteCssResult =>
     assetUrl: (name) => (input.assets[name] && files.has(input.assets[name]) ? `/files/${input.assets[name]}` : null),
   });
 let siteCssResult = convertSiteCssInput(siteCss.current.input);
-const siteCssUrl = () => (siteCss.current.input.sources.length ? `http://localhost:${PORT}/api/public/site-css?v=${siteCss.current.version}` : undefined);
+const siteCssUrl = () => (siteCss.current.input.sources.length ? `/api/public/site-css?v=${siteCss.current.version}` : undefined);
 const toHistoryItem = (v: SiteCssVersion): SiteCssHistoryItem => ({
   version: v.version,
   sources: v.input.sources.map((f) => f.name),
@@ -664,7 +665,7 @@ const setCors = (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Vary', 'Origin');
   }
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-XSRF-TOKEN');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
 };
 
@@ -797,7 +798,9 @@ const importImage = async (raw: string): Promise<{ file: Attachment } | { error:
 // ---- 본문 HTML: 저장할 때 정리, 게시할 때 검사 (화면과 같은 규칙)
 const parseDoc = (html: string) => parseHTML(html).document as unknown as Document;
 // 인라인 style은 기관 설정(contentStyle)을 따른다 — 설정을 바꿔도 이미 저장된 본문은 다음 저장 때 다시 정리된다
-const cleanHtml = (value: unknown) => sanitizeHtml(String(value ?? ''), parseDoc, { style: settings.contentStyle }).html;
+/** 본문의 우리 파일 전체 주소(http://어느-도메인/files/<있는 id>)는 상대 주소(/files/<id>)로 — 도메인이 바뀌어도 깨지지 않게 */
+const toRelativeFiles = (html: string) => relativeFileUrls(html, (id) => files.has(id));
+const cleanHtml = (value: unknown) => toRelativeFiles(sanitizeHtml(String(value ?? ''), parseDoc, { style: settings.contentStyle }).html);
 const bodyOf = (html: string) => parseDoc(`<!doctype html><html><body>${html}</body></html>`).body;
 
 /** 저장 요청의 첨부 id를 서버에 있는 파일로 바꾼다. 모르는 id나 개수 초과면 오류 문구 */
@@ -821,7 +824,8 @@ const toContent = (body: Record<string, unknown>, attachments: Attachment[]): Po
 // 본문은 글자 포함 여부가 아니라 실제 img src·a href만 본다 (독립 검토 보안 Medium 4)
 const fileRefs = (html: string) =>
   Array.from(bodyOf(html).querySelectorAll('img[src], a[href]'))
-    .map((el) => (el.getAttribute('src') ?? el.getAttribute('href') ?? '').match(/^(?:https?:\/\/[^/]+)?\/files\/([\w-]+)$/)?.[1])
+    // 상대 주소(/files/<id>)만 — 다른 도메인 주소로 비공개 파일을 공개시키지 못하게 (계약 독립 검토 B1)
+    .map((el) => (el.getAttribute('src') ?? el.getAttribute('href') ?? '').match(/^\/files\/([\w-]+)$/)?.[1])
     .filter((x): x is string => !!x);
 const usesFile = (content: { attachments: Attachment[]; bodyHtml: string }, id: string) =>
   content.attachments.some((f) => f.id === id) || fileRefs(content.bodyHtml).includes(id);
@@ -856,8 +860,8 @@ const listSiteImages = (): SiteImage[] => {
 };
 
 const isUploadedSrc = (src: string) => {
-  // 업로드 결과 주소(http://…/files/id) 또는 사이트 경로(/files/id)
-  const match = src.match(/^(?:http:\/\/localhost:\d+)?\/files\/([\w-]+)$/);
+  // 업로드 결과 주소(/files/id) — 저장할 때 전체 주소는 상대 주소로 바뀐다
+  const match = src.match(/^\/files\/([\w-]+)$/);
   return !!match && files.has(match[1]!);
 };
 
@@ -1046,6 +1050,15 @@ const loadState = () => {
       files.set(f.id, { ...f, url: fileUrl(f.id), data: existsSync(path) ? readFileSync(path) : Buffer.alloc(0) });
     }
     siteCssResult = convertSiteCssInput(siteCss.current.input);
+    // 예전 저장분: 전체 주소(http://localhost:4010/files/…)를 상대 주소로 (2026-10-13)
+    for (const item of [...posts, ...pages] as { draft: { bodyHtml: string; attachments: Attachment[] }; published: { bodyHtml: string; attachments: Attachment[] } | null }[]) {
+      for (const c of [item.draft, item.published]) {
+        if (!c) continue;
+        c.bodyHtml = toRelativeFiles(c.bodyHtml);
+        c.attachments = c.attachments.map((a) => ({ ...a, url: fileUrl(a.id) }));
+      }
+    }
+    if (settings.logo) settings.logo = { ...settings.logo, url: fileUrl(settings.logo.id) };
     return true;
   } catch (error) {
     console.error('[mock-api] 저장 파일을 읽지 못해 처음 데이터로 시작합니다', error);
@@ -1079,6 +1092,7 @@ const server = createServer(async (req, res) => {
     const board = boards.find((b) => b.key === pubList[1]);
     if (!board) return send(res, 404, { message: '게시판을 찾을 수 없습니다.' });
     const q = (url.searchParams.get('q') ?? '').trim();
+    if (q.length > 100) return send(res, 400, { message: '검색어는 100자 이하로 입력하세요.', fieldErrors: { q: '검색어는 100자 이하로 입력하세요.' } });
     const category = (url.searchParams.get('category') ?? '').trim();
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size') ?? board.listSize) || board.listSize));
@@ -1148,6 +1162,14 @@ const server = createServer(async (req, res) => {
   }
 
   // ---------- 관리자 API
+  // CSRF 토큰 발급 — 실제 백엔드는 Spring Security CookieCsrfTokenRepository(HttpOnly 아님)로 XSRF-TOKEN 쿠키를 준다.
+  // mock은 발급만 하고 검사하지 않는다(Bearer 토큰을 쓰므로). 계약: 상태를 바꾸는 요청은 X-XSRF-TOKEN 헤더로 같은 값을 보낸다.
+  if (method === 'GET' && path === '/api/admin/auth/csrf') {
+    res.setHeader('Set-Cookie', `XSRF-TOKEN=${randomUUID()}; SameSite=Lax; Path=/`);
+    res.writeHead(204).end();
+    return;
+  }
+
   if (method === 'POST' && path === '/api/admin/auth/login') {
     const body = await readJson(req);
     const fail = { message: '아이디 또는 비밀번호가 올바르지 않습니다.' };
@@ -1163,7 +1185,9 @@ const server = createServer(async (req, res) => {
     tries.lastAt = now;
     if (tries.lockedUntil > now) {
       const minutes = Math.ceil((tries.lockedUntil - now) / 60000);
+      res.setHeader('Retry-After', String(Math.ceil((tries.lockedUntil - now) / 1000)));
       return send(res, 429, {
+        code: 'login-locked',
         message: `로그인을 ${LOGIN_MAX_FAILURES}번 잘못해 잠시 잠겼습니다. ${minutes}분 뒤 다시 시도하거나 기관 관리자에게 비밀번호 초기화를 요청하세요.`,
       });
     }
@@ -1255,11 +1279,11 @@ const server = createServer(async (req, res) => {
 
     const body = await readJson(req);
     if (Number(body.version) !== target.version) {
-      return send(res, 409, { message: '다른 관리자가 먼저 이 계정을 바꿨습니다. 최신 정보를 불러온 뒤 다시 하세요.' });
+      return send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 이 계정을 바꿨습니다. 최신 정보를 불러온 뒤 다시 하세요.' });
     }
 
     if (method === 'POST' && userPath[2]) {
-      if (target.id === me.id) return send(res, 409, { message: '본인 비밀번호는 내 계정에서 바꾸세요.' });
+      if (target.id === me.id) return send(res, 409, { code: 'self-action', message: '본인 비밀번호는 내 계정에서 바꾸세요.' });
       const temp = temporaryPassword();
       setPassword(target, temp);
       target.mustChangePassword = true;
@@ -1273,11 +1297,12 @@ const server = createServer(async (req, res) => {
       const input = { name: String(body.name ?? '').trim(), role: String(body.role ?? ''), active: body.active !== false };
       const fieldErrors = validateAccount(input, 'update');
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
-      if (target.id === me.id && !input.active) return send(res, 409, { message: '본인 계정은 비활성화할 수 없습니다.' });
+      if (target.id === me.id && !input.active) return send(res, 409, { code: 'self-action', message: '본인 계정은 비활성화할 수 없습니다.' });
       const losesAdmin = target.role === 'admin' && target.active && (input.role !== 'admin' || !input.active);
       const otherAdmins = users.filter((u) => u.id !== target.id && u.role === 'admin' && u.active).length;
       if (losesAdmin && otherAdmins === 0) {
         return send(res, 409, {
+          code: 'last-admin',
           message: '마지막 기관 관리자는 강등하거나 비활성화할 수 없습니다. 다른 계정을 먼저 기관 관리자로 지정하세요.',
         });
       }
@@ -1389,7 +1414,7 @@ const server = createServer(async (req, res) => {
       const fieldErrors = validateBoardInput(input);
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
       if (boards.some((b) => b.key === input.key))
-        return send(res, 409, { message: '이미 사용 중인 게시판 주소입니다.', fieldErrors: { key: '이미 사용 중인 게시판 주소입니다.' } });
+        return send(res, 409, { code: 'duplicate', message: '이미 사용 중인 게시판 주소입니다.', fieldErrors: { key: '이미 사용 중인 게시판 주소입니다.' } });
       const created = { ...input, createdAt: new Date().toISOString() };
       boards.push(created);
       return send(res, 201, withCount(created));
@@ -1407,6 +1432,7 @@ const server = createServer(async (req, res) => {
     const board = url.searchParams.get('board') ?? '';
     const status = (url.searchParams.get('status') ?? '') as PostStatus | '';
     const q = (url.searchParams.get('q') ?? '').trim();
+    if (q.length > 100) return send(res, 400, { message: '검색어는 100자 이하로 입력하세요.', fieldErrors: { q: '검색어는 100자 이하로 입력하세요.' } });
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
     const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size') ?? 20) || 20));
     const matched = posts
@@ -1466,6 +1492,7 @@ const server = createServer(async (req, res) => {
     // 낙관적 잠금: 다른 사람이 먼저 저장했으면 덮어쓰지 않는다
     if (Number(body.version) !== post.version) {
       return send(res, 409, {
+        code: 'version-conflict',
         message: '다른 사용자가 먼저 이 글을 저장했습니다. 내 입력은 그대로 두었으니 최신 내용을 확인한 뒤 다시 저장하세요.',
       });
     }
@@ -1477,7 +1504,7 @@ const server = createServer(async (req, res) => {
     };
 
     if (method === 'PUT' && !action) {
-      if (post.status === 'trashed') return send(res, 409, { message: '휴지통의 글은 복원한 뒤 수정할 수 있습니다.' });
+      if (post.status === 'trashed') return send(res, 409, { code: 'invalid-state', message: '휴지통의 글은 복원한 뒤 수정할 수 있습니다.' });
       const attachments = resolveAttachments(body.attachments);
       const content = toContent(body, attachments.list);
       const fieldErrors = validatePost(content, 'draft', board?.categories);
@@ -1487,7 +1514,7 @@ const server = createServer(async (req, res) => {
       return touch();
     }
     if (method === 'POST' && action === 'publish') {
-      if (post.status === 'trashed') return send(res, 409, { message: '휴지통의 글은 게시할 수 없습니다.' });
+      if (post.status === 'trashed') return send(res, 409, { code: 'invalid-state', message: '휴지통의 글은 게시할 수 없습니다.' });
       const fieldErrors = validatePost(post.draft, 'publish', board?.categories);
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '게시하려면 입력 내용을 확인하세요.', fieldErrors });
       // 게시 전 본문 검사 — 오류가 있으면 상태를 바꾸지 않고 기존 공개본을 유지한다
@@ -1505,17 +1532,17 @@ const server = createServer(async (req, res) => {
       return touch();
     }
     if (method === 'POST' && action === 'unpublish') {
-      if (post.status !== 'published') return send(res, 409, { message: '게시 중인 글만 게시 중단할 수 있습니다.' });
+      if (post.status !== 'published') return send(res, 409, { code: 'invalid-state', message: '게시 중인 글만 게시 중단할 수 있습니다.' });
       post.status = 'unpublished';
       return touch();
     }
     if (method === 'POST' && action === 'trash') {
-      if (post.status === 'trashed') return send(res, 409, { message: '이미 휴지통에 있는 글입니다.' });
+      if (post.status === 'trashed') return send(res, 409, { code: 'invalid-state', message: '이미 휴지통에 있는 글입니다.' });
       post.status = 'trashed';
       return touch();
     }
     if (method === 'POST' && action === 'restore') {
-      if (post.status !== 'trashed') return send(res, 409, { message: '휴지통의 글만 복원할 수 있습니다.' });
+      if (post.status !== 'trashed') return send(res, 409, { code: 'invalid-state', message: '휴지통의 글만 복원할 수 있습니다.' });
       // 복원은 초안으로 — 자동 재게시하지 않는다
       post.status = 'draft';
       return touch();
@@ -1561,7 +1588,7 @@ const server = createServer(async (req, res) => {
     if (method === 'PUT') {
       const body = await readJson(req);
       if (Number(body.version) !== settings.version) {
-        return send(res, 409, { message: '다른 관리자가 먼저 설정을 저장했습니다. 최신 설정을 불러온 뒤 다시 바꾸세요.' });
+        return send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 설정을 저장했습니다. 최신 설정을 불러온 뒤 다시 바꾸세요.' });
       }
       const text = (key: string) => String(body[key] ?? '').trim();
       const logoId = (body.logo as { id?: unknown } | null)?.id;
@@ -1595,7 +1622,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/admin/site-css' || path === '/api/admin/site-css/restore') {
     if (user.role !== 'admin') return send(res, 403, { message: '본문 CSS를 바꿀 권한이 없습니다.' });
     if (method === 'GET' && path === '/api/admin/site-css') return send(res, 200, toAdminSiteCss());
-    const stale = () => send(res, 409, { message: '다른 관리자가 먼저 본문 CSS를 바꿨습니다. 새로고침한 뒤 다시 올리세요.' });
+    const stale = () => send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 본문 CSS를 바꿨습니다. 새로고침한 뒤 다시 올리세요.' });
     if (method === 'PUT' && path === '/api/admin/site-css') {
       const body = await readJson(req);
       if (Number(body.version) !== siteCss.current.version) return stale();
@@ -1623,7 +1650,7 @@ const server = createServer(async (req, res) => {
     if (method === 'PUT') {
       const body = await readJson(req);
       if (Number(body.version) !== menu.version) {
-        return send(res, 409, { message: '다른 관리자가 먼저 메뉴를 저장했습니다. 최신 메뉴를 불러온 뒤 다시 바꾸세요.' });
+        return send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 메뉴를 저장했습니다. 최신 메뉴를 불러온 뒤 다시 바꾸세요.' });
       }
       const groups = (Array.isArray(body.groups) ? body.groups : []) as AdminMenuGroup[];
       // 분류는 추가·삭제할 수 있다. id는 화면이 만든 값을 쓰되 형식이 이상하거나 겹치면 새로 붙인다
@@ -1693,7 +1720,7 @@ const server = createServer(async (req, res) => {
     const existing = pages.find((p) => p.path === input.path);
     if (existing) {
       const message = existing.status === 'trashed' ? '휴지통에 같은 주소의 페이지가 있습니다. 복원하거나 다른 주소를 쓰세요.' : '이미 있는 주소입니다.';
-      return send(res, 409, { message, fieldErrors: { path: message } });
+      return send(res, 409, { code: 'duplicate', message, fieldErrors: { path: message } });
     }
     const now = new Date().toISOString();
     const content: PageContent = { title: input.title, bodyHtml: '', attachments: [], fields: {} };
@@ -1727,6 +1754,7 @@ const server = createServer(async (req, res) => {
     const body = await readJson(req);
     if (Number(body.version) !== page.version) {
       return send(res, 409, {
+        code: 'version-conflict',
         message: '다른 사용자가 먼저 이 페이지를 저장했습니다. 내 입력은 그대로 두었으니 최신 내용을 확인한 뒤 다시 저장하세요.',
       });
     }
@@ -1738,7 +1766,7 @@ const server = createServer(async (req, res) => {
     };
 
     if (method === 'PUT' && !action) {
-      if (page.status === 'trashed') return send(res, 409, { message: '휴지통의 페이지는 복원한 뒤 수정할 수 있습니다.' });
+      if (page.status === 'trashed') return send(res, 409, { code: 'invalid-state', message: '휴지통의 페이지는 복원한 뒤 수정할 수 있습니다.' });
       const attachments = resolveAttachments(body.attachments);
       const rawFields = (body.fields ?? {}) as Record<string, unknown>;
       // 템플릿에 정의된 칸만 받는다
@@ -1758,7 +1786,7 @@ const server = createServer(async (req, res) => {
       return touch();
     }
     if (method === 'POST' && action === 'publish') {
-      if (page.status === 'trashed') return send(res, 409, { message: '휴지통의 페이지는 게시할 수 없습니다.' });
+      if (page.status === 'trashed') return send(res, 409, { code: 'invalid-state', message: '휴지통의 페이지는 게시할 수 없습니다.' });
       const fieldErrors = validatePage(page.draft, page.template, 'publish');
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '게시하려면 입력 내용을 확인하세요.', fieldErrors });
       const issues = checkContent(bodyOf(page.draft.bodyHtml), { isUploadedSrc });
@@ -1775,20 +1803,20 @@ const server = createServer(async (req, res) => {
       return touch();
     }
     if (method === 'POST' && (action === 'unpublish' || action === 'trash') && page.protected) {
-      return send(res, 409, { message: '보호 페이지는 게시 중단하거나 휴지통으로 옮길 수 없습니다. 내용을 수정해 다시 게시하세요.' });
+      return send(res, 409, { code: 'protected-page', message: '보호 페이지는 게시 중단하거나 휴지통으로 옮길 수 없습니다. 내용을 수정해 다시 게시하세요.' });
     }
     if (method === 'POST' && action === 'unpublish') {
-      if (page.status !== 'published') return send(res, 409, { message: '게시 중인 페이지만 게시 중단할 수 있습니다.' });
+      if (page.status !== 'published') return send(res, 409, { code: 'invalid-state', message: '게시 중인 페이지만 게시 중단할 수 있습니다.' });
       page.status = 'unpublished';
       return touch();
     }
     if (method === 'POST' && action === 'trash') {
-      if (page.status === 'trashed') return send(res, 409, { message: '이미 휴지통에 있는 페이지입니다.' });
+      if (page.status === 'trashed') return send(res, 409, { code: 'invalid-state', message: '이미 휴지통에 있는 페이지입니다.' });
       page.status = 'trashed';
       return touch();
     }
     if (method === 'POST' && action === 'restore') {
-      if (page.status !== 'trashed') return send(res, 409, { message: '휴지통의 페이지만 복원할 수 있습니다.' });
+      if (page.status !== 'trashed') return send(res, 409, { code: 'invalid-state', message: '휴지통의 페이지만 복원할 수 있습니다.' });
       page.status = 'draft';
       return touch();
     }

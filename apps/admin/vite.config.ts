@@ -10,6 +10,8 @@ export default defineConfig({
   resolve: { dedupe: ['vue', 'vue-router'] },
   server: {
     // 개발 중 link:로 연결한 컴포넌트 라이브러리(저장소 밖)의 파일 제공 허용
+    // 본문 이미지(/files/*)·본문 CSS(/api/public/site-css)는 상대 주소 — 개발 중에는 mock으로 넘긴다(운영은 리버스 프록시)
+    proxy: { '/files': 'http://localhost:4010', '/api/public': 'http://localhost:4010' },
     fs: { allow: ['../..', fileURLToPath(new URL('../../../hanui/packages/vue', import.meta.url))] },
   },
   test: { environment: 'jsdom', globals: true },

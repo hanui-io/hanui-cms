@@ -1,0 +1,192 @@
+{
+  "about": "입력 → 결과 정답 예제. packages/api/src/fixtures.test.ts가 만든다(UPDATE_FIXTURES=1). 직접 고치지 않는다.",
+  "cases": [
+    {
+      "name": "대체텍스트 없음·파일 이름·일반 단어·너무 김",
+      "html": "<img src=\"/files/a\"><img src=\"/files/b\" alt=\"photo.png\"><img src=\"/files/c\" alt=\"이미지\"><img src=\"/files/d\" alt=\"가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가\">",
+      "issues": [
+        {
+          "rule": "image-alt-missing",
+          "severity": "error",
+          "path": [
+            0
+          ]
+        },
+        {
+          "rule": "image-alt-filename",
+          "severity": "error",
+          "path": [
+            1
+          ]
+        },
+        {
+          "rule": "image-alt-generic",
+          "severity": "error",
+          "path": [
+            2
+          ]
+        },
+        {
+          "rule": "image-alt-long",
+          "severity": "warning",
+          "path": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "외부 이미지",
+      "html": "<img src=\"https://other.example/a.png\" alt=\"외부\">",
+      "issues": [
+        {
+          "rule": "image-external",
+          "severity": "error",
+          "path": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "표 제목 셀·caption 없음·빈 제목 셀",
+      "html": "<table><tr><td>a</td></tr></table><table><caption>c</caption><tr><th></th></tr></table>",
+      "issues": [
+        {
+          "rule": "table-no-header",
+          "severity": "error",
+          "path": [
+            0
+          ]
+        },
+        {
+          "rule": "table-no-caption",
+          "severity": "warning",
+          "path": [
+            0
+          ]
+        },
+        {
+          "rule": "table-empty-header",
+          "severity": "error",
+          "path": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "본문 제목 단계 (h1·h2·건너뜀·빈 제목)",
+      "html": "<h1>a</h1><h2>b</h2><h3>c</h3><h5>d</h5><h4></h4>",
+      "issues": [
+        {
+          "rule": "heading-h1",
+          "severity": "error",
+          "path": [
+            0
+          ]
+        },
+        {
+          "rule": "heading-top",
+          "severity": "error",
+          "path": [
+            1
+          ]
+        },
+        {
+          "rule": "heading-skip",
+          "severity": "error",
+          "path": [
+            3
+          ]
+        },
+        {
+          "rule": "heading-empty",
+          "severity": "error",
+          "path": [
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "name": "링크 빈 글자·일반 문구·주소 글자·새 창 안내",
+      "html": "<a href=\"/a\"></a><a href=\"/b\">여기</a><a href=\"https://x.go.kr\">https://x.go.kr</a><a href=\"https://y.go.kr\" target=\"_blank\">국민신문고</a>",
+      "issues": [
+        {
+          "rule": "link-empty",
+          "severity": "error",
+          "path": [
+            0
+          ]
+        },
+        {
+          "rule": "link-text-generic",
+          "severity": "error",
+          "path": [
+            1
+          ]
+        },
+        {
+          "rule": "link-text-url",
+          "severity": "warning",
+          "path": [
+            2
+          ]
+        },
+        {
+          "rule": "link-new-window",
+          "severity": "warning",
+          "path": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "id 중복·예약·aria 참조 없음",
+      "html": "<p id=\"a\">1</p><p id=\"a\">2</p><p id=\"wrap\">3</p><p aria-describedby=\"none\">4</p>",
+      "issues": [
+        {
+          "rule": "id-duplicate",
+          "severity": "error",
+          "path": [
+            0
+          ]
+        },
+        {
+          "rule": "id-reserved",
+          "severity": "error",
+          "path": [
+            2
+          ]
+        },
+        {
+          "rule": "aria-ref-missing",
+          "severity": "warning",
+          "path": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "글자색 대비",
+      "html": "<p style=\"color:#bbbbbb\">흐린 글자</p><p style=\"color:#333333\">진한 글자</p>",
+      "issues": [
+        {
+          "rule": "color-contrast",
+          "severity": "error",
+          "path": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "문제 없음",
+      "html": "<h3>안내</h3><p>본문입니다.</p><p><img src=\"/files/x\" alt=\"센터 전경\"></p>",
+      "issues": []
+    }
+  ]
+}

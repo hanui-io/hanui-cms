@@ -65,20 +65,45 @@ export const createAdminApi = (
     onUnauthorized?: (message: string) => void;
     /** 403 — 역할 변경·임시 비밀번호 상태 등. code로 구분 */
     onForbidden?: (code?: string) => void;
+    /** CSRF 토큰 읽기 (기본: 브라우저 쿠키 XSRF-TOKEN) */
+    getCsrfToken?: () => string | null;
     fetchImpl?: FetchLike;
   } = {}
 ) => {
   // 전역 fetch는 호출할 때 찾는다 (테스트가 바꿔 끼운 fetch도 쓰도록)
   const fetchImpl: FetchLike = options.fetchImpl ?? ((input, init) => fetch(input, init));
+  const base = baseUrl.replace(/\/$/, '');
 
-  const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+  // ---- CSRF (API 계약 1.0 · 인증): 상태를 바꾸는 요청은 쿠키 XSRF-TOKEN 값을 X-XSRF-TOKEN 헤더로 보낸다.
+  // 쿠키가 없으면 GET /api/admin/auth/csrf로 먼저 받는다. 403 code csrf-invalid면 토큰을 새로 받아 한 번만 다시 보낸다.
+  const readCookie = () =>
+    typeof document === 'undefined' ? null : (document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length) ?? null);
+  const csrfToken = () => (options.getCsrfToken ?? readCookie)();
+  let csrfFetched = false;
+  const fetchCsrf = async () => {
+    csrfFetched = true;
+    await fetchImpl(`${base}/api/admin/auth/csrf`, { method: 'GET', credentials: 'include' }).catch(() => undefined);
+  };
+
+  /** 로그인·로그아웃·비밀번호 변경 뒤에는 서버가 CSRF 토큰을 새로 만든다 — 다음 쓰기 요청 전에 다시 받게 한다 */
+  const rotated = () => {
+    csrfFetched = false;
+  };
+
+  const request = async <T>(method: string, path: string, body?: unknown, retried = false): Promise<T> => {
     const headers: Record<string, string> = { Accept: 'application/json' };
     const token = options.getToken?.();
     if (token) headers.Authorization = `Bearer ${token}`;
+    if (method !== 'GET') {
+      // 처음 쓰기 요청 전·로그인 등으로 토큰이 바뀐 뒤에는 한 번 새로 받는다(직접 토큰을 넘긴 경우는 그대로 쓴다)
+      if (!csrfFetched && !(options.getCsrfToken && csrfToken())) await fetchCsrf();
+      const csrf = csrfToken();
+      if (csrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(csrf);
+    }
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     // FormData는 브라우저가 multipart 경계값을 넣도록 Content-Type을 비워 둔다
     if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
-    const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}${path}`, {
+    const res = await fetchImpl(`${base}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
@@ -93,6 +118,10 @@ export const createAdminApi = (
       if (res.status === 400 || res.status === 409) {
         throw new ApiValidationError(res.status, message, data.fieldErrors, data.issues, data.code);
       }
+      if (res.status === 403 && data.code === 'csrf-invalid' && !retried) {
+        await fetchCsrf();
+        return request<T>(method, path, body, true);
+      }
       // 403은 권한 문제 — 역할이 바뀌었을 수 있으니 알린다(화면이 현재 사용자를 다시 받는다)
       if (res.status === 403) options.onForbidden?.(data.code);
       throw new ApiValidationError(res.status, message, data.fieldErrors, data.issues, data.code);
@@ -101,8 +130,8 @@ export const createAdminApi = (
   };
 
   return {
-    login: (input: LoginRequest) => request<LoginResponse>('POST', '/api/admin/auth/login', input),
-    logout: () => request<void>('POST', '/api/admin/auth/logout'),
+    login: (input: LoginRequest) => request<LoginResponse>('POST', '/api/admin/auth/login', input).finally(rotated),
+    logout: () => request<void>('POST', '/api/admin/auth/logout').finally(rotated),
     me: () => request<AdminUser>('GET', '/api/admin/auth/me'),
     listBoards: () => request<AdminBoard[]>('GET', '/api/admin/boards'),
     getBoard: (key: string) => request<AdminBoard>('GET', `/api/admin/boards/${encodeURIComponent(key)}`),
@@ -167,7 +196,7 @@ export const createAdminApi = (
 
     // ---- 내 계정 (모든 역할)
     /** 비밀번호 변경 — 다른 세션은 끊고 이 세션의 새 토큰을 돌려준다 */
-    changePassword: (input: PasswordChangeInput) => request<LoginResponse>('POST', '/api/admin/account/password', input),
+    changePassword: (input: PasswordChangeInput) => request<LoginResponse>('POST', '/api/admin/account/password', input).finally(rotated),
 
     // ---- 계정 관리 (기관 관리자)
     listAccounts: () => request<AdminAccount[]>('GET', '/api/admin/users'),

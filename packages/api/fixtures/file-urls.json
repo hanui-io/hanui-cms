@@ -1,0 +1,23 @@
+{
+  "about": "입력 → 결과 정답 예제. packages/api/src/fixtures.test.ts가 만든다(UPDATE_FIXTURES=1). 직접 고치지 않는다.",
+  "cases": [
+    {
+      "name": "있는 파일의 전체 주소는 상대 주소로 (img·a)",
+      "input": "<p><img src=\"http://localhost:4010/files/up-1\" alt=\"a\"><a href=\"https://cms.example.go.kr/files/up-2\">첨부</a></p>",
+      "existing": [
+        "up-1",
+        "up-2"
+      ],
+      "output": "<p><img src=\"/files/up-1\" alt=\"a\"><a href=\"/files/up-2\">첨부</a></p>"
+    },
+    {
+      "name": "없는 id·다른 경로는 그대로",
+      "input": "<p><img src=\"https://other.example/files/zzz\" alt=\"b\"><a href=\"https://cms.example.go.kr/files/up-1/x\">c</a></p>",
+      "existing": [
+        "up-1",
+        "up-2"
+      ],
+      "output": "<p><img src=\"https://other.example/files/zzz\" alt=\"b\"><a href=\"https://cms.example.go.kr/files/up-1/x\">c</a></p>"
+    }
+  ]
+}

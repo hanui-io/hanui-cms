@@ -113,10 +113,12 @@ export const RESERVED_ID_LIST = [
   'wrap', 'container', 'main-content', 'krds-header', 'krds-footer', 'krds-masthead', 'krds-skip-link', 'breadcrumb',
   'mobile-nav', 'close-nav', 'teleports', 'app', '__nuxt', '__NUXT_DATA__', '__NUXT__', 'cms-post-files-title', 'cms-children-title',
 ];
-const RESERVED_ID_PREFIX = /^(gnb-|mgnb-|lnb-|__)/i;
+/** 메뉴 컴포넌트·Nuxt가 만드는 id 접두어 (대소문자 구분 없음) */
+export const RESERVED_ID_PREFIX = /^(gnb-|mgnb-|lnb-|__)/i;
 const ID_FORMAT = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
-export const isAllowedId = (id: string) =>
-  ID_FORMAT.test(id) && !RESERVED_ID_PREFIX.test(id) && !RESERVED_ID_LIST.some((r) => r.toLowerCase() === id.toLowerCase());
+/** 예약 id — 정리기(지움)와 게시 전 검사(id-reserved)가 같은 규칙을 쓴다 (API 계약 1.0) */
+export const isReservedId = (id: string) => RESERVED_ID_PREFIX.test(id) || RESERVED_ID_LIST.some((r) => r.toLowerCase() === id.toLowerCase());
+export const isAllowedId = (id: string) => ID_FORMAT.test(id) && !isReservedId(id);
 
 const SAFE_HREF = /^(https?:|mailto:|tel:|\/|\.\.?\/|#|\?)/i;
 const SAFE_SRC = /^(https?:|\/|\.\.?\/)/i;
@@ -256,10 +258,40 @@ export const serializeChildren = (parent: Node): string => {
   return out;
 };
 
+/**
+ * 표 바로 아래 tr을 tbody로 감싼다 — 브라우저(DOMParser)는 tbody를 스스로 넣고 서버 파서(linkedom)는 넣지 않아
+ * 게시 전 검사의 위치(path)가 달라진다. 저장 HTML에 tbody를 적어 두면 어디서 읽어도 같은 트리가 된다 (API 계약 1.0).
+ */
+const wrapTableRows = (root: Element) => {
+  for (const table of Array.from(root.querySelectorAll('table'))) {
+    let group: Element | null = null;
+    for (const child of Array.from(table.childNodes)) {
+      if (child.nodeType === 1 && (child as Element).tagName.toLowerCase() === 'tr') {
+        if (!group) {
+          group = table.ownerDocument.createElement('tbody');
+          table.insertBefore(group, child);
+        }
+        group.appendChild(child);
+      } else if (child.nodeType === 1) group = null;
+      else if (group && child.nodeType === 3) group.appendChild(child);
+    }
+  }
+};
+
+/**
+ * 본문의 우리 파일 전체 주소(http(s)://어느-도메인/files/<있는 id>)를 상대 주소(/files/<id>)로 — 도메인이 바뀌어도 깨지지 않게 (API 계약 1.0).
+ * 서버가 정리한 HTML(sanitizeHtml 결과, 속성은 큰따옴표)에 쓴다. exists: 우리 저장소에 있는 파일 id인지.
+ */
+export const relativeFileUrls = (html: string, exists: (fileId: string) => boolean) =>
+  html.replace(/(\s(?:src|href)=")https?:\/\/[^/"]+(\/files\/([\w-]+))"/g, (whole, attr: string, rel: string, id: string) =>
+    exists(id) ? `${attr}${rel}"` : whole
+  );
+
 const sanitizeOnce = (html: string, parse: (html: string) => Document, styleMode: StyleMode) => {
   const doc = parse(`<!doctype html><html><head></head><body>${html}</body></html>`);
   const report = emptyReport();
   walk(doc.body, report, styleMode);
+  wrapTableRows(doc.body);
   return { html: serializeChildren(doc.body).trim(), report };
 };
 

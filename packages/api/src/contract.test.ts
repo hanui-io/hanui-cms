@@ -59,7 +59,7 @@ const validate = (schemaPointer: string, data: unknown, label: string) => {
 const called = new Set<string>();
 
 let token = '';
-const call = async (method: string, path: string, body?: unknown, opts: { auth?: string | null; expect?: number } = {}) => {
+const call = async (method: string, path: string, body?: unknown, opts: { auth?: string | null; expect?: number; validateRequest?: boolean } = {}) => {
   const m = method.toLowerCase();
   const template = matchPath(m, path.split('?')[0]!);
   const op = doc.paths[template][m] as Json;
@@ -71,7 +71,8 @@ const call = async (method: string, path: string, body?: unknown, opts: { auth?:
   else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
-    validate(pointer('paths', template, m, 'requestBody', 'content', 'application/json', 'schema'), body, `요청 ${method} ${template}`);
+    // 계약 밖 값을 일부러 보낼 때(서버가 400으로 거부하는지)는 요청 검사만 건너뛴다 — 응답은 그대로 계약으로 검사
+    if (opts.validateRequest !== false) validate(pointer('paths', template, m, 'requestBody', 'content', 'application/json', 'schema'), body, `요청 ${method} ${template}`);
   }
   const res = await fetch(`${BASE}${path}`, { method, headers, body: payload });
   const status = String(res.status);
@@ -192,6 +193,8 @@ describe('계약 검사기 자체', () => {
 describe('계약 테스트 — 공개 API', () => {
   it('게시판·목록·상세·페이지·메뉴·기관 정보', async () => {
     await call('GET', '/api/public/boards', undefined, { auth: null, expect: 200 });
+    const longQ = await call('GET', `/api/public/boards/notices/posts?q=${'가'.repeat(101)}`, undefined, { auth: null, expect: 400 });
+    expect(longQ.data.fieldErrors.q).toContain('100자');
     const list = await call('GET', '/api/public/boards/notices/posts?page=1', undefined, { auth: null, expect: 200 });
     const first = list.data.items.find((p: Json) => p.number > 0);
     await call('GET', `/api/public/boards/notices/posts/${first.id}`, undefined, { auth: null, expect: 200 });
@@ -206,6 +209,10 @@ describe('계약 테스트 — 공개 API', () => {
 
 describe('계약 테스트 — 관리자 API', () => {
   it('로그인 실패·성공·현재 사용자', async () => {
+    // CSRF 토큰 발급 — 204 + XSRF-TOKEN 쿠키(HttpOnly 아님)
+    const csrf = await call('GET', '/api/admin/auth/csrf', undefined, { auth: null, expect: 204 });
+    expect(csrf.headers.get('set-cookie')).toMatch(/^XSRF-TOKEN=[\w-]+;/);
+    expect(csrf.headers.get('set-cookie')).not.toMatch(/HttpOnly/i);
     await call('POST', '/api/admin/auth/login', { username: 'admin', password: 'wrong' }, { auth: null, expect: 401 });
     token = await login('admin', 'admin1234!');
     await call('GET', '/api/admin/auth/me', undefined, { expect: 200 });
@@ -307,13 +314,15 @@ describe('계약 테스트 — 관리자 API', () => {
     const savedAdd = await call('PUT', '/api/admin/menu', { groups: added, version: current.data.version }, { expect: 200 });
     expect(savedAdd.data.groups.map((g: Json) => g.label)).toContain('서울색');
     const tooMany = [...added, ...Array.from({ length: 5 }, (_, i) => ({ id: `g-x${i}`, label: `분류${i}`, visible: true, items: [] }))];
-    const rejected = await call('PUT', '/api/admin/menu', { groups: tooMany, version: savedAdd.data.version }, { expect: 400 });
+    // 계약 밖 값(분류 8개)은 요청 검사를 거치지 않고 직접 보낸다 — 서버가 400으로 거부해야 한다
+    const rejected = await call('PUT', '/api/admin/menu', { groups: tooMany, version: savedAdd.data.version }, { expect: 400, validateRequest: false });
     expect(rejected.data.fieldErrors.groups).toContain('7개');
     await call('PUT', '/api/admin/menu', { groups: current.data.groups, version: savedAdd.data.version }, { expect: 200 });
     const settings = await call('GET', '/api/admin/settings', undefined, { expect: 200 });
     const { version, updatedAt: _u, updatedBy: _b, ...rest } = settings.data;
     await call('PUT', '/api/admin/settings', { ...rest, sns: [{ kind: 'blog', url: 'https://blog.example.com' }], version }, { expect: 200 });
-    await call('PUT', '/api/admin/settings', { ...rest, phone: '대표번호', version: version + 1 }, { expect: 400 });
+    // 계약 밖 값(전화번호 형식 아님)은 직접 보낸다 — 서버가 400으로 거부해야 한다
+    await call('PUT', '/api/admin/settings', { ...rest, phone: '대표번호', version: version + 1 }, { expect: 400, validateRequest: false });
   });
 
   it('외부 이미지 가져오기 — 허용 도메인만, 이동 주소도 검사, 파일 내용 확인', async () => {
@@ -356,7 +365,7 @@ describe('계약 테스트 — 관리자 API', () => {
 
     // 공개 CSS — 틀(header)은 본문 범위 안으로, rem→px, 이미지는 공개 파일
     await call('GET', `/api/public/site-css?v=${saved.data.version}`, undefined, { auth: null, expect: 200 });
-    const css = await (await fetch(saved.data.url)).text();
+    const css = await (await fetch(`${BASE}${saved.data.url}`)).text();
     expect(css).toContain('.cms-post-body .tit{');
     expect(css).toContain('font-size:18px');
     expect(css).toContain('.cms-post-body header{');
@@ -390,7 +399,7 @@ describe('계약 테스트 — 관리자 API', () => {
     const secret = await call('POST', '/api/admin/files', privateForm, { expect: 201 });
     const sneaky = await call('PUT', '/api/admin/site-css', { ...input, assets: { ...input.assets, 'secret.png': secret.data.id }, version: saved.data.version }, { expect: 200 });
     expect((await fetch(`${BASE}/files/${secret.data.id}`)).status).toBe(404);
-    expect((await fetch(sneaky.data.url)).headers.get('cache-control')).toContain('immutable');
+    expect((await fetch(`${BASE}${sneaky.data.url}`)).headers.get('cache-control')).toContain('immutable');
     expect((await fetch(`${BASE}/api/public/site-css?v=99999`)).headers.get('cache-control')).toBe('no-cache');
 
     // 비우기 → 되돌리기
@@ -581,7 +590,9 @@ describe('계약 테스트 — 독립 검토 보강', () => {
 
   it('로그인: 없는 아이디도 5번 실패하면 같은 잠금(429), 사용 중지 계정은 403', async () => {
     for (let i = 0; i < 5; i++) await call('POST', '/api/admin/auth/login', { username: 'nobody', password: 'x' }, { auth: null, expect: 401 });
-    await call('POST', '/api/admin/auth/login', { username: 'nobody', password: 'x' }, { auth: null, expect: 429 });
+    const locked = await call('POST', '/api/admin/auth/login', { username: 'nobody', password: 'x' }, { auth: null, expect: 429 });
+    expect(locked.data.code).toBe('login-locked');
+    expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0);
     token = await login('admin', 'admin1234!');
     const issued = await call('POST', '/api/admin/users', { username: 'stopped', name: '중지', role: 'editor' }, { expect: 201 });
     await call('PUT', `/api/admin/users/${issued.data.account.id}`, { name: '중지', role: 'editor', active: false, version: 1 }, { expect: 200 });

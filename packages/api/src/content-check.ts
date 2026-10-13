@@ -60,14 +60,16 @@ const GENERIC_ALT = ['이미지', '사진', '그림', 'image', 'photo', 'picture
 const GENERIC_LINK = ['여기', '여기를 클릭', '여기 클릭', '클릭', '클릭하세요', '바로가기', '더보기', '자세히', '자세히 보기', '링크', 'click', 'here', 'click here', 'more'];
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif|bmp|svg)$/i;
 const ALT_MAX = 150;
-/** 공개 레이아웃이 쓰는 id — 본문에서 쓰면 바로가기·스타일이 엉킨다 */
+/**
+ * 공개 레이아웃·메뉴 컴포넌트·Nuxt가 쓰는 id — 본문에서 쓰면 바로가기·스타일이 엉킨다.
+ * 정리기(html-policy.ts RESERVED_ID_LIST·RESERVED_ID_PREFIX)와 같아야 한다 — 규칙 파일끼리는 서로 불러오지 않으므로(mock이 Node로 바로 실행) 같은 값을 두고 content-check.test가 둘이 같은지 확인한다.
+ */
 export const RESERVED_IDS = [
   'wrap', 'container', 'main-content', 'krds-header', 'krds-footer', 'krds-masthead', 'krds-skip-link', 'breadcrumb',
   'mobile-nav', 'close-nav', 'teleports', 'app', '__nuxt', '__NUXT_DATA__', '__NUXT__', 'cms-post-files-title', 'cms-children-title',
 ];
-/** 메뉴 컴포넌트가 만드는 id 접두어 */
-export const RESERVED_ID_PREFIXES = ['gnb-', 'mGnb-', 'lnb-'];
-const isReservedId = (id: string) => RESERVED_IDS.includes(id) || RESERVED_ID_PREFIXES.some((p) => id.startsWith(p));
+export const RESERVED_ID_PREFIXES = /^(gnb-|mgnb-|lnb-|__)/i;
+const isReservedId = (id: string) => RESERVED_ID_PREFIXES.test(id) || RESERVED_IDS.some((r) => r.toLowerCase() === id.toLowerCase());
 
 const defaultUploadedSrc = (src: string) => /\/files\/[\w-]+$/.test(src);
 const normalize = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();

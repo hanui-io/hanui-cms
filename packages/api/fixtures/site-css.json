@@ -1,0 +1,243 @@
+{
+  "about": "입력 → 결과 정답 예제. packages/api/src/fixtures.test.ts가 만든다(UPDATE_FIXTURES=1). 직접 고치지 않는다.",
+  "cases": [
+    {
+      "name": "본문 범위로 가두기",
+      "remBase": 16,
+      "wrapper": "",
+      "sources": [
+        {
+          "name": "a.css",
+          "css": ".tit { color: red } h2, p { margin: 0 } :is(.a, .b) .c { x: y }"
+        }
+      ],
+      "assets": {
+        "bg.png": "/files/up-bg"
+      },
+      "output": {
+        "css": "/* a.css */\n.cms-post-body .tit{color:red}\n.cms-post-body h2,.cms-post-body p{margin:0}\n.cms-post-body :is(.a,.b) .c{x:y}\n",
+        "rules": 3,
+        "rem": 0,
+        "images": [],
+        "missingImages": [],
+        "removed": [],
+        "classes": [
+          "a",
+          "b",
+          "c",
+          "tit"
+        ]
+      }
+    },
+    {
+      "name": "감싸개·html·body는 본문 상자 자체로",
+      "remBase": 16,
+      "wrapper": ".contents",
+      "sources": [
+        {
+          "name": "a.css",
+          "css": "html { color: #000 } body > .contents .tit { a: b } .contents { c: d } .contents_wide { e: f }"
+        }
+      ],
+      "assets": {
+        "bg.png": "/files/up-bg"
+      },
+      "output": {
+        "css": "/* a.css */\n.cms-post-body{color:#000}\n.cms-post-body .tit{a:b}\n.cms-post-body{c:d}\n.cms-post-body .contents_wide{e:f}\n",
+        "rules": 4,
+        "rem": 0,
+        "images": [],
+        "missingImages": [],
+        "removed": [],
+        "classes": [
+          "contents_wide",
+          "tit"
+        ]
+      }
+    },
+    {
+      "name": "형제 선택자·중첩·& 버림",
+      "remBase": 16,
+      "wrapper": ".contents",
+      "sources": [
+        {
+          "name": "a.css",
+          "css": ".contents ~ footer { a: b } .cms-post-body + header { a: b } .a { color: red; .b { x: y } } .ok { a: b }"
+        }
+      ],
+      "assets": {
+        "bg.png": "/files/up-bg"
+      },
+      "output": {
+        "css": "/* a.css */\n.cms-post-body .a{color:red}\n.cms-post-body .ok{a:b}\n",
+        "rules": 2,
+        "rem": 0,
+        "images": [],
+        "missingImages": [],
+        "removed": [
+          "읽을 수 없는 부분",
+          "본문 밖을 가리키는 선택자",
+          "읽을 수 없는 규칙"
+        ],
+        "classes": [
+          "a",
+          "ok"
+        ]
+      }
+    },
+    {
+      "name": "rem → px, 글자 크기 키우기",
+      "remBase": 15,
+      "textBase": 17,
+      "wrapper": "",
+      "sources": [
+        {
+          "name": "a.css",
+          "css": ".a { font-size: 1.2rem; margin: .5rem 15px; line-height: 30px }"
+        }
+      ],
+      "assets": {
+        "bg.png": "/files/up-bg"
+      },
+      "output": {
+        "css": "/* a.css */\n.cms-post-body .a{font-size:20.4px;margin:8.5px 15px;line-height:34px}\n",
+        "rules": 1,
+        "rem": 2,
+        "images": [],
+        "missingImages": [],
+        "removed": [],
+        "classes": [
+          "a"
+        ]
+      }
+    },
+    {
+      "name": "이미지 짝·외부 주소·data 이미지",
+      "remBase": 16,
+      "wrapper": "",
+      "sources": [
+        {
+          "name": "a.css",
+          "css": ".a { background: url(../images/bg.png) no-repeat } .b { background: url(missing.gif) } .c { background: url(https://t.example/p.gif) } .d { background: url(data:image/png;base64,AAAA) } .e { background: image-set(\"x.png\" 1x) }"
+        }
+      ],
+      "assets": {
+        "bg.png": "/files/up-bg"
+      },
+      "output": {
+        "css": "/* a.css */\n.cms-post-body .a{background:url(/files/up-bg)no-repeat}\n.cms-post-body .b{background:none}\n.cms-post-body .c{background:none}\n.cms-post-body .d{background:url(data:image/png;base64,AAAA)}\n.cms-post-body .e{}\n",
+        "rules": 5,
+        "rem": 0,
+        "images": [
+          "bg.png",
+          "missing.gif"
+        ],
+        "missingImages": [
+          "missing.gif"
+        ],
+        "removed": [
+          "외부 주소 이미지",
+          "image-set() 함수"
+        ],
+        "classes": [
+          "a",
+          "b",
+          "c",
+          "d",
+          "e"
+        ]
+      }
+    },
+    {
+      "name": "@규칙 허용 목록",
+      "remBase": 16,
+      "wrapper": "",
+      "sources": [
+        {
+          "name": "a.css",
+          "css": "@import url(x.css); @font-face { font-family: X } @layer x { .a { b: c } } @media (max-width: 767px) { .m { a: b } } @keyframes k { from { top: 1rem } }"
+        }
+      ],
+      "assets": {
+        "bg.png": "/files/up-bg"
+      },
+      "output": {
+        "css": "/* a.css */\n@media (max-width:767px){.cms-post-body .m{a:b}}\n@keyframes k{from{top:16px}}\n",
+        "rules": 1,
+        "rem": 1,
+        "images": [],
+        "missingImages": [],
+        "removed": [
+          "@import",
+          "@font-face",
+          "@layer"
+        ],
+        "classes": [
+          "m"
+        ]
+      }
+    },
+    {
+      "name": "스크립트 실행 속성·읽을 수 없는 값",
+      "remBase": 16,
+      "wrapper": "",
+      "sources": [
+        {
+          "name": "a.css",
+          "css": ".a { width: expression(alert(1)) } .b { behavior: url(x.htc) } .c { background: u\\72l(x) } .ok { color: blue }"
+        }
+      ],
+      "assets": {
+        "bg.png": "/files/up-bg"
+      },
+      "output": {
+        "css": "/* a.css */\n.cms-post-body .a{}\n.cms-post-body .b{}\n.cms-post-body .c{}\n.cms-post-body .ok{color:blue}\n",
+        "rules": 4,
+        "rem": 0,
+        "images": [],
+        "missingImages": [],
+        "removed": [
+          "expression() 함수",
+          "스크립트 실행 속성",
+          "url() 함수"
+        ],
+        "classes": [
+          "a",
+          "b",
+          "c",
+          "ok"
+        ]
+      }
+    },
+    {
+      "name": "여러 파일 이름순",
+      "remBase": 16,
+      "wrapper": "",
+      "sources": [
+        {
+          "name": "10-fix.css",
+          "css": ".cms-post-body .org { gap: 1px }"
+        },
+        {
+          "name": "2-contents.css",
+          "css": ".org .item { a: b }"
+        }
+      ],
+      "assets": {
+        "bg.png": "/files/up-bg"
+      },
+      "output": {
+        "css": "/* 2-contents.css */\n.cms-post-body .org .item{a:b}\n\n/* 10-fix.css */\n.cms-post-body .org{gap:1px}\n",
+        "rules": 2,
+        "rem": 0,
+        "images": [],
+        "missingImages": [],
+        "removed": [],
+        "classes": [
+          "item",
+          "org"
+        ]
+      }
+    }
+  ]
+}

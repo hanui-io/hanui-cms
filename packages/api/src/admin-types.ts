@@ -6,7 +6,7 @@ import type { AuditAction, AuditCategory } from './audit-labels';
 
 /**
  * 관리자 API 계약. 권한 기준: docs/project-notes/sitemap-and-permissions.md §3
- * 백엔드(전자정부 v5) 구현 시 OpenAPI로 옮겨 고정한다. 인증 방식(세션 쿠키 등)은 백엔드에서 확정한다.
+ * 계약 문서는 openapi.yaml(1.0.0) — 인증은 HttpOnly 세션 쿠키 + CSRF(XSRF-TOKEN)로 확정. mock만 Bearer 토큰.
  */
 
 /** 관리자(기관 관리자) · 담당자(콘텐츠 담당자) */

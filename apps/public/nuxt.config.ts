@@ -11,6 +11,13 @@ export default defineNuxtConfig({
       meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
     },
   },
+  // 파일(/files/*)·본문 CSS(/api/public/site-css) 주소는 사이트 기준 상대 주소다(API 계약 1.0). 개발 중에는 mock으로 넘기고,
+  // 운영에서는 리버스 프록시가 /api·/files를 Nuxt보다 먼저 백엔드로 보낸다(같은 도메인) — 그러면 이 규칙은 쓰이지 않는다.
+  // 리버스 프록시 없이 Nuxt가 받게 둘 때만 NUXT_API_PROXY(백엔드 주소)를 반드시 지정한다(기본값 localhost:4010은 개발용).
+  routeRules: {
+    '/files/**': { proxy: `${process.env.NUXT_API_PROXY ?? 'http://localhost:4010'}/files/**` },
+    '/api/**': { proxy: `${process.env.NUXT_API_PROXY ?? 'http://localhost:4010'}/api/**` },
+  },
   runtimeConfig: {
     public: {
       // 서버·브라우저 모두에서 쓰는 API 주소. 운영에서는 NUXT_PUBLIC_API_BASE로 바꾼다

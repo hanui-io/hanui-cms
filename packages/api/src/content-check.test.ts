@@ -244,3 +244,13 @@ describe('file-policy — 업로드 파일 규칙', () => {
     expect(fileKindOf('a.pdf.exe')).toBeNull();
   });
 });
+
+describe('예약 id — 정리기와 같은 규칙', async () => {
+  const policy = await import('./html-policy');
+  const check = await import('./content-check');
+  it('목록과 접두어가 html-policy와 같다 (대소문자 무시)', () => {
+    expect(check.RESERVED_IDS).toEqual(policy.RESERVED_ID_LIST);
+    expect(check.RESERVED_ID_PREFIXES.source).toBe(policy.RESERVED_ID_PREFIX.source);
+    expect(check.RESERVED_ID_PREFIXES.flags).toBe(policy.RESERVED_ID_PREFIX.flags);
+  });
+});
