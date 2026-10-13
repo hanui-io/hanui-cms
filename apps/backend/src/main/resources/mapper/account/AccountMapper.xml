@@ -3,7 +3,8 @@
 <mapper namespace="account">
 
     <sql id="columns">
-        id, username, name, role, active, must_change_password, password_hash, session_version, last_login_at, created_at, version
+        id, username, name, role, active, must_change_password, password_hash, session_version, last_login_at, created_at, version,
+        password_changed_at, temp_password_expires_at, activity_at, last_login_ip, prev_login_at, prev_login_ip, session_end_reason
     </sql>
 
     <select id="selectById" parameterType="long" resultType="io.hanui.cms.account.service.AdminUserVO">
@@ -32,8 +33,9 @@
     </select>
 
     <insert id="insertUser" parameterType="io.hanui.cms.account.service.AdminUserVO" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO admin_users (username, name, role, active, must_change_password, password_hash)
-        VALUES (#{username}, #{name}, #{role}, #{active}, #{mustChangePassword}, #{passwordHash})
+        INSERT INTO admin_users (username, name, role, active, must_change_password, password_hash, temp_password_expires_at)
+        VALUES (#{username}, #{name}, #{role}, #{active}, #{mustChangePassword}, #{passwordHash},
+                CASE WHEN #{mustChangePassword} THEN now() + make_interval(hours =&gt; #{tempHours}) ELSE NULL END)
     </insert>
 
     <!-- 버전이 맞을 때만 바꾼다 (0행이면 다른 사람이 먼저 바꿈) -->
@@ -41,6 +43,8 @@
         UPDATE admin_users
            SET name = #{name}, role = #{role}, active = #{active},
                session_version = session_version + CASE WHEN #{deactivate} THEN 1 ELSE 0 END,
+               session_end_reason = CASE WHEN #{deactivate} THEN 'deactivated' ELSE session_end_reason END,
+               activity_at = CASE WHEN NOT active AND #{active} THEN now() ELSE activity_at END,
                version = version + 1
          WHERE id = #{id} AND version = #{version}
     </update>
@@ -48,12 +52,26 @@
     <update id="updatePassword" parameterType="map">
         UPDATE admin_users
            SET password_hash = #{passwordHash}, must_change_password = #{mustChangePassword},
-               session_version = session_version + 1, version = version + 1
+               temp_password_expires_at = CASE WHEN #{mustChangePassword} THEN now() + make_interval(hours =&gt; #{tempHours}) ELSE NULL END,
+               password_changed_at = now(), activity_at = now(),
+               session_version = session_version + 1, session_end_reason = 'password', version = version + 1
          WHERE id = #{id} AND version = #{version}
     </update>
 
-    <update id="updateLastLogin" parameterType="long">
-        UPDATE admin_users SET last_login_at = now() WHERE id = #{id}
+    <!-- 로그인 기록 — 지난 접속은 직전 접속으로, 세션 버전을 올려 다른 곳의 세션을 끊는다(동시 로그인 끊기) -->
+    <update id="recordLogin" parameterType="map">
+        UPDATE admin_users
+           SET prev_login_at = last_login_at, prev_login_ip = last_login_ip,
+               last_login_at = now(), last_login_ip = #{ip}, activity_at = now(),
+               session_version = session_version + 1, session_end_reason = 'login-elsewhere'
+         WHERE id = #{id}
+    </update>
+
+    <!-- 오래 접속하지 않은 계정 사용 중지 -->
+    <update id="markDormant" parameterType="long">
+        UPDATE admin_users
+           SET active = FALSE, session_version = session_version + 1, session_end_reason = 'dormant', version = version + 1
+         WHERE id = #{id}
     </update>
 
     <!--

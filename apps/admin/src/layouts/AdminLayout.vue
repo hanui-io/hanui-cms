@@ -116,6 +116,10 @@ const closeFlash = () => {
             닫기<span class="sr-only"> (처리 결과 안내)</span>
           </Button>
         </div>
+        <!-- 비밀번호 변경 주기 안내 (사이트 설정 — 안내만일 때) -->
+        <p v-if="auth.user.value?.passwordChangeRecommended && route.path !== '/account'" class="admin-alert admin-password-notice">
+          비밀번호를 바꾼 지 오래되었습니다. 안전을 위해 <a href="/account">내 계정</a>에서 비밀번호를 바꿔 주세요.
+        </p>
         <RouterView />
       </main>
     </div>

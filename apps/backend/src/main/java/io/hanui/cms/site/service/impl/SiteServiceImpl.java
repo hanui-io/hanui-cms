@@ -2,6 +2,7 @@ package io.hanui.cms.site.service.impl;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.hanui.cms.site.service.PasswordPolicy;
 import io.hanui.cms.site.service.PublicSite;
 import io.hanui.cms.site.service.SiteService;
 import io.hanui.cms.site.service.SiteSettingsVO;
@@ -48,6 +49,12 @@ public class SiteServiceImpl extends EgovAbstractServiceImpl implements SiteServ
             blank(s.getIdentifier()) ? null : s.getIdentifier(),
             sns,
             null); // 본문 CSS는 다음 단계
+    }
+
+    @Override
+    public PasswordPolicy getPasswordPolicy() {
+        PasswordPolicy policy = siteDAO.selectPasswordPolicy();
+        return policy == null ? new PasswordPolicy() : policy;
     }
 
     @Override

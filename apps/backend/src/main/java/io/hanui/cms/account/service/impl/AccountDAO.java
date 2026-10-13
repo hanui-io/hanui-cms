@@ -19,7 +19,8 @@ public class AccountDAO extends EgovAbstractMapper {
     public void insertUser(AdminUserVO user) { insert("account.insertUser", user); }
     public int updateProfile(Map<String, Object> params) { return update("account.updateProfile", params); }
     public int updatePassword(Map<String, Object> params) { return update("account.updatePassword", params); }
-    public void updateLastLogin(long id) { update("account.updateLastLogin", id); }
+    public void recordLogin(long id, String ip) { update("account.recordLogin", Map.of("id", id, "ip", ip == null ? "" : ip)); }
+    public void markDormant(long id) { update("account.markDormant", id); }
 
     public LoginAttemptVO reserveAttempt(String username, int max, int minutes) {
         return selectOne("account.reserveAttempt", Map.of("username", username, "max", max, "minutes", minutes));

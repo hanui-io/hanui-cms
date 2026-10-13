@@ -433,3 +433,8 @@ main h1[tabindex='-1']:focus-visible {
   outline: 0.2rem solid var(--krds-light-color-border-primary);
   outline-offset: 0.2rem;
 }
+
+/* 비밀번호 변경 주기 안내 (AdminLayout) */
+.admin-password-notice {
+  margin-bottom: var(--krds-gap-5);
+}

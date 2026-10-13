@@ -56,6 +56,8 @@ const toInput = (s: AdminSiteSettings): SiteSettingsInput => ({
   sns: s.sns.map((x) => ({ ...x })),
   contentStyle: s.contentStyle,
   imageImportDomains: [...s.imageImportDomains],
+  passwordMaxAgeDays: s.passwordMaxAgeDays ?? 90,
+  passwordExpiryAction: s.passwordExpiryAction ?? 'notice',
 });
 
 // 가져오기 허용 도메인 — 한 줄에 하나. 입력 중인 글자(빈 줄 등)는 그대로 두고 저장 값만 정리한다
@@ -155,6 +157,20 @@ const removeLogo = async () => {
 };
 
 // ---------------- SNS
+// ---------------- 계정 보안 (비밀번호 변경 주기)
+const PASSWORD_AGE_OPTIONS = [
+  { value: '0', label: '주기 없음' },
+  { value: '30', label: '30일' },
+  { value: '60', label: '60일' },
+  { value: '90', label: '90일 (권장)' },
+  { value: '180', label: '180일' },
+];
+const passwordAgeText = computed({
+  get: () => String(form.value?.passwordMaxAgeDays ?? 90),
+  set: (value: string) => {
+    if (form.value) form.value.passwordMaxAgeDays = Number(value);
+  },
+});
 const snsOptions = (Object.entries(SNS_KINDS) as [SnsKind, string][]).map(([value, label]) => ({ value, label }));
 const addSns = async () => {
   if (!form.value || form.value.sns.length >= SNS_MAX) return;
@@ -181,6 +197,8 @@ const FIELD_LABEL: Record<string, string> = {
   identifier: '운영기관 식별 문구',
   sns: 'SNS',
   contentStyle: '본문 style 정책',
+  passwordMaxAgeDays: '비밀번호 변경 주기',
+  passwordExpiryAction: '주기가 지나면',
   imageImportDomains: '외부 이미지 가져오기 도메인',
 };
 const errorSummaryRef = ref<HTMLElement | null>(null);
@@ -380,6 +398,39 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
           <Button id="settings-sns-add" size="small" variant="secondary" :disabled="form.sns.length >= SNS_MAX" @click="addSns">
             SNS 추가
           </Button>
+        </fieldset>
+      </section>
+
+      <section class="admin-settings-section" aria-labelledby="settings-security-title">
+        <h2 id="settings-security-title" class="admin-settings-title">계정 보안</h2>
+        <FormField
+          id="settings-passwordMaxAgeDays"
+          label="비밀번호 변경 주기"
+          hint="관리자·담당자가 이 기간마다 비밀번호를 바꾸게 합니다. 기관 보안 지침을 따르세요."
+          :status="fieldStatus('passwordMaxAgeDays')"
+          :message="errors.passwordMaxAgeDays"
+        >
+          <Select v-model="passwordAgeText" :options="PASSWORD_AGE_OPTIONS" />
+        </FormField>
+        <fieldset
+          v-if="form.passwordMaxAgeDays"
+          id="settings-passwordExpiryAction"
+          class="admin-fieldset"
+          tabindex="-1"
+          aria-describedby="settings-passwordExpiryAction-hint"
+        >
+          <legend>주기가 지나면</legend>
+          <div class="krds-form-check">
+            <input id="settings-expiry-notice" v-model="form.passwordExpiryAction" type="radio" name="password-expiry" value="notice" />
+            <label for="settings-expiry-notice">안내만 (관리 화면 위에 변경 권고)</label>
+          </div>
+          <div class="krds-form-check">
+            <input id="settings-expiry-force" v-model="form.passwordExpiryAction" type="radio" name="password-expiry" value="force" />
+            <label for="settings-expiry-force">바꿀 때까지 다른 기능 막기</label>
+          </div>
+          <p id="settings-passwordExpiryAction-hint" class="form-hint">
+            함께 적용되는 규칙: 새로 로그인하면 같은 계정의 다른 곳 로그인은 끊기고, 90일 동안 접속하지 않은 계정은 사용 중지되며, 임시 비밀번호는 72시간 안에 바꿔야 합니다.
+          </p>
         </fieldset>
       </section>
 

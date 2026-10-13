@@ -8,13 +8,16 @@ public final class AccountDtos {
 
     private AccountDtos() {}
 
-    /** 현재 사용자 (계약 AdminUser) — mustChangePassword는 true일 때만 */
+    /**
+     * 현재 사용자 (계약 AdminUser) — mustChangePassword(임시 비밀번호·주기 강제)·passwordChangeRecommended(주기 안내)는 true일 때만,
+     * previousLogin은 직전 접속이 있을 때만.
+     */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    public record AdminUser(long id, String username, String name, String role, Boolean mustChangePassword) {
-        public static AdminUser of(AdminUserVO u) {
-            return new AdminUser(u.getId(), u.getUsername(), u.getName(), u.getRole(), u.isMustChangePassword() ? Boolean.TRUE : null);
-        }
-    }
+    public record AdminUser(long id, String username, String name, String role, Boolean mustChangePassword,
+                            Boolean passwordChangeRecommended, PreviousLogin previousLogin) {}
+
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    public record PreviousLogin(OffsetDateTime at, String ip) {}
 
     /** 로그인 응답 (계약 LoginResponse) — 실제 백엔드는 token을 주지 않는다(세션 쿠키) */
     public record LoginResponse(AdminUser user) {}

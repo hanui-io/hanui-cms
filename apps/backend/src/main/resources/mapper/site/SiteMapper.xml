@@ -20,4 +20,8 @@
         SELECT content_style FROM site_settings WHERE id = 1
     </select>
 
+    <select id="selectPasswordPolicy" resultType="io.hanui.cms.site.service.PasswordPolicy">
+        SELECT password_max_age_days AS max_age_days, password_expiry_action AS action FROM site_settings WHERE id = 1
+    </select>
+
 </mapper>

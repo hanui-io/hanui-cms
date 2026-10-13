@@ -521,6 +521,8 @@ const settings: AdminSiteSettings = {
   contentStyle: 'limited',
   // 개발용 예시 — 서울시 누리집 HTML 이전 시험용. 실제 기관은 납품 때 자기 누리집 도메인을 넣는다
   imageImportDomains: ['seoul.go.kr'],
+  passwordMaxAgeDays: 90,
+  passwordExpiryAction: 'notice',
   version: 1,
   updatedAt: '2026-09-01T00:00:00.000Z',
   updatedBy: '김관리',
@@ -1608,6 +1610,9 @@ const server = createServer(async (req, res) => {
         })),
         contentStyle: body.contentStyle as SiteSettingsInput['contentStyle'],
         imageImportDomains: (Array.isArray(body.imageImportDomains) ? body.imageImportDomains : []).map((d) => String(d).trim().toLowerCase()).filter(Boolean),
+        // 계정 정책 (계약 1.1.0) — 빼면 지금 값 유지. mock은 값만 저장하고 정책(주기 안내·강제)은 흉내 내지 않는다(실제 백엔드가 적용)
+        passwordMaxAgeDays: body.passwordMaxAgeDays === undefined ? settings.passwordMaxAgeDays : (body.passwordMaxAgeDays as number),
+        passwordExpiryAction: body.passwordExpiryAction === undefined ? settings.passwordExpiryAction : (body.passwordExpiryAction as 'notice' | 'force'),
       };
       const fieldErrors = validateSettings(input);
       if (logoId && !logo) fieldErrors.logo = '로고 파일을 다시 올리세요.';

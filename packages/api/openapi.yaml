@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: HANUI CMS API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     공개 홈페이지(Nuxt)와 관리자(Vite)가 쓰는 API 계약. 백엔드(전자정부 표준프레임워크 v5)는 이 계약을 구현한다.
     TypeScript 타입(`src/types.ts`, `src/admin-types.ts`)과 같은 내용이며, `src/contract.test.ts`가 mock 서버 응답을 이 문서로 검사한다.
@@ -65,6 +65,14 @@ info:
     - 공개 사이트에 CSP(`script-src 'self'` + nonce 등)와 보안 헤더를 둔다 — 정리기 우회 시 피해를 줄인다.
       `contentStyle: limited`이면 스타일 속성만 풀어 준다: `style-src-attr 'unsafe-inline'`(스크립트 규칙은 그대로). `strict`이면 풀지 않는다. 대상 브라우저의 `style-src-attr` 지원은 납품 전 확인.
 
+    ## 계정 정책 (1.1.0, decisions.md 2026-10-13)
+    - **동시 로그인 끊기:** 로그인하면 같은 계정의 다른 세션은 끊긴다(401 "다른 곳에서 같은 계정으로 로그인해 로그아웃됐습니다.").
+    - **비밀번호 변경 주기:** 사이트 설정 `passwordMaxAgeDays`(기본 90, 0이면 없음)가 지나면 `passwordExpiryAction` — `notice`면 `AdminUser.passwordChangeRecommended`, `force`면 `mustChangePassword`(임시 비밀번호와 같은 403).
+    - **미접속 계정:** 마지막 활동(로그인·다시 사용·초기화)에서 90일이 지나면 로그인할 때 사용 중지(403 `account-dormant`, 비밀번호가 맞을 때만 알림). 기관 관리자가 다시 사용으로 바꾸면 기준이 새로 시작된다.
+    - **임시 비밀번호:** 발급·초기화 후 72시간 안에 첫 로그인해야 한다(403 `temp-password-expired`).
+    - **직전 접속:** 로그인 응답·내 정보의 `previousLogin`(시각·IP).
+    - 로그인 시도 제한: 아이디 기준 5번 실패 → 10분 잠금(시도를 비밀번호 확인 전에 원자적으로 센다), IP 기준 10분 60번(`rate-limited`).
+
     ## 상태 규칙 (게시글·페이지)
     | 동작 | 할 수 있는 상태 | 결과 | 안 되면 |
     | --- | --- | --- | --- |
@@ -83,6 +91,9 @@ info:
     | `password-change-required` | 403 | 임시 비밀번호 — 내 계정에서 바꿔야 함 |
     | `csrf-invalid` | 403 | CSRF 토큰 없음·불일치 — 새로 받아 다시 보냄 |
     | `login-locked` | 429 | 로그인 여러 번 실패로 잠김(`Retry-After` 초) |
+    | `rate-limited` | 429 | 같은 곳(IP)에서 로그인 시도가 너무 많음·서버가 바쁨(`Retry-After` 초) (1.1.0) |
+    | `account-dormant` | 403 | 오래(기본 90일) 접속하지 않아 사용 중지됨 — 기관 관리자가 다시 켬 (1.1.0) |
+    | `temp-password-expired` | 403 | 임시 비밀번호 사용 기간(72시간)이 지남 — 초기화 요청 (1.1.0) |
     | `version-conflict` | 409 | 다른 사람이 먼저 저장함(`version` 불일치) |
     | `invalid-state` | 409 | 지금 상태에서 할 수 없는 동작(위 표) |
     | `protected-page` | 409 | 보호 페이지는 게시 중단·휴지통 불가 |
@@ -1281,7 +1292,15 @@ components:
         username: { type: string }
         name: { type: string }
         role: { $ref: '#/components/schemas/AdminRole' }
-        mustChangePassword: { type: boolean, description: 임시 비밀번호 상태 — 비밀번호 변경 전 다른 API는 403 }
+        mustChangePassword: { type: boolean, description: '임시 비밀번호 또는 비밀번호 주기 강제 — 바꾸기 전 다른 API는 403 (true일 때만)' }
+        passwordChangeRecommended: { type: boolean, description: '비밀번호 변경 주기가 지남(안내) — true일 때만 (1.1.0)' }
+        previousLogin:
+          type: object
+          description: 직전 접속 (있을 때만, 1.1.0)
+          required: [at]
+          properties:
+            at: { type: string, format: date-time }
+            ip: { type: string }
     LoginResponse:
       type: object
       required: [user]
@@ -1583,6 +1602,8 @@ components:
           maxItems: 10
           description: 외부 이미지 가져오기 허용 도메인 (하위 도메인 포함, 예 seoul.go.kr)
           items: { type: string, maxLength: 253 }
+        passwordMaxAgeDays: { type: integer, minimum: 0, maximum: 365, description: '비밀번호 변경 주기(일, 0이면 없음). 요청에서 빼면 지금 값 유지 (1.1.0)' }
+        passwordExpiryAction: { type: string, enum: [notice, force], description: '주기가 지나면 notice(안내)·force(바꿀 때까지 다른 기능 막음). 빼면 유지 (1.1.0)' }
     StyleMode:
       type: string
       enum: [limited, strict]
@@ -1596,7 +1617,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/SiteSettingsInput'
         - type: object
-          required: [version, updatedAt, updatedBy]
+          required: [version, updatedAt, updatedBy, passwordMaxAgeDays, passwordExpiryAction]
           properties:
             logo:
               description: 응답의 로고는 파일 정보 전체(Attachment) 또는 null

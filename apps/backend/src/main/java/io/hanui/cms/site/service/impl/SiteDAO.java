@@ -1,5 +1,6 @@
 package io.hanui.cms.site.service.impl;
 
+import io.hanui.cms.site.service.PasswordPolicy;
 import io.hanui.cms.site.service.SiteSettingsVO;
 import org.egovframe.rte.psl.dataaccess.EgovAbstractMapper;
 import org.springframework.stereotype.Repository;
@@ -10,6 +11,10 @@ public class SiteDAO extends EgovAbstractMapper {
 
     public SiteSettingsVO selectSiteSettings() {
         return selectOne("site.selectSiteSettings");
+    }
+
+    public PasswordPolicy selectPasswordPolicy() {
+        return selectOne("site.selectPasswordPolicy");
     }
 
     public String selectContentStyle() {

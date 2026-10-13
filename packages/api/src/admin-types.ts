@@ -17,8 +17,12 @@ export interface AdminUser {
   username: string;
   name: string;
   role: AdminRole;
-  /** 초기·초기화 비밀번호로 로그인했으면 true — 비밀번호를 바꿀 때까지 내 계정 화면으로 보낸다 */
+  /** 임시 비밀번호 또는 비밀번호 주기 강제 — 비밀번호를 바꿀 때까지 내 계정 화면으로 보낸다 */
   mustChangePassword?: boolean;
+  /** 비밀번호 변경 주기가 지남 (안내만) */
+  passwordChangeRecommended?: boolean;
+  /** 직전 접속 (계약 1.1.0) */
+  previousLogin?: { at: string; ip?: string };
 }
 
 export interface LoginRequest {
@@ -232,6 +236,10 @@ export interface SiteSettingsInput {
   contentStyle: 'limited' | 'strict';
   /** 외부 이미지 가져오기를 허용하는 도메인 (하위 도메인 포함, 예: seoul.go.kr) — 기존 누리집 HTML 이전용 */
   imageImportDomains: string[];
+  /** 비밀번호 변경 주기(일, 0이면 없음) — 빼면 지금 값 유지 (계약 1.1.0) */
+  passwordMaxAgeDays?: number;
+  /** 주기가 지나면 안내(notice)·강제(force) */
+  passwordExpiryAction?: 'notice' | 'force';
 }
 
 /** 본문 정리 규칙 (모든 역할이 조회) */

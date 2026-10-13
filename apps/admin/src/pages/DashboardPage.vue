@@ -7,6 +7,9 @@ import type { AdminRecentPost } from '@hanui-cms/api';
 import { adminApi, useAuth } from '../composables/useAuth';
 
 const auth = useAuth();
+/** 직전 접속 (공공 점검 항목 — 본인이 모르는 접속을 알아차리게) */
+const previousLogin = computed(() => auth.user.value?.previousLogin ?? null);
+const formatLogin = (iso: string) => new Date(iso).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 const recent = ref<AdminRecentPost[] | null>(null);
 const failed = ref(false);
 
@@ -42,6 +45,10 @@ onMounted(async () => {
       <h1 class="admin-page-title">대시보드</h1>
     </div>
     <p class="admin-welcome">{{ auth.user.value?.name }}님, 반갑습니다.</p>
+    <p v-if="previousLogin" class="admin-previous-login">
+      직전 접속: <time :datetime="previousLogin.at">{{ formatLogin(previousLogin.at) }}</time><template v-if="previousLogin.ip"> ({{ previousLogin.ip }})</template>
+      — 본인이 아니면 비밀번호를 바꾸고 기관 관리자에게 알리세요.
+    </p>
 
     <section class="admin-dash-section" aria-labelledby="dash-recent">
       <h2 id="dash-recent" class="admin-section-title">최근 수정한 글</h2>
@@ -68,6 +75,14 @@ onMounted(async () => {
 
 <style scoped>
 .admin-welcome {
+  margin-bottom: var(--krds-gap-3);
+}
+.admin-previous-login {
+  margin-bottom: var(--krds-gap-9);
+  color: var(--krds-light-color-text-subtle);
+  font-size: var(--krds-pc-font-size-body-small);
+}
+.admin-welcome:not(:has(+ .admin-previous-login)) {
   margin-bottom: var(--krds-gap-9);
 }
 .admin-dash-section + .admin-dash-section {

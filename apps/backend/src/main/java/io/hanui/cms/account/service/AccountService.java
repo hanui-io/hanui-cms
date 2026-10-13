@@ -14,6 +14,12 @@ public interface AccountService {
 
     AdminUserVO findById(long id);
 
+    /** 화면에 보낼 현재 사용자 — 비밀번호 주기(안내·강제)·직전 접속을 계산해 담는다 */
+    AccountDtos.AdminUser view(AdminUserVO user);
+
+    /** 비밀번호를 바꾸기 전에는 다른 기능을 막아야 하는지 (임시 비밀번호 또는 주기 강제) */
+    boolean requiresPasswordChange(AdminUserVO user);
+
     /** 내 비밀번호 변경 — 성공하면 바뀐 계정(세션 버전이 올라감) */
     AdminUserVO changePassword(long userId, String currentPassword, String newPassword);
 

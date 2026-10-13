@@ -18,6 +18,14 @@
 
 ## 기록
 
+### 1.1.0 (2026-10-13) — 계정 정책 (추가만)
+
+- `AdminUser.passwordChangeRecommended`(비밀번호 주기 안내), `AdminUser.previousLogin {at, ip}`(직전 접속), `mustChangePassword`는 주기 강제일 때도 true.
+- 사이트 설정 `passwordMaxAgeDays`(0~365, 기본 90)·`passwordExpiryAction`(notice·force) — 요청에서 빼면 지금 값 유지, 응답에는 늘 있음.
+- 오류 코드 `account-dormant`(403, 90일 미접속 사용 중지)·`temp-password-expired`(403, 임시 비밀번호 72시간)·`rate-limited`(429).
+- 설명 "계정 정책": 동시 로그인 끊기(새 로그인이 다른 세션을 끊음), 주기·미접속·임시 비밀번호·직전 접속, 로그인 시도 제한.
+- mock은 설정 값만 저장하고 정책은 흉내 내지 않는다(실제 백엔드가 적용 — `pnpm contract:backend`로 확인).
+
 ### 1.0.0 (2026-10-13) — 동결 (계약 독립 검토 반영)
 
 깨지는 변경(0.x 대비, 백엔드 착수 전이라 한 번에 정리):

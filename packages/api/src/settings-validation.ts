@@ -59,5 +59,12 @@ export const validateSettings = (input: SiteSettingsInput) => {
     if (!(sns.kind in SNS_KINDS)) errors[`sns-${i}`] = 'SNS 종류를 선택하세요.';
     else if (!HTTPS_URL.test(sns.url.trim())) errors[`sns-${i}`] = 'https://로 시작하는 주소를 입력하세요.';
   });
+  // 비밀번호 변경 주기 (계약 1.1.0) — 빼면 지금 값 유지
+  if (input.passwordMaxAgeDays !== undefined && !(Number.isInteger(input.passwordMaxAgeDays) && input.passwordMaxAgeDays >= 0 && input.passwordMaxAgeDays <= 365)) {
+    errors.passwordMaxAgeDays = '0~365일 사이로 입력하세요(0이면 주기 없음).';
+  }
+  if (input.passwordExpiryAction !== undefined && input.passwordExpiryAction !== 'notice' && input.passwordExpiryAction !== 'force') {
+    errors.passwordExpiryAction = '안내 또는 강제를 선택하세요.';
+  }
   return errors;
 };

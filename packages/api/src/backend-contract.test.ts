@@ -108,6 +108,15 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
 
     const me = await c.send('GET', '/api/admin/auth/me');
     validate(schema('AdminUser'), me.data);
+    // 같은 계정으로 다시 로그인하면 앞 세션은 끊기고(동시 로그인 끊기), 새 세션에는 직전 접속이 보인다 (계약 1.1.0)
+    const other = client();
+    const again = await other.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    validate(schema('LoginResponse'), again.data);
+    expect(again.data.user.previousLogin?.at).toBeTruthy();
+    const kicked = await c.send('GET', '/api/admin/auth/me');
+    expect(kicked.status).toBe(401);
+    expect(kicked.data.message).toContain('다른 곳에서');
+    await c.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
     validate(schema('ContentPolicy'), (await c.send('GET', '/api/admin/content-policy')).data);
     expect((await c.send('POST', '/api/admin/auth/logout')).status).toBe(204);
     expect((await c.send('GET', '/api/admin/auth/me')).status).toBe(401);

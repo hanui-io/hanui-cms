@@ -53,7 +53,11 @@ public class SessionUserFilter extends OncePerRequestFilter {
             String reason = null;
             if (user == null) reason = "로그인이 필요합니다.";
             else if (!user.isActive()) reason = "사용이 중지된 계정입니다. 기관 관리자에게 문의하세요.";
-            else if (user.getSessionVersion() != login.sessionVersion()) reason = "비밀번호나 계정 정보가 바뀌어 다시 로그인해야 합니다.";
+            else if (user.getSessionVersion() != login.sessionVersion()) reason = switch (String.valueOf(user.getSessionEndReason())) {
+                case "login-elsewhere" -> "다른 곳에서 같은 계정으로 로그인해 로그아웃됐습니다.";
+                case "password" -> "비밀번호가 바뀌어 다시 로그인해야 합니다.";
+                default -> "비밀번호나 계정 정보가 바뀌어 다시 로그인해야 합니다.";
+            };
             if (reason != null) {
                 session.removeAttribute(SessionUser.ATTRIBUTE);
                 SecurityContextHolder.setContext(SecurityContextHolder.createEmptyContext());
@@ -67,7 +71,7 @@ public class SessionUserFilter extends OncePerRequestFilter {
                 SecurityContextHolder.setContext(context);
                 // 디코딩·정규화한 경로로 본다 — /api/%61dmin/… 같은 인코딩으로 게이트를 건너뛰지 못하게 (보안 검토 M2)
                 String path = PATH_HELPER.getPathWithinApplication(request);
-                if (user.isMustChangePassword() && path.startsWith("/api/admin/") && !PASSWORD_CHANGE_ALLOWED.contains(path)) {
+                if (path.startsWith("/api/admin/") && !PASSWORD_CHANGE_ALLOWED.contains(path) && accountService.requiresPasswordChange(user)) {
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                     response.setCharacterEncoding("UTF-8");

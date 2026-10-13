@@ -320,9 +320,15 @@ describe('계약 테스트 — 관리자 API', () => {
     await call('PUT', '/api/admin/menu', { groups: current.data.groups, version: savedAdd.data.version }, { expect: 200 });
     const settings = await call('GET', '/api/admin/settings', undefined, { expect: 200 });
     const { version, updatedAt: _u, updatedBy: _b, ...rest } = settings.data;
-    await call('PUT', '/api/admin/settings', { ...rest, sns: [{ kind: 'blog', url: 'https://blog.example.com' }], version }, { expect: 200 });
+    const policy = await call('PUT', '/api/admin/settings', { ...rest, sns: [{ kind: 'blog', url: 'https://blog.example.com' }], passwordMaxAgeDays: 60, passwordExpiryAction: 'force', version }, { expect: 200 });
+    expect(policy.data).toMatchObject({ passwordMaxAgeDays: 60, passwordExpiryAction: 'force' });
+    await call('PUT', '/api/admin/settings', { ...rest, passwordMaxAgeDays: 400, version: version + 1 }, { expect: 400, validateRequest: false });
+    await call('PUT', '/api/admin/settings', { ...rest, passwordMaxAgeDays: 90, passwordExpiryAction: 'notice', version: version + 1 }, { expect: 200 });
+    const restored = await call('GET', '/api/admin/settings', undefined, { expect: 200 });
+    const { version: v2 } = restored.data;
+    const last = await call('PUT', '/api/admin/settings', { ...rest, version: v2 }, { expect: 200 });
     // 계약 밖 값(전화번호 형식 아님)은 직접 보낸다 — 서버가 400으로 거부해야 한다
-    await call('PUT', '/api/admin/settings', { ...rest, phone: '대표번호', version: version + 1 }, { expect: 400, validateRequest: false });
+    await call('PUT', '/api/admin/settings', { ...rest, phone: '대표번호', version: last.data.version }, { expect: 400, validateRequest: false });
   });
 
   it('외부 이미지 가져오기 — 허용 도메인만, 이동 주소도 검사, 파일 내용 확인', async () => {

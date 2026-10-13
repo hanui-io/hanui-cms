@@ -8,4 +8,7 @@ public interface SiteService {
 
     /** 본문 인라인 style 정책 (limited·strict) — 계약 GET /api/admin/content-policy */
     String getContentStyle();
+
+    /** 비밀번호 변경 주기 (사이트 설정) */
+    PasswordPolicy getPasswordPolicy();
 }

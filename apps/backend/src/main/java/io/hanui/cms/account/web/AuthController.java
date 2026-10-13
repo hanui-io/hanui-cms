@@ -47,7 +47,7 @@ public class AuthController {
         String password = body == null ? null : body.password();
         AdminUserVO user = accountService.login(username, password, request.getRemoteAddr());
         startSession(request, response, user);
-        return new LoginResponse(AdminUser.of(user));
+        return new LoginResponse(accountService.view(user));
     }
 
     @PostMapping("/api/admin/auth/logout")
@@ -60,7 +60,7 @@ public class AuthController {
 
     @GetMapping("/api/admin/auth/me")
     public AdminUser me(@AuthenticationPrincipal AdminUserVO user) {
-        return AdminUser.of(user);
+        return accountService.view(user);
     }
 
     /** 내 비밀번호 변경 — 다른 세션은 끊고(세션 버전 올림) 이 세션은 이어 간다 */
@@ -71,7 +71,7 @@ public class AuthController {
             AdminUserVO changed = accountService.changePassword(user.getId(),
                 body == null ? null : body.currentPassword(), body == null ? null : body.newPassword());
             startSession(request, response, changed);
-            return new LoginResponse(AdminUser.of(changed));
+            return new LoginResponse(accountService.view(changed));
         } catch (ApiException e) {
             // 현재 비밀번호를 5번 틀리면 세션을 끊는다 — 세션을 가로챈 사람이 비밀번호를 계속 추측하지 못하게 (보안 검토 L6)
             if (e.toBody().fieldErrors() != null && e.toBody().fieldErrors().containsKey("currentPassword")) {

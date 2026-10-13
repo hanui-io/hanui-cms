@@ -16,6 +16,15 @@ public class AdminUserVO {
     private OffsetDateTime lastLoginAt;
     private OffsetDateTime createdAt;
     private int version;
+    private OffsetDateTime passwordChangedAt;
+    private OffsetDateTime tempPasswordExpiresAt;
+    private OffsetDateTime activityAt;
+    private String lastLoginIp;
+    private OffsetDateTime prevLoginAt;
+    private String prevLoginIp;
+    private String sessionEndReason;
+    /** 발급 때 임시 비밀번호 사용 기한(시간) — 저장용 */
+    private int tempHours;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -39,4 +48,20 @@ public class AdminUserVO {
     public void setCreatedAt(OffsetDateTime createdAt) { this.createdAt = createdAt; }
     public int getVersion() { return version; }
     public void setVersion(int version) { this.version = version; }
+    public OffsetDateTime getPasswordChangedAt() { return passwordChangedAt; }
+    public void setPasswordChangedAt(OffsetDateTime passwordChangedAt) { this.passwordChangedAt = passwordChangedAt; }
+    public OffsetDateTime getTempPasswordExpiresAt() { return tempPasswordExpiresAt; }
+    public void setTempPasswordExpiresAt(OffsetDateTime tempPasswordExpiresAt) { this.tempPasswordExpiresAt = tempPasswordExpiresAt; }
+    public OffsetDateTime getActivityAt() { return activityAt; }
+    public void setActivityAt(OffsetDateTime activityAt) { this.activityAt = activityAt; }
+    public String getLastLoginIp() { return lastLoginIp; }
+    public void setLastLoginIp(String lastLoginIp) { this.lastLoginIp = lastLoginIp; }
+    public OffsetDateTime getPrevLoginAt() { return prevLoginAt; }
+    public void setPrevLoginAt(OffsetDateTime prevLoginAt) { this.prevLoginAt = prevLoginAt; }
+    public String getPrevLoginIp() { return prevLoginIp; }
+    public void setPrevLoginIp(String prevLoginIp) { this.prevLoginIp = prevLoginIp; }
+    public String getSessionEndReason() { return sessionEndReason; }
+    public void setSessionEndReason(String sessionEndReason) { this.sessionEndReason = sessionEndReason; }
+    public int getTempHours() { return tempHours; }
+    public void setTempHours(int tempHours) { this.tempHours = tempHours; }
 }

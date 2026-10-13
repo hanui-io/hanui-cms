@@ -30,6 +30,8 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
+import io.hanui.cms.account.service.AccountDtos;
+import io.hanui.cms.site.service.SiteService;
 import org.egovframe.rte.fdl.cmmn.EgovAbstractServiceImpl;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -53,6 +55,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     /** 로그인 입력 최대 길이 — 넘으면 DB를 건드리지 않고 실패 (보안 검토 L5) */
     static final int USERNAME_INPUT_MAX = 20;
     static final int PASSWORD_INPUT_MAX = 128;
+    /** 임시 비밀번호(발급·초기화) 사용 기한 */
+    static final int TEMP_PASSWORD_HOURS = 72;
     private static final String LOGIN_FAILED = "아이디 또는 비밀번호가 올바르지 않습니다.";
     private static final String NOT_FOUND = "계정을 찾을 수 없습니다.";
 
@@ -62,6 +66,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     private final String initialAdminPassword;
     private final Path dataDir;
     private final boolean cookieSecure;
+    private final int dormantDays;
+    private final SiteService siteService;
     /** IP별 최근 시도 시각 — 크기·시간 제한(보안 검토 M3) */
     private final Cache<String, Deque<Instant>> ipAttempts = Caffeine.newBuilder()
         .maximumSize(100_000).expireAfterAccess(Duration.ofMinutes(LOCK_MINUTES)).build();
@@ -71,13 +77,17 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     public AccountServiceImpl(AccountDAO accountDAO, PasswordEncoder passwordEncoder,
                               @Value("${hanui.initial-admin-password:}") String initialAdminPassword,
                               @Value("${hanui.data-dir:./data}") String dataDir,
-                              @Value("${server.servlet.session.cookie.secure:true}") boolean cookieSecure) {
+                              @Value("${server.servlet.session.cookie.secure:true}") boolean cookieSecure,
+                              @Value("${hanui.dormant-days:90}") int dormantDays,
+                              SiteService siteService) {
         this.accountDAO = accountDAO;
         this.passwordEncoder = passwordEncoder;
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
         this.initialAdminPassword = initialAdminPassword;
         this.dataDir = Path.of(dataDir);
         this.cookieSecure = cookieSecure;
+        this.dormantDays = dormantDays;
+        this.siteService = siteService;
     }
 
     // ---------------------------------------------------------------- 로그인
@@ -107,10 +117,55 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         boolean ok = hashed(() -> user != null ? passwordEncoder.matches(pw, user.getPasswordHash()) : dummyCheck(pw));
         if (!ok) throw new ApiException(HttpStatus.UNAUTHORIZED, LOGIN_FAILED);
         accountDAO.deleteAttempt(username);
-        // 비밀번호가 맞을 때만 사용 중지 여부를 알린다 (계정 존재를 흘리지 않도록)
-        if (!user.isActive()) throw new ApiException(HttpStatus.FORBIDDEN, "사용이 중지된 계정입니다. 기관 관리자에게 문의하세요.");
-        accountDAO.updateLastLogin(user.getId());
+        // 비밀번호가 맞을 때만 계정 상태를 알린다 (계정 존재를 흘리지 않도록)
+        if (!user.isActive()) {
+            if ("dormant".equals(user.getSessionEndReason())) throw dormant();
+            throw new ApiException(HttpStatus.FORBIDDEN, "사용이 중지된 계정입니다. 기관 관리자에게 문의하세요.");
+        }
+        // 오래 접속하지 않은 계정은 사용 중지 (기관 관리자가 다시 켤 수 있음)
+        if (dormantDays > 0 && user.getActivityAt() != null && user.getActivityAt().isBefore(now.minusDays(dormantDays))) {
+            accountDAO.markDormant(user.getId());
+            throw dormant();
+        }
+        // 임시 비밀번호는 정해진 시간 안에만
+        if (user.isMustChangePassword() && user.getTempPasswordExpiresAt() != null && user.getTempPasswordExpiresAt().isBefore(now)) {
+            throw new ApiException(HttpStatus.FORBIDDEN,
+                "임시 비밀번호 사용 기간(" + TEMP_PASSWORD_HOURS + "시간)이 지났습니다. 기관 관리자에게 비밀번호 초기화를 요청하세요.", "temp-password-expired", null);
+        }
+        // 직전 접속 기록 + 세션 버전 올림 — 다른 곳에서 열려 있던 세션은 끊긴다(동시 로그인 끊기)
+        accountDAO.recordLogin(user.getId(), clientIp);
         return accountDAO.selectById(user.getId());
+    }
+
+    private ApiException dormant() {
+        return new ApiException(HttpStatus.FORBIDDEN,
+            dormantDays + "일 넘게 사용하지 않아 사용이 중지됐습니다. 기관 관리자에게 문의하세요.", "account-dormant", null);
+    }
+
+    @Override
+    public AccountDtos.AdminUser view(AdminUserVO u) {
+        boolean expired = passwordExpired(u);
+        boolean force = expired && siteService.getPasswordPolicy().force();
+        boolean mustChange = u.isMustChangePassword() || force;
+        return new AccountDtos.AdminUser(u.getId(), u.getUsername(), u.getName(), u.getRole(),
+            mustChange ? Boolean.TRUE : null,
+            expired && !mustChange ? Boolean.TRUE : null,
+            u.getPrevLoginAt() == null ? null : new AccountDtos.PreviousLogin(u.getPrevLoginAt(), blank(u.getPrevLoginIp()) ? null : u.getPrevLoginIp()));
+    }
+
+    @Override
+    public boolean requiresPasswordChange(AdminUserVO u) {
+        return u.isMustChangePassword() || (passwordExpired(u) && siteService.getPasswordPolicy().force());
+    }
+
+    /** 비밀번호 변경 주기가 지났는지 (사이트 설정, 0이면 주기 없음) */
+    private boolean passwordExpired(AdminUserVO u) {
+        int days = siteService.getPasswordPolicy().getMaxAgeDays();
+        return days > 0 && u.getPasswordChangedAt() != null && u.getPasswordChangedAt().isBefore(OffsetDateTime.now().minusDays(days));
+    }
+
+    private static boolean blank(String v) {
+        return v == null || v.isBlank();
     }
 
     /** 없는 아이디도 같은 해시 계산을 한다 — 결과는 늘 실패 */
@@ -210,6 +265,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         user.setActive(true);
         user.setMustChangePassword(true);
         user.setPasswordHash(passwordEncoder.encode(temp));
+        user.setTempHours(TEMP_PASSWORD_HOURS);
         try {
             accountDAO.insertUser(user);
         } catch (DuplicateKeyException e) { // 같은 아이디를 동시에 발급
@@ -316,6 +372,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         user.setActive(true);
         user.setMustChangePassword(mustChange);
         user.setPasswordHash(passwordEncoder.encode(password));
+        user.setTempHours(TEMP_PASSWORD_HOURS);
         accountDAO.insertUser(user);
     }
 
@@ -333,6 +390,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         params.put("version", user.getVersion());
         params.put("passwordHash", passwordEncoder.encode(newPassword));
         params.put("mustChangePassword", mustChange);
+        params.put("tempHours", TEMP_PASSWORD_HOURS);
         return params;
     }
 
