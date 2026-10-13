@@ -62,9 +62,11 @@ public class SiteServiceImpl extends EgovAbstractServiceImpl implements SiteServ
         return siteDAO.selectContentStyle();
     }
 
+    private static final TypeReference<List<Map<String, String>>> SNS_TYPE = new TypeReference<>() {};
+
     private List<Map<String, String>> readSns(String raw) {
         try {
-            return json.readValue(raw == null ? "[]" : raw, new TypeReference<>() {});
+            return json.readValue(raw == null ? "[]" : raw, SNS_TYPE);
         } catch (Exception e) {
             egovLogger.warn("사이트 설정 SNS 값을 읽지 못했습니다", e);
             return List.of();

@@ -1,0 +1,10 @@
+# 해당 없음으로 판단한 취약점 (화면 쪽 pnpm-lock.yaml) — 근거: docs/backend/dependency-security.md. 기한이 지나면 다시 검토한다.
+[[IgnoredVulns]]
+id = "GHSA-vfj7-8cjw-p6xm"
+ignoreUntil = 2027-01-31
+reason = "braces 3.0.3 — nuxt 빌드 때 개발자가 정한 파일 패턴에만 쓰임. 배포 결과물(.output)에 없음. 공개 수정판 없음"
+
+[[IgnoredVulns]]
+id = "GHSA-86w9-cpqp-85rv"
+ignoreUntil = 2027-01-31
+reason = "node-forge 1.4.0 — nuxt 개발 서버(listhen)의 자체 인증서 만들기에만 쓰임, 서명 검증 안 씀. 배포 결과물(.output)에 없음. 공개 수정판 없음"

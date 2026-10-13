@@ -2,6 +2,9 @@
 hanui:
   dev-accounts: true
 server:
+  tomcat:
+    accesslog:
+      enabled: false
   servlet:
     session:
       cookie:
@@ -13,3 +16,7 @@ spring:
   flyway:
     clean-disabled: false
     clean-on-validation-error: false
+
+logging:
+  file:
+    name: target/test-logs/hanui-cms.log

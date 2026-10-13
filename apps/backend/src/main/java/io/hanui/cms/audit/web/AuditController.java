@@ -39,8 +39,13 @@ public class AuditController {
         throw notAllowed();
     }
 
-    @RequestMapping("/api/admin/audit/**")
-    public void subPathNotAllowed() {
+    @GetMapping("/api/admin/audit/**")
+    public void subPathReadNotAllowed() {
+        throw notAllowed();
+    }
+
+    @RequestMapping(value = "/api/admin/audit/**", method = {RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE})
+    public void subPathWriteNotAllowed() {
         throw notAllowed();
     }
 

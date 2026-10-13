@@ -7,6 +7,14 @@ server:
   tomcat:
     remoteip:
       internal-proxies: ${HANUI_TRUSTED_PROXIES:127\.0\.0\.1|::1}
+    # 접속 로그(누가 어떤 주소를 요청했는지) — HANUI_DATA_DIR/logs, 90일 보관
+    basedir: ${HANUI_DATA_DIR:./data}
+    accesslog:
+      enabled: ${HANUI_ACCESS_LOG:true}
+      directory: logs
+      prefix: access
+      pattern: '%{yyyy-MM-dd HH:mm:ss.SSS XXX}t %a "%r" %s %b %Dms'
+      max-days: 90
   servlet:
     encoding:
       charset: UTF-8
@@ -48,6 +56,26 @@ hanui:
   dev-accounts: false
   # 첫 관리자 임시 비밀번호 파일 등을 두는 곳
   data-dir: ${HANUI_DATA_DIR:./data}
+
+# 상태 확인 — /actuator/health 만 공개(상태 UP·DOWN만, DB 확인 포함). 다른 관리 기능은 열지 않는다
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+# 서버 로그 — 파일(HANUI_DATA_DIR/logs/hanui-cms.log)로도 남기고 크기·날짜로 나눠 90일 보관
+logging:
+  file:
+    name: ${HANUI_DATA_DIR:./data}/logs/hanui-cms.log
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 90
+      total-size-cap: 2GB
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml

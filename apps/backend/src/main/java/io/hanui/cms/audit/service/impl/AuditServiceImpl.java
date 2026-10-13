@@ -64,7 +64,8 @@ public class AuditServiceImpl extends EgovAbstractServiceImpl implements AuditSe
         try {
             record(currentActor(), AuditAction.ACCESS_DENIED, DENIED, new Target("request", null, method + " " + path), message);
         } catch (RuntimeException e) {
-            egovLogger.error("권한 거부를 변경 기록에 남기지 못했습니다: {} {}", method, path, e);
+            // 경로는 사용자 입력 — 줄바꿈을 지워 로그 줄 위조를 막는다
+            egovLogger.error("권한 거부를 변경 기록에 남기지 못했습니다: {} {}", method, path.replaceAll("[\\r\\n]", "_"), e);
         }
     }
 
@@ -78,7 +79,7 @@ public class AuditServiceImpl extends EgovAbstractServiceImpl implements AuditSe
         int size = Math.min(100, Math.max(1, q.size()));
         Map<String, Object> params = new HashMap<>();
         params.put("actions", q.category() == null ? null : AuditAction.keysOf(q.category()));
-        params.put("actor", q.actor() == null ? null : "%" + likeEscape(q.actor().toLowerCase()) + "%");
+        params.put("actor", q.actor() == null ? null : "%" + likeEscape(q.actor()) + "%");
         params.put("result", q.result());
         params.put("from", q.from());
         params.put("to", q.to());

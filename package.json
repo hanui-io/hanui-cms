@@ -17,7 +17,9 @@
     "cms:upload": "tsx apps/admin/scripts/cms-upload.ts",
     "backend": "cd apps/backend && SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-local} ./mvnw -q spring-boot:run",
     "backend:test": "cd apps/backend && ./mvnw -q test",
-    "contract:backend": "CONTRACT_BACKEND_URL=${CONTRACT_BACKEND_URL:-http://localhost:4020} pnpm --filter @hanui-cms/api exec vitest run src/backend-contract.test.ts"
+    "contract:backend": "CONTRACT_BACKEND_URL=${CONTRACT_BACKEND_URL:-http://localhost:4020} pnpm --filter @hanui-cms/api exec vitest run src/backend-contract.test.ts",
+    "backend:check": "cd apps/backend && ./mvnw -q -DskipTests compile spotbugs:check",
+    "security:deps": "cd apps/backend && ./mvnw -q org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DoutputFormat=json -DincludeTestScope=false && cp target/bom.json target/hanui-cms-backend.cdx.json && osv-scanner scan --config osv-scanner.toml -L target/hanui-cms-backend.cdx.json && cd ../.. && osv-scanner scan -L pnpm-lock.yaml"
   },
   "devDependencies": {
     "tsx": "^4.23.15"

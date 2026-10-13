@@ -1,0 +1,10 @@
+# 해당 없음으로 판단한 취약점 — 근거: ../../docs/backend/dependency-security.md. 기한이 지나면 다시 검토한다.
+[[IgnoredVulns]]
+id = "GHSA-j9f9-w8pj-32f8"
+ignoreUntil = 2027-01-31
+reason = "CVE-2026-47890 Spring MVC SSE 조각 렌더링 — SseEmitter·조각 렌더링을 쓰지 않음(JSON API만). Spring 6.2 공개 수정판 없음"
+
+[[IgnoredVulns]]
+id = "GHSA-pc63-qcmh-9cmg"
+ignoreUntil = 2027-01-31
+reason = "CVE-2026-47884 Spring MVC XsltView 경로 제한 — XsltView·XSLT를 쓰지 않음. Spring 6.2 공개 수정판 없음"

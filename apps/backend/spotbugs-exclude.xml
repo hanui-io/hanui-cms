@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 검토 후 문제가 아니라고 판단한 경고만 이유와 함께 뺀다 (2026-10-14 검토) -->
+<FindBugsFilter>
+    <!-- 정보용: "여기가 웹 요청 입구"라는 표시일 뿐 결함이 아니다. 입구마다 권한은 SecurityConfig·테스트로 확인 -->
+    <Match><Bug pattern="SPRING_ENDPOINT"/></Match>
+    <!-- 스프링이 주입하는 빈(서비스·DAO·설정)과 응답용 record의 목록 칸 — 바깥에서 바꿀 수 있는 공유 상태가 아니다 -->
+    <Match><Bug pattern="EI_EXPOSE_REP"/></Match>
+    <Match><Bug pattern="EI_EXPOSE_REP2"/></Match>
+    <!-- MyBatis insert·update·delete는 바뀐 행 수를 돌려준다 — 행 수가 필요 없는 곳(기록 추가·정리)만 무시한다 -->
+    <Match><Class name="~.*DAO"/><Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/></Match>
+    <!-- lockActiveAdmins는 행을 잠그는 것이 목적(FOR UPDATE) — 돌려받는 id는 쓰지 않는다 -->
+    <Match><Class name="io.hanui.cms.account.service.impl.AccountServiceImpl"/><Method name="updateAccount"/><Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/></Match>
+    <!-- 설치 때 로그에 남기는 파일 경로는 설정값(HANUI_DATA_DIR)이지 사용자 입력이 아니다 -->
+    <Match><Class name="io.hanui.cms.account.service.impl.AccountServiceImpl"/><Method name="bootstrapIfEmpty"/><Bug pattern="CRLF_INJECTION_LOGS"/></Match>
+    <!-- 대소문자 변환: 아이디는 영문 소문자·숫자만(AccountPolicy 규칙), 역할은 DB의 admin·editor 두 값뿐 — Locale.ROOT로 변환 -->
+    <Match><Class name="io.hanui.cms.account.service.AccountPolicy"/><Method name="checkPassword"/><Bug pattern="IMPROPER_UNICODE"/></Match>
+    <Match><Class name="io.hanui.cms.auth.SessionUserFilter"/><Bug pattern="IMPROPER_UNICODE"/></Match>
+    <!-- 경로의 줄바꿈을 지운 뒤 로그에 남긴다(replaceAll) — 도구가 이 정리를 알아보지 못함 -->
+    <Match><Class name="io.hanui.cms.audit.service.impl.AuditServiceImpl"/><Method name="denied"/><Bug pattern="CRLF_INJECTION_LOGS"/></Match>
+    <!-- /error는 서블릿 컨테이너가 오류를 넘길 때(모든 방식) 부르는 곳 — 상태를 바꾸지 않고 오류 본문만 쓴다 -->
+    <Match><Class name="io.hanui.cms.common.ApiErrorController"/><Bug pattern="SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING"/></Match>
+    <!-- Content-Type은 multipart면 크기 한도를 multipart 설정(20MB·25MB)에 맡기려고 볼 뿐 — 속여도 JSON 처리기는 multipart 본문을 읽지 않는다(415) -->
+    <Match><Class name="~io.hanui.cms.common.RequestSizeFilter.*"/><Bug pattern="SERVLET_CONTENT_TYPE"/></Match>
+</FindBugsFilter>

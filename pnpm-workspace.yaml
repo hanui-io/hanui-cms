@@ -1,3 +1,7 @@
 packages:
   - apps/*
   - packages/*
+
+# 알려진 취약점 패치 (근거 docs/backend/dependency-security.md) — nuxt 개발 도구(@nuxt/devtools, 설정에서 꺼 둠)가 가져오는 simple-git
+overrides:
+  simple-git: ^4.0.1

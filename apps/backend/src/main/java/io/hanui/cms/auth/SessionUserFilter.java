@@ -67,7 +67,7 @@ public class SessionUserFilter extends OncePerRequestFilter {
                 request.setAttribute(REASON_ATTRIBUTE, reason);
             } else {
                 var auth = new UsernamePasswordAuthenticationToken(user, null,
-                    List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().toUpperCase())));
+                    List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().toUpperCase(java.util.Locale.ROOT))));
                 // 요청마다 새 보안 문맥 — 기존 문맥 객체를 고치면 다른 요청에 남을 수 있다
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(auth);

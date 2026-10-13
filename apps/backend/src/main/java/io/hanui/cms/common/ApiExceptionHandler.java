@@ -67,6 +67,22 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(ErrorBody.of("파일이 너무 큽니다. 20MB 이하로 올리세요."));
     }
 
+    /** DB 연결이 끊기는 등 잠시 쓸 수 없을 때 — 500 대신 503 + Retry-After (연결은 커넥션 풀이 다시 맺는다) */
+    @ExceptionHandler({org.springframework.dao.DataAccessResourceFailureException.class,
+        org.springframework.transaction.CannotCreateTransactionException.class,
+        org.springframework.dao.TransientDataAccessException.class})
+    public ResponseEntity<ErrorBody> handleUnavailable(Exception e) {
+        log.error("DB를 쓸 수 없습니다", e);
+        return unavailable();
+    }
+
+    public static ResponseEntity<ErrorBody> unavailable() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "30")
+            .body(ErrorBody.of(UNAVAILABLE));
+    }
+
+    static final String UNAVAILABLE = "일시적으로 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.";
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorBody> handleOther(Exception e) {
         log.error("처리하지 못한 오류", e);

@@ -62,6 +62,11 @@ public class SecurityConfig {
                 // 새로 생기는 /api 경로는 기본으로 로그인 필요 — 공개는 위에서 명시한 것만 (보안 검토 L9)
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll())
+            // 보안 헤더 — API·파일 응답이 문서로 열려도 스크립트·외부 자원·다른 사이트 안에 넣기를 막는다
+            // (X-Content-Type-Options·X-Frame-Options·Cache-Control은 스프링 시큐리티 기본, HSTS는 HTTPS일 때 기본)
+            .headers(h -> h
+                .contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
+                .referrerPolicy(r -> r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
             .formLogin(form -> form.disable())
             .httpBasic(basic -> basic.disable())
             .logout(logout -> logout.disable())

@@ -42,7 +42,7 @@ public final class AccountPolicy {
         int kinds = kindsOf(password);
         boolean ok = (kinds >= 2 && password.length() >= 10) || (kinds >= 3 && password.length() >= 8);
         if (!ok) return PASSWORD_RULE_TEXT + "으로 입력하세요.";
-        if (username != null && !username.isEmpty() && password.toLowerCase().contains(username.toLowerCase())) return "비밀번호에 아이디를 넣을 수 없습니다.";
+        if (username != null && !username.isEmpty() && password.toLowerCase(java.util.Locale.ROOT).contains(username.toLowerCase(java.util.Locale.ROOT))) return "비밀번호에 아이디를 넣을 수 없습니다.";
         if (current != null && password.equals(current)) return "현재 비밀번호와 다른 비밀번호를 입력하세요.";
         return null;
     }
