@@ -1,5 +1,5 @@
 {
-  "name": "hanui-vue-cms",
+  "name": "hanui-cms",
   "private": true,
   "description": "KRDS·웹접근성 기반 공공기관 홈페이지 CMS (공개 Nuxt SSR + 관리자 Vite SPA)",
   "packageManager": "pnpm@10.17.1",

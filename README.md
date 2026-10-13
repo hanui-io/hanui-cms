@@ -1,4 +1,4 @@
-# hanui-vue-cms
+# hanui-cms
 
 KRDS·웹접근성 기반 **소규모 공공기관 대표 홈페이지 CMS**.
 
