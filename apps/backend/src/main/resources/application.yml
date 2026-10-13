@@ -1,0 +1,32 @@
+# HANUI CMS 백엔드 설정 — 비밀값은 환경 변수로만 (HANUI_DB_PASSWORD 등). 개발 기본값은 로컬 PostgreSQL(비밀번호 없는 로컬 접속).
+server:
+  port: ${HANUI_PORT:4020}
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: hanui-cms-backend
+  datasource:
+    url: ${HANUI_DB_URL:jdbc:postgresql://localhost:5432/hanui_cms}
+    username: ${HANUI_DB_USER:hanui}
+    password: ${HANUI_DB_PASSWORD:}
+  flyway:
+    locations: classpath:db/migration
+  jackson:
+    # 계약 "빈 값": 선택 칸은 값이 없으면 빼고 보낸다 (logo·menuGroup·actor는 응답 클래스에서 null을 그대로 쓴다)
+    default-property-inclusion: non_absent
+    time-zone: UTC
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+  mvc:
+    throw-exception-if-no-handler-found: true
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true

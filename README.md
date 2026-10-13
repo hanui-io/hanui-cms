@@ -30,4 +30,19 @@ pnpm dev:public    # http://localhost:3300 (3000은 다른 프로젝트가 사�
 pnpm dev:admin     # http://localhost:3400  관리자 — mock 계정 admin / admin1234! (기관 관리자), editor / editor1234! (콘텐츠 담당자)
 ```
 
+### 백엔드 (apps/backend — 전자정부 표준프레임워크 5.0.2 · Spring Boot 3.5 · PostgreSQL · MyBatis)
+
+준비(한 번): JDK 17, PostgreSQL 16 — macOS는 `brew install openjdk@17 postgresql@16 && brew services start postgresql@16`,
+`createuser hanui && createdb -O hanui hanui_cms && createdb -O hanui hanui_cms_test`. `JAVA_HOME`이 JDK 17을 가리켜야 한다.
+
+```bash
+pnpm backend            # http://localhost:4020 — DB 구조는 켤 때 자동 적용(Flyway, apps/backend/src/main/resources/db/migration)
+pnpm backend:test       # 백엔드 테스트 (hanui_cms_test DB 사용)
+pnpm contract:backend   # 켜 둔 백엔드를 API 계약(openapi.yaml)으로 검사 — 구현한 동작만
+```
+
+- 설정은 환경 변수로: `HANUI_PORT`(기본 4020), `HANUI_DB_URL`, `HANUI_DB_USER`, `HANUI_DB_PASSWORD`(비밀값은 파일에 쓰지 않는다).
+- 지금 구현: `GET /api/public/site`(사이트 설정 DB), 오류 응답 ErrorBody, CSRF(XSRF-TOKEN). 화면은 아직 mock(4010)을 쓴다.
+- VS Code Java 확장이 켜져 있으면 같은 `target/`을 동시에 빌드해 테스트가 "클래스를 찾을 수 없음"으로 실패할 수 있다 — 잠시 뒤 다시 실행.
+
 > 백엔드(전자정부 표준프레임워크 v5)가 붙기 전까지 데이터는 mock이다. mock 상태의 화면은 납품 완료로 보지 않는다.
