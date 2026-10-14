@@ -10,6 +10,7 @@ import { parseHTML } from 'linkedom';
 import { relativeFileUrls, sanitizeHtml, type StyleMode } from './html-policy';
 import { checkContent } from './content-check';
 import { convertSiteCss } from './site-css';
+import { normalizeBoardInput, validateBoardInput } from './board-validation';
 
 const DIR = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const UPDATE = process.env.UPDATE_FIXTURES === '1';
@@ -79,11 +80,33 @@ const compute = () => ({
     ...c,
     issues: checkContent(body(c.html), { isUploadedSrc }).map(({ rule, severity, path }) => ({ rule, severity, path })),
   })),
+  'board-validation': BOARD.map((c) => {
+    const input = normalizeBoardInput(c.body);
+    return { ...c, input, createErrors: validateBoardInput(input), updateErrors: validateBoardInput(input, { checkKey: false }) };
+  }),
   'site-css': CSS.map((c) => {
     const r = convertSiteCss(c.sources, { remBase: c.remBase, textBase: c.textBase, wrapper: c.wrapper, assetUrl: (n) => ASSETS[n] ?? null });
     return { ...c, assets: ASSETS, output: { css: r.css, rules: r.rules, rem: r.rem, images: r.images, missingImages: r.missingImages, removed: r.removed, classes: r.classes } };
   }),
 });
+
+// ---- 게시판 입력 (board-validation) — 요청 본문 → 정리된 입력·추가 오류·수정 오류 (실제 백엔드 BoardPolicy와 비교)
+const BOARD: { name: string; body: Record<string, unknown> }[] = [
+  { name: '정상', body: { key: 'notices', name: '공지사항', listSize: 10, categories: ['일반', '채용'] } },
+  { name: '공백 정리·빈 분류 제외', body: { key: '  press  ', name: '  보도자료 ', listSize: 15, categories: [' 보도 ', '', '  ', '해명'] } },
+  { name: '빈 값', body: { key: '', name: '', listSize: 0, categories: [] } },
+  { name: '주소 대문자', body: { key: 'Press', name: '가', listSize: 20, categories: [] } },
+  { name: '주소 숫자 시작', body: { key: '1news', name: '가', listSize: 30, categories: [] } },
+  { name: '주소 한 글자', body: { key: 'a', name: '가', listSize: 10, categories: [] } },
+  { name: '주소 31자', body: { key: 'a'.repeat(31), name: '가', listSize: 10, categories: [] } },
+  { name: '주소 하이픈·숫자', body: { key: 'news-2026', name: '가', listSize: 10, categories: [] } },
+  { name: '이름 31자', body: { key: 'ok', name: '가'.repeat(31), listSize: 10, categories: [] } },
+  { name: '이름 30자', body: { key: 'ok', name: '가'.repeat(30), listSize: 10, categories: [] } },
+  { name: '목록 수 밖', body: { key: 'ok', name: '가', listSize: 25, categories: [] } },
+  { name: '분류 21자', body: { key: 'ok', name: '가', listSize: 10, categories: ['가'.repeat(21)] } },
+  { name: '분류 중복(공백 정리 뒤)', body: { key: 'ok', name: '가', listSize: 10, categories: ['일반', ' 일반 '] } },
+  { name: '분류 51개', body: { key: 'ok', name: '가', listSize: 10, categories: Array.from({ length: 51 }, (_, i) => `분류${i}`) } },
+];
 
 describe('정답 예제 (fixtures)', () => {
   const now = compute();

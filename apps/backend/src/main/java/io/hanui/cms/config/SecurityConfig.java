@@ -43,6 +43,12 @@ public class SecurityConfig {
         return CookieCsrfTokenRepository.withHttpOnlyFalse();
     }
 
+    /** 방화벽이 거부한 요청(../·인코딩된 경로 조작·이상한 헤더 등)도 ErrorBody(JSON) 400으로 — 빈 응답을 내지 않는다 */
+    @Bean
+    public org.springframework.security.web.firewall.RequestRejectedHandler requestRejectedHandler(ObjectMapper json) {
+        return (req, res, e) -> write(res, json, HttpServletResponse.SC_BAD_REQUEST, ErrorBody.of("요청 형식이 올바르지 않습니다."));
+    }
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper json, AccountService accountService,
                                            CsrfTokenRepository csrfTokenRepository, AuditService auditService) throws Exception {

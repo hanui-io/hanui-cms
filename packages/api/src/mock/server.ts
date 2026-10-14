@@ -47,7 +47,7 @@ import type {
   PostContent,
   PostStatus,
 } from '../admin-types.ts';
-import { validateBoardInput } from '../board-validation.ts';
+import { normalizeBoardInput, validateBoardInput } from '../board-validation.ts';
 import { validatePost } from '../post-validation.ts';
 import { MAX_FILE_SIZE, checkFile, checkSignature, extensionOf } from '../file-policy.ts';
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
@@ -712,12 +712,7 @@ const cookieUser = (req: IncomingMessage) =>
 const setSessionCookie = (res: ServerResponse, u: MockUser) =>
   res.setHeader('Set-Cookie', `${SESSION_COOKIE}=${tokenOf(u)}; HttpOnly; SameSite=Lax; Path=/`);
 
-const toBoardInput = (body: Record<string, unknown>): AdminBoardInput => ({
-  key: String(body.key ?? '').trim(),
-  name: String(body.name ?? '').trim(),
-  listSize: Number(body.listSize),
-  categories: Array.isArray(body.categories) ? body.categories.map((c) => String(c).trim()).filter(Boolean) : [],
-});
+const toBoardInput = normalizeBoardInput;
 
 // ---- 외부 이미지 가져오기 — 서버가 대신 요청하므로 내부망을 찌르는 요청(SSRF)을 막는다
 // 실제 백엔드: DNS 확인한 주소로 바로 연결(주소 고정 — DNS rebinding 방지), 프록시 없이, 응답 크기는 스트림 단계에서 제한

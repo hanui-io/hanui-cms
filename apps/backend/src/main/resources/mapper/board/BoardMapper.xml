@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="board">
+
+    <!-- postCount: 휴지통이 아닌 게시글 수 — 게시글 테이블은 다음 단계(V6)에서 생기며 그때 이 칸을 바꾼다 -->
+    <sql id="columns">
+        b.key, b.name, b.list_size, b.categories::text AS categories_json, b.created_at, 0 AS post_count
+    </sql>
+
+    <select id="selectAll" resultType="io.hanui.cms.board.service.BoardVO">
+        SELECT <include refid="columns"/> FROM boards b ORDER BY b.seq
+    </select>
+
+    <select id="selectByKey" parameterType="string" resultType="io.hanui.cms.board.service.BoardVO">
+        SELECT <include refid="columns"/> FROM boards b WHERE b.key = #{key}
+    </select>
+
+    <select id="countAll" resultType="int">
+        SELECT count(*) FROM boards
+    </select>
+
+    <!-- 같은 주소를 동시에 만들면 한쪽은 0행 (409 duplicate) -->
+    <insert id="insertBoard" parameterType="io.hanui.cms.board.service.BoardVO">
+        INSERT INTO boards (key, name, list_size, categories)
+        VALUES (#{key}, #{name}, #{listSize}, CAST(#{categoriesJson} AS jsonb))
+        ON CONFLICT (key) DO NOTHING
+    </insert>
+
+    <update id="updateBoard" parameterType="io.hanui.cms.board.service.BoardVO">
+        UPDATE boards SET name = #{name}, list_size = #{listSize}, categories = CAST(#{categoriesJson} AS jsonb)
+         WHERE key = #{key}
+    </update>
+
+</mapper>

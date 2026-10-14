@@ -43,6 +43,11 @@ const IMPLEMENTED = [
   'PUT /api/admin/users/{id}',
   'POST /api/admin/users/{id}/reset-password',
   'GET /api/admin/audit',
+  'GET /api/public/boards',
+  'GET /api/admin/boards',
+  'POST /api/admin/boards',
+  'GET /api/admin/boards/{board}',
+  'PUT /api/admin/boards/{board}',
   'DELETE /api/admin/audit',
 ];
 
@@ -182,6 +187,39 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
     errorBody(denied.data);
     const recorded = await admin.send('GET', '/api/admin/audit?category=denied&actor=editor&size=1');
     expect(recorded.data.items[0]).toMatchObject({ action: 'access.denied', result: 'denied', target: { type: 'request', label: 'GET /api/admin/audit' } });
+  });
+
+  it('게시판 — 공개 목록·관리자 목록·추가·조회·수정, 중복 409, 없는 게시판 404, 담당자 403', async () => {
+    const pub = await fetch(`${BASE}/api/public/boards`);
+    expect(pub.status).toBe(200);
+    for (const b of await pub.json()) validate(schema('PublicBoard'), b);
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const list = await admin.send('GET', '/api/admin/boards');
+    for (const b of list.data) validate(schema('AdminBoard'), b);
+    const key = `c${Date.now().toString(36)}`;
+    const created = await admin.send('POST', '/api/admin/boards', { key, name: '계약 검사', listSize: 10, categories: ['가'] });
+    expect(created.status).toBe(201);
+    validate(schema('AdminBoard'), created.data);
+    validate(schema('AdminBoard'), (await admin.send('GET', `/api/admin/boards/${key}`)).data);
+    const updated = await admin.send('PUT', `/api/admin/boards/${key}`, { name: '계약 검사2', listSize: 15, categories: [] });
+    expect(updated.status).toBe(200);
+    validate(schema('AdminBoard'), updated.data);
+    const dup = await admin.send('POST', '/api/admin/boards', { key, name: '중복', listSize: 10, categories: [] });
+    expect(dup.status).toBe(409);
+    expect(dup.data.code).toBe('duplicate');
+    errorBody(dup.data);
+    const bad = await admin.send('POST', '/api/admin/boards', { key: 'X', name: '', listSize: 7, categories: [] });
+    expect(bad.status).toBe(400);
+    errorBody(bad.data);
+    expect(Object.keys(bad.data.fieldErrors).sort()).toEqual(['key', 'listSize', 'name']);
+    expect((await admin.send('PUT', '/api/admin/boards/zzzz', { name: 'x', listSize: 10, categories: [] })).status).toBe(404);
+    const editor = client();
+    await editor.send('POST', '/api/admin/auth/login', { username: 'editor', password: 'editor1234!' });
+    expect((await editor.send('GET', '/api/admin/boards')).status).toBe(200);
+    const denied = await editor.send('PUT', `/api/admin/boards/${key}`, { name: 'x', listSize: 10, categories: [] });
+    expect(denied.status).toBe(403);
+    errorBody(denied.data);
   });
 
   it('로그인 잠김 — 429 login-locked + Retry-After', async () => {
