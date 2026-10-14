@@ -12,6 +12,9 @@ public interface BoardService {
 
     AdminBoard getBoard(String key);
 
+    /** 게시판 주소 → 이름 (만든 순, 게시글 수 없이 — 메뉴 대상 확인용) */
+    java.util.Map<String, String> boardNames();
+
     /** 없으면 null (게시글 작성의 boardKey 확인 등) */
     AdminBoard findBoard(String key);
 

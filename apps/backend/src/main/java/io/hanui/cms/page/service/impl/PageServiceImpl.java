@@ -66,10 +66,13 @@ public class PageServiceImpl extends EgovAbstractServiceImpl implements PageServ
     private final ObjectMapper json;
     private final TransactionTemplate tx;
     private final Path devPagesFile;
+    private final io.hanui.cms.menu.service.MenuGroups menuGroups;
 
     public PageServiceImpl(PageDAO pageDAO, SiteService siteService, ContentRules rules, FileLookup files, AuditService auditService,
                            ObjectMapper json, PlatformTransactionManager transactionManager,
-                           @Value("${hanui.dev-pages-file:../../packages/api/fixtures/dev-pages.json}") String devPagesFile) {
+                           @Value("${hanui.dev-pages-file:../../packages/api/fixtures/dev-pages.json}") String devPagesFile,
+                           io.hanui.cms.menu.service.MenuGroups menuGroups) {
+        this.menuGroups = menuGroups;
         this.pageDAO = pageDAO;
         this.siteService = siteService;
         this.rules = rules;
@@ -88,11 +91,39 @@ public class PageServiceImpl extends EgovAbstractServiceImpl implements PageServ
         if (s != null && !PostPolicy.STATUSES.contains(s)) throw ApiException.invalid(Map.of("status", "알 수 없는 상태입니다."));
         Map<String, Object> params = new HashMap<>();
         params.put("status", s);
-        // 납품 때 구성한 순서(만든 순). 메뉴 분류(menuGroup)는 메뉴 단계에서 채운다 — 지금은 메뉴가 없어 null
+        // 납품 때 구성한 순서(만든 순)
+        List<io.hanui.cms.menu.service.MenuDtos.Group> groups = menuGroups.current();
+        Set<String> paths = new java.util.HashSet<>();
+        for (PageState s0 : pageStates()) paths.add(s0.path());
         return pageDAO.selectAll(params).stream()
             .map(p -> new AdminPageSummary(p.getId(), p.getPath(), p.getDraftTitle(), p.getTemplate(), p.isProtected(), p.getStatus(),
-                unpublishedChanges(p), p.getVersion(), p.getUpdatedAt(), p.getUpdatedBy(), null))
+                unpublishedChanges(p), p.getVersion(), p.getUpdatedAt(), p.getUpdatedBy(), menuGroupOf(p.getPath(), groups, paths)))
             .toList();
+    }
+
+    /**
+     * 페이지가 속한 메뉴 분류 — 페이지 자신이 메뉴에 연결돼 있으면 그 분류, 아니면 가장 가까운 상위 페이지의 분류
+     * (business/startup은 메뉴에 없어도 사업 목록(business)의 분류). 어디에도 없으면 null (mock menuGroupOf와 같음).
+     */
+    static io.hanui.cms.page.service.PageDtos.MenuGroup menuGroupOf(String path, List<io.hanui.cms.menu.service.MenuDtos.Group> groups, Set<String> pagePaths) {
+        String[] parts = path.split("/");
+        for (int n = parts.length; n > 0; n--) {
+            String candidate = String.join("/", java.util.Arrays.copyOfRange(parts, 0, n));
+            if (n < parts.length && !pagePaths.contains(candidate)) continue;
+            for (int i = 0; i < groups.size(); i++) {
+                for (var item : groups.get(i).items()) {
+                    if (!item.target().isBoard() && candidate.equals(item.target().path())) {
+                        return new io.hanui.cms.page.service.PageDtos.MenuGroup(groups.get(i).id(), groups.get(i).label(), i);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public List<PageState> pageStates() {
+        return pageDAO.selectStates().stream().map(p -> new PageState(p.getId(), p.getPath(), p.getDraftTitle(), p.getStatus())).toList();
     }
 
     @Override

@@ -56,6 +56,7 @@ import { sameBodyHtml } from '../body-compare.ts';
 import { parseHTML } from 'linkedom';
 import { PAGE_TEMPLATES, normalizePagePath, validatePage, validatePageCreate, type PageTemplate } from '../page-templates.ts';
 import { pageSeed } from './page-seed.ts';
+import { menuSeed } from './menu-seed.ts';
 import { validateMenu } from '../menu-validation.ts';
 import { SNS_KINDS, validateSettings, type SnsKind } from '../settings-validation.ts';
 import { checkPassword, validateAccount } from '../account-policy.ts';
@@ -360,32 +361,7 @@ const toPublicPage = (p: MockPage, content: PageContent, updatedAt: string): Pub
 
 // ---- 메뉴 (M10). 분류는 납품 때 구성 — 관리자는 이름·순서·표시와 분류 안 항목을 관리한다
 const menu: { groups: AdminMenuGroup[]; version: number; updatedAt: string; updatedBy: string } = {
-  groups: [
-    {
-      id: 'g-about',
-      label: '기관안내',
-      visible: true,
-      items: [
-        { id: 'i-overview', label: '기관 소개', visible: true, target: { kind: 'page', path: 'about/overview' } },
-        { id: 'i-location', label: '오시는 길', visible: true, target: { kind: 'page', path: 'about/location' } },
-      ],
-    },
-    {
-      id: 'g-business',
-      label: '사업안내',
-      visible: true,
-      items: [{ id: 'i-business', label: '사업 목록', visible: true, target: { kind: 'page', path: 'business' } }],
-    },
-    {
-      id: 'g-news',
-      label: '알림마당',
-      visible: true,
-      items: [
-        { id: 'i-notices', label: '공지사항', visible: true, target: { kind: 'board', key: 'notices' } },
-        { id: 'i-resources', label: '자료실', visible: true, target: { kind: 'board', key: 'resources' } },
-      ],
-    },
-  ],
+  groups: structuredClone(menuSeed),
   version: 1,
   updatedAt: '2026-09-01T00:00:00.000Z',
   updatedBy: '김관리',
@@ -1587,7 +1563,9 @@ const server = createServer(async (req, res) => {
       if (Number(body.version) !== menu.version) {
         return send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 메뉴를 저장했습니다. 최신 메뉴를 불러온 뒤 다시 바꾸세요.' });
       }
-      const groups = (Array.isArray(body.groups) ? body.groups : []) as AdminMenuGroup[];
+      // 분류 목록이 없거나 배열이 아니면 거부 — 메뉴를 통째로 지워 저장하지 않게 (실제 백엔드와 같음)
+      if (!Array.isArray(body.groups)) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors: { groups: '메뉴 분류 목록이 없습니다.' } });
+      const groups = body.groups as AdminMenuGroup[];
       // 분류는 추가·삭제할 수 있다. id는 화면이 만든 값을 쓰되 형식이 이상하거나 겹치면 새로 붙인다
       const usedIds = new Set<string>();
       const groupId = (raw: unknown) => {

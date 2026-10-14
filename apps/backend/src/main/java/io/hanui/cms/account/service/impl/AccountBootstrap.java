@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 /** 켤 때 계정이 하나도 없으면 첫 관리자를 만든다 (개발은 hanui.dev-accounts=true로 시험 계정) */
 @Component
+@org.springframework.core.annotation.Order(1)
 public class AccountBootstrap implements ApplicationRunner {
 
     private final AccountService accountService;

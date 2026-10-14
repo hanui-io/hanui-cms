@@ -14,6 +14,8 @@ import { normalizeBoardInput, validateBoardInput } from './board-validation';
 import { checkFile, checkSignature, type FileKind } from './file-policy';
 import { PAGE_TEMPLATES, normalizePagePath, validatePage, validatePageCreate, type PageTemplate } from './page-templates';
 import { pageSeed } from './mock/page-seed';
+import { menuSeed } from './mock/menu-seed';
+import { validateMenu } from './menu-validation';
 
 const DIR = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const UPDATE = process.env.UPDATE_FIXTURES === '1';
@@ -105,6 +107,8 @@ const compute = () => ({
     })),
   } as never,
   'dev-pages': pageSeed as never,
+  'dev-menu': menuSeed as never,
+  'menu-validation': MENU.map((c) => ({ ...c, errors: validateMenu(c.groups) })) as never,
   'site-css': CSS.map((c) => {
     const r = convertSiteCss(c.sources, { remBase: c.remBase, textBase: c.textBase, wrapper: c.wrapper, assetUrl: (n) => ASSETS[n] ?? null });
     return { ...c, assets: ASSETS, output: { css: r.css, rules: r.rules, rem: r.rem, images: r.images, missingImages: r.missingImages, removed: r.removed, classes: r.classes } };
@@ -193,6 +197,19 @@ const PAGE_CREATE: { name: string; path: string; title: string; template: string
   { name: '101자', path: 'a'.repeat(101), title: '가', template: 'basic' },
   { name: '오시는 길은 새로 못 만듦', path: 'map', title: '가', template: 'location' },
   { name: '제목 201자', path: 'ok', title: '가'.repeat(201), template: 'basic' },
+];
+
+// ---- 메뉴 (menu-validation) — 분류·항목 이름·분류 수 (실제 백엔드 MenuPolicy와 비교)
+const grp = (label: string, items: string[] = ['항목']) => ({ id: 'g', label, visible: true, items: items.map((l) => ({ id: 'i', label: l, visible: true, target: { kind: 'board' as const, key: 'notices' } })) });
+const MENU: { name: string; groups: ReturnType<typeof grp>[] }[] = [
+  { name: '정상', groups: [grp('기관안내', ['기관 소개', '오시는 길'])] },
+  { name: '빈 분류·항목 이름', groups: [grp('  ', ['', ' 소개 '])] },
+  { name: '21자', groups: [grp('가'.repeat(21), ['나'.repeat(21)])] },
+  { name: '20자', groups: [grp('가'.repeat(20), ['나'.repeat(20)])] },
+  { name: '분류 8개', groups: Array.from({ length: 8 }, (_, i) => grp(`분류${i}`)) },
+  { name: '분류 7개', groups: Array.from({ length: 7 }, (_, i) => grp(`분류${i}`)) },
+  { name: '빈 메뉴', groups: [] },
+  { name: '항목 없는 분류', groups: [grp('빈 분류', [])] },
 ];
 
 describe('정답 예제 (fixtures)', () => {

@@ -34,6 +34,11 @@
          ORDER BY p.id
     </select>
 
+    <!-- 메뉴 연결 대상 확인용 — 모든 페이지(휴지통 포함)의 주소·제목·상태 -->
+    <select id="selectStates" resultType="io.hanui.cms.page.service.PageVO">
+        SELECT p.id, p.path, p.draft_title, p.status FROM pages p ORDER BY p.id
+    </select>
+
     <select id="countAll" resultType="int">
         SELECT count(*) FROM pages
     </select>

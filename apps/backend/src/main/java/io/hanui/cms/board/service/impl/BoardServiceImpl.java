@@ -51,6 +51,13 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
     }
 
     @Override
+    public java.util.Map<String, String> boardNames() {
+        java.util.Map<String, String> names = new java.util.LinkedHashMap<>();
+        for (BoardVO b : boardDAO.selectNames()) names.put(b.getKey(), b.getName());
+        return names;
+    }
+
+    @Override
     public AdminBoard findBoard(String key) {
         BoardVO board = key == null || !BoardPolicy.KEY_PATTERN.matcher(key).matches() ? null : boardDAO.selectByKey(key);
         return board == null ? null : toAdmin(board);

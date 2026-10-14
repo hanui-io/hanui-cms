@@ -69,6 +69,9 @@ const IMPLEMENTED = [
   'POST /api/admin/pages/{id}/{action}',
   'GET /api/admin/pages/{id}/preview',
   'GET /api/public/pages',
+  'GET /api/admin/menu',
+  'PUT /api/admin/menu',
+  'GET /api/public/menu',
   'DELETE /api/admin/audit',
 ];
 
@@ -344,6 +347,26 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
     expect(denied.status).toBe(409);
     expect(denied.data.code).toBe('protected-page');
     expect((await fetch(`${BASE}/api/public/pages?path=no/such`)).status).toBe(404);
+  });
+
+  it('메뉴 — 설정·저장(같은 내용 다시 저장)·버전 충돌·공개 메뉴·담당자 403', async () => {
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const menu = await admin.send('GET', '/api/admin/menu');
+    expect(menu.status).toBe(200);
+    validate(schema('AdminMenu'), menu.data);
+    const saved = await admin.send('PUT', '/api/admin/menu', { groups: menu.data.groups, version: menu.data.version });
+    expect(saved.status).toBe(200);
+    validate(schema('AdminMenu'), saved.data);
+    const stale = await admin.send('PUT', '/api/admin/menu', { groups: menu.data.groups, version: menu.data.version });
+    expect(stale.status).toBe(409);
+    expect(stale.data.code).toBe('version-conflict');
+    const pub = await fetch(`${BASE}/api/public/menu`);
+    expect(pub.status).toBe(200);
+    for (const n of await pub.json()) validate(schema('PublicMenuNode'), n);
+    const editor = client();
+    await editor.send('POST', '/api/admin/auth/login', { username: 'editor', password: 'editor1234!' });
+    expect((await editor.send('GET', '/api/admin/menu')).status).toBe(403);
   });
 
   it('로그인 잠김 — 429 login-locked + Retry-After', async () => {

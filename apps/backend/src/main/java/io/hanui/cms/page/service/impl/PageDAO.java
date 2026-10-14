@@ -14,6 +14,7 @@ public class PageDAO extends EgovAbstractMapper {
     public PageVO selectByPath(String path) { return selectOne("page.selectByPath", path); }
     public List<PageVO> selectAll(Map<String, Object> params) { return selectList("page.selectAll", params); }
     public int countAll() { return selectOne("page.countAll"); }
+    public List<PageVO> selectStates() { return selectList("page.selectStates"); }
     public int insertPage(PageVO page) { return insert("page.insertPage", page); }
     public int updateDraft(PageVO page) { return update("page.updateDraft", page); }
     public int publish(Map<String, Object> params) { return update("page.publish", params); }

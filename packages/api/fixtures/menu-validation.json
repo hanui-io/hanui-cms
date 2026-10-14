@@ -1,0 +1,388 @@
+{
+  "about": "입력 → 결과 정답 예제. packages/api/src/fixtures.test.ts가 만든다(UPDATE_FIXTURES=1). 직접 고치지 않는다.",
+  "cases": [
+    {
+      "name": "정상",
+      "groups": [
+        {
+          "id": "g",
+          "label": "기관안내",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "기관 소개",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            },
+            {
+              "id": "i",
+              "label": "오시는 길",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": {}
+    },
+    {
+      "name": "빈 분류·항목 이름",
+      "groups": [
+        {
+          "id": "g",
+          "label": "  ",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            },
+            {
+              "id": "i",
+              "label": " 소개 ",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": {
+        "group-0": "분류 이름을 입력하세요.",
+        "item-0-0": "항목 이름을 입력하세요."
+      }
+    },
+    {
+      "name": "21자",
+      "groups": [
+        {
+          "id": "g",
+          "label": "가가가가가가가가가가가가가가가가가가가가가",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "나나나나나나나나나나나나나나나나나나나나나",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": {
+        "group-0": "분류 이름은 20자 이하로 입력하세요.",
+        "item-0-0": "항목 이름은 20자 이하로 입력하세요."
+      }
+    },
+    {
+      "name": "20자",
+      "groups": [
+        {
+          "id": "g",
+          "label": "가가가가가가가가가가가가가가가가가가가가",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "나나나나나나나나나나나나나나나나나나나나",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": {}
+    },
+    {
+      "name": "분류 8개",
+      "groups": [
+        {
+          "id": "g",
+          "label": "분류0",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류1",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류2",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류3",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류4",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류5",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류6",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류7",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": {
+        "groups": "분류는 7개까지 만들 수 있습니다(주메뉴 한 줄)."
+      }
+    },
+    {
+      "name": "분류 7개",
+      "groups": [
+        {
+          "id": "g",
+          "label": "분류0",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류1",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류2",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류3",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류4",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류5",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        },
+        {
+          "id": "g",
+          "label": "분류6",
+          "visible": true,
+          "items": [
+            {
+              "id": "i",
+              "label": "항목",
+              "visible": true,
+              "target": {
+                "kind": "board",
+                "key": "notices"
+              }
+            }
+          ]
+        }
+      ],
+      "errors": {}
+    },
+    {
+      "name": "빈 메뉴",
+      "groups": [],
+      "errors": {}
+    },
+    {
+      "name": "항목 없는 분류",
+      "groups": [
+        {
+          "id": "g",
+          "label": "빈 분류",
+          "visible": true,
+          "items": []
+        }
+      ],
+      "errors": {}
+    }
+  ]
+}

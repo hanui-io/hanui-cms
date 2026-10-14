@@ -16,6 +16,11 @@
         SELECT <include refid="columns"/> FROM boards b WHERE b.key = #{key}
     </select>
 
+    <!-- 메뉴 대상 확인용 — 게시글 수 없이 주소·이름만 (공개 메뉴는 화면마다 불린다) -->
+    <select id="selectNames" resultType="io.hanui.cms.board.service.BoardVO">
+        SELECT b.key, b.name FROM boards b ORDER BY b.seq
+    </select>
+
     <select id="countAll" resultType="int">
         SELECT count(*) FROM boards
     </select>

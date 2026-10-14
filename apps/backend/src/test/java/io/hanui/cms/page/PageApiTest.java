@@ -76,13 +76,15 @@ class PageApiTest {
     }
 
     @Test
-    void 목록은_만든_순_메뉴_분류_칸은_null로_본문은_없다() throws Exception {
+    void 목록은_만든_순_메뉴_분류가_있고_본문은_없다() throws Exception {
         MockHttpSession admin = login("admin", "admin1234!");
         JsonNode list = body(mvc.perform(get("/api/admin/pages").session(admin)).andExpect(status().isOk()).andReturn());
         assertThat(list.get(0).get("path").asText()).isEqualTo("about/overview");
         assertThat(list.get(0).get("protected").asBoolean()).isTrue();
         assertThat(list.get(0).has("menuGroup")).isTrue();
-        assertThat(list.get(0).get("menuGroup").isNull()).isTrue();
+        // 개발용 시작 메뉴: 기관 소개는 "기관안내" 분류(0번째)
+        assertThat(list.get(0).get("menuGroup").get("label").asText()).isEqualTo("기관안내");
+        assertThat(list.get(0).get("menuGroup").get("order").asInt()).isZero();
         assertThat(list.get(0).has("bodyHtml")).isFalse();
         JsonNode location = pageByPath(admin, "about/location");
         assertThat(location.get("template").asText()).isEqualTo("location");

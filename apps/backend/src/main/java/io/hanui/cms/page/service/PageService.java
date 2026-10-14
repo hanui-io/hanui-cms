@@ -25,6 +25,11 @@ public interface PageService {
 
     PublicPage getPublic(String path);
 
+    /** 모든 페이지(휴지통 포함)의 주소·편집본 제목·상태 — 메뉴 연결 대상 확인용 */
+    List<PageState> pageStates();
+
+    record PageState(long id, String path, String title, String status) {}
+
     /** 개발용 시작 페이지 (hanui.dev-accounts=true이고 페이지가 없을 때) */
     void bootstrapIfEmpty(boolean devData);
 }

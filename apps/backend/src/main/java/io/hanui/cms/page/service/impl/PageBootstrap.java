@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 /** 개발(hanui.dev-accounts=true)에서 페이지가 없으면 mock과 같은 시작 페이지를 만든다 — 운영은 기관별 구성으로 따로 */
 @Component
+@org.springframework.core.annotation.Order(20)
 public class PageBootstrap implements ApplicationRunner {
 
     private final PageService pageService;
