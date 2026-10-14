@@ -48,6 +48,15 @@ const IMPLEMENTED = [
   'POST /api/admin/boards',
   'GET /api/admin/boards/{board}',
   'PUT /api/admin/boards/{board}',
+  'GET /api/admin/posts',
+  'POST /api/admin/posts',
+  'GET /api/admin/posts/recent',
+  'GET /api/admin/posts/{id}',
+  'PUT /api/admin/posts/{id}',
+  'POST /api/admin/posts/{id}/{action}',
+  'GET /api/admin/posts/{id}/preview',
+  'GET /api/public/boards/{board}/posts',
+  'GET /api/public/boards/{board}/posts/{id}',
   'DELETE /api/admin/audit',
 ];
 
@@ -220,6 +229,44 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
     const denied = await editor.send('PUT', `/api/admin/boards/${key}`, { name: 'x', listSize: 10, categories: [] });
     expect(denied.status).toBe(403);
     errorBody(denied.data);
+  });
+
+  it('게시글 — 작성·저장·게시(검사 오류 issues)·공개 목록·상세·미리보기·상태 규칙·버전 충돌', async () => {
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const created = await admin.send('POST', '/api/admin/posts', { boardKey: 'notices', title: '계약 검사 글', pinned: false, bodyHtml: '<h2>제목</h2><p onclick="x()">본문</p>', attachments: [] });
+    expect(created.status).toBe(201);
+    validate(schema('AdminPost'), created.data);
+    expect(created.data.bodyHtml).toBe('<h2>제목</h2><p>본문</p>');
+    const id = created.data.id;
+    const blocked = await admin.send('POST', `/api/admin/posts/${id}/publish`, { version: created.data.version });
+    expect(blocked.status).toBe(400);
+    errorBody(blocked.data);
+    expect(blocked.data.issues.map((i: any) => i.rule)).toContain('heading-top');
+    const saved = await admin.send('PUT', `/api/admin/posts/${id}`, { title: '계약 검사 글', pinned: true, bodyHtml: '<h3>제목</h3><p>본문</p>', attachments: [], version: created.data.version });
+    expect(saved.status).toBe(200);
+    validate(schema('AdminPost'), saved.data);
+    const stale = await admin.send('PUT', `/api/admin/posts/${id}`, { title: 'x', pinned: false, bodyHtml: '', attachments: [], version: created.data.version });
+    expect(stale.status).toBe(409);
+    expect(stale.data.code).toBe('version-conflict');
+    const published = await admin.send('POST', `/api/admin/posts/${id}/publish`, { version: saved.data.version });
+    expect(published.status).toBe(200);
+    validate(schema('AdminPost'), published.data);
+    const pub = await fetch(`${BASE}/api/public/boards/notices/posts`);
+    const page = await pub.json();
+    validate(schema('PublicPostPage'), page);
+    expect(page.items[0]).toMatchObject({ id, number: 0, pinned: true });
+    const detail = await fetch(`${BASE}/api/public/boards/notices/posts/${id}`);
+    validate(schema('PublicPostDetail'), await detail.json());
+    validate(schema('PublicPostDetail'), (await admin.send('GET', `/api/admin/posts/${id}/preview`)).data);
+    validate(schema('AdminPostPage'), (await admin.send('GET', '/api/admin/posts?board=notices')).data);
+    for (const r of (await admin.send('GET', '/api/admin/posts/recent')).data) validate(schema('AdminRecentPost'), r);
+    const restoreDenied = await admin.send('POST', `/api/admin/posts/${id}/restore`, { version: published.data.version });
+    expect(restoreDenied.status).toBe(409);
+    expect(restoreDenied.data.code).toBe('invalid-state');
+    const trashed = await admin.send('POST', `/api/admin/posts/${id}/trash`, { version: published.data.version });
+    validate(schema('AdminPost'), trashed.data);
+    expect((await fetch(`${BASE}/api/public/boards/notices/posts/${id}`)).status).toBe(404);
   });
 
   it('로그인 잠김 — 429 login-locked + Retry-After', async () => {

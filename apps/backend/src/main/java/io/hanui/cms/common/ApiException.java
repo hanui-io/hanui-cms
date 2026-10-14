@@ -9,6 +9,8 @@ public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final Map<String, String> fieldErrors;
+    /** 게시 전 검사 결과 (400 issues) */
+    private java.util.List<?> issues;
     /** 429 등에서 Retry-After(초) 헤더로 보낼 값 */
     private Long retryAfterSeconds;
 
@@ -37,6 +39,11 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.CONFLICT, message, code, null);
     }
 
+    public ApiException issues(java.util.List<?> list) {
+        this.issues = list;
+        return this;
+    }
+
     public ApiException retryAfter(long seconds) {
         this.retryAfterSeconds = seconds;
         return this;
@@ -55,6 +62,6 @@ public class ApiException extends RuntimeException {
     }
 
     public ErrorBody toBody() {
-        return new ErrorBody(getMessage(), code, fieldErrors);
+        return new ErrorBody(getMessage(), code, fieldErrors, issues);
     }
 }

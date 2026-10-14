@@ -18,13 +18,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * 요청 기본 검사 — 주소 값의 NUL(%00)은 400.
- * 파일 올리기(multipart)가 아닌 요청 본문은 2MB까지 — 큰 JSON으로 메모리를 채우는 요청을 413으로 끊는다.
+ * 파일 올리기(multipart)가 아닌 요청 본문은 6MB까지(본문 1M자 한글 + JSON 여유) — 큰 JSON으로 메모리를 채우는 요청을 413으로 끊는다.
  * 길이를 밝히지 않은 요청(chunked)도 읽으면서 센다. 파일 올리기 한도는 spring.servlet.multipart(20MB).
  */
 @Configuration
 public class RequestSizeFilter {
 
-    static final long MAX_BODY_BYTES = 2L * 1024 * 1024;
+    static final long MAX_BODY_BYTES = 6L * 1024 * 1024;
     static final String TOO_LARGE = "요청 내용이 너무 큽니다.";
 
     @Bean

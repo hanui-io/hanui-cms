@@ -13,6 +13,7 @@ import io.hanui.cms.board.service.BoardPolicy;
 import io.hanui.cms.board.service.BoardService;
 import io.hanui.cms.board.service.BoardVO;
 import io.hanui.cms.common.ApiException;
+import io.hanui.cms.common.Texts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,10 +51,16 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
     }
 
     @Override
+    public AdminBoard findBoard(String key) {
+        BoardVO board = key == null || !BoardPolicy.KEY_PATTERN.matcher(key).matches() ? null : boardDAO.selectByKey(key);
+        return board == null ? null : toAdmin(board);
+    }
+
+    @Override
     @Transactional
     public AdminBoard createBoard(BoardInput input) {
-        String key = input.key() == null ? "" : input.key().strip();
-        String name = input.name() == null ? "" : input.name().strip();
+        String key = Texts.trim(input.key());
+        String name = Texts.trim(input.name());
         List<String> categories = BoardPolicy.normalizeCategories(input.categories());
         Map<String, String> errors = BoardPolicy.validate(key, name, input.listSize(), categories, true);
         if (!errors.isEmpty()) throw ApiException.invalid(errors);
@@ -72,7 +79,7 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
     @Transactional
     public AdminBoard updateBoard(String key, BoardInput input) {
         BoardVO before = load(key);
-        String name = input.name() == null ? "" : input.name().strip();
+        String name = Texts.trim(input.name());
         List<String> categories = BoardPolicy.normalizeCategories(input.categories());
         Map<String, String> errors = BoardPolicy.validate(null, name, input.listSize(), categories, false);
         if (!errors.isEmpty()) throw ApiException.invalid(errors);

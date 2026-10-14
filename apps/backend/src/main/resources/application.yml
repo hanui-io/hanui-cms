@@ -56,6 +56,10 @@ hanui:
   dev-accounts: false
   # 첫 관리자 임시 비밀번호 파일 등을 두는 곳
   data-dir: ${HANUI_DATA_DIR:./data}
+  # 본문 규칙 도우미(Node, packages/api/src/rules/server.ts) — 같은 묶음 안 내부 주소. 토큰을 쓰면 도우미에도 같은 값(HANUI_RULES_TOKEN)
+  rules:
+    url: ${HANUI_RULES_URL:http://127.0.0.1:4030}
+    token: ${HANUI_RULES_TOKEN:}
 
 # 상태 확인 — /actuator/health 만 공개(상태 UP·DOWN만, DB 확인 포함). 다른 관리 기능은 열지 않는다
 management:
@@ -66,6 +70,11 @@ management:
   endpoint:
     health:
       show-details: never
+      # 본문 규칙 도우미가 없으면 DEGRADED — 글 저장만 안 되고 로그인·공개 조회는 되므로 200으로 두어 서버를 내리지 않는다
+      status:
+        order: DOWN,OUT_OF_SERVICE,DEGRADED,UP,UNKNOWN
+        http-mapping:
+          DEGRADED: 200
 
 # 서버 로그 — 파일(HANUI_DATA_DIR/logs/hanui-cms.log)로도 남기고 크기·날짜로 나눠 90일 보관
 logging:

@@ -12,6 +12,9 @@ public interface BoardService {
 
     AdminBoard getBoard(String key);
 
+    /** 없으면 null (게시글 작성의 boardKey 확인 등) */
+    AdminBoard findBoard(String key);
+
     AdminBoard createBoard(BoardInput input);
 
     AdminBoard updateBoard(String key, BoardInput input);

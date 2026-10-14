@@ -82,7 +82,11 @@ class ReliabilityApiTest {
             new Call(HttpMethod.POST, "/api/admin/auth/login"),
             new Call(HttpMethod.POST, "/api/admin/boards"),
             new Call(HttpMethod.PUT, "/api/admin/boards/notices"),
-            new Call(HttpMethod.PUT, "/api/admin/boards/%2e%2e"));
+            new Call(HttpMethod.PUT, "/api/admin/boards/%2e%2e"),
+            new Call(HttpMethod.POST, "/api/admin/posts"),
+            new Call(HttpMethod.PUT, "/api/admin/posts/1"),
+            new Call(HttpMethod.POST, "/api/admin/posts/1/publish"),
+            new Call(HttpMethod.POST, "/api/admin/posts/abc/publish"));
         for (Call c : calls) {
             for (String body : BAD_BODIES) {
                 MvcResult r = mvc.perform(request(c.method(), c.path()).with(csrf()).session(session)
@@ -97,6 +101,11 @@ class ReliabilityApiTest {
         }
         // 비밀번호 변경을 여러 번 틀려 세션이 끊길 수 있으니 새로 로그인해 조회도 확인
         MockHttpSession again = admin();
+        for (String path : List.of("/api/public/boards/notices/posts?page=abc", "/api/public/boards/notices/posts?size=0", "/api/admin/posts?size=-1&page=-3",
+                "/api/public/boards/notices/posts/99999999999999999999", "/api/admin/posts/1/preview")) {
+            int code = mvc.perform(get(java.net.URI.create(path)).session(again)).andReturn().getResponse().getStatus();
+            assertThat(code).as(path).isBetween(200, 499);
+        }
         for (String q : List.of("?page=abc", "?size=-5", "?from=어제", "?to=2026-02-30", "?category=%00", "?actor=" + "%25".repeat(500))) {
             int code = mvc.perform(get(java.net.URI.create("/api/admin/audit" + q.replace("어제", "%EC%96%B4%EC%A0%9C"))).session(again)).andReturn().getResponse().getStatus();
             assertThat(code).as("audit %s", q).isBetween(200, 499);
@@ -111,8 +120,8 @@ class ReliabilityApiTest {
     }
 
     @Test
-    void 요청_본문은_2MB까지() throws Exception {
-        String big = "{\"username\":\"" + "a".repeat(2 * 1024 * 1024) + "\"}";
+    void 요청_본문은_6MB까지() throws Exception {
+        String big = "{\"username\":\"" + "a".repeat(6 * 1024 * 1024) + "\"}";
         mvc.perform(post("/api/admin/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(big))
             .andExpect(status().isPayloadTooLarge())
             .andExpect(jsonPath("$.message").value("요청 내용이 너무 큽니다."));

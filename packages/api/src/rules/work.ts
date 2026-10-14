@@ -1,0 +1,61 @@
+/**
+ * 본문 규칙 작업 — 도우미(server.ts)가 일꾼 스레드(worker.ts)에서 돌린다. 규칙 코드는 화면·mock과 같은 TS.
+ * 먼저 겹침 깊이를 본다: 끝 태그가 꼭 필요한 요소가 너무 깊게 겹친 본문(예: <div>를 수십만 번)은 파싱·정리 전에 거부한다
+ * (재귀 정리가 오래 걸리거나 스택이 넘치지 않게 — 독립 검토 High).
+ */
+import { parseHTML } from 'linkedom';
+import { relativeFileUrls, sanitizeHtml, type StyleMode } from '../html-policy.ts';
+import { checkContent, hasBlockingIssues } from '../content-check.ts';
+import { normalizeBodyForCompare } from '../body-compare.ts';
+import { isEmptyBody } from '../post-validation.ts';
+
+export const MAX_DEPTH = 200;
+
+/** 끝 태그를 생략할 수 있거나 내용이 없는 요소 — 깊이를 세지 않는다(옛 퍼블리싱 소스의 </td>·</li> 생략 허용) */
+const NO_DEPTH = new Set([
+  'p', 'li', 'dt', 'dd', 'tr', 'td', 'th', 'thead', 'tbody', 'tfoot', 'option', 'optgroup', 'colgroup', 'caption', 'rt', 'rp',
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr',
+]);
+
+/** 태그 겹침 깊이(보수적 추정) — 주석은 건너뛴다 */
+export const nestingDepth = (html: string) => {
+  let depth = 0;
+  let max = 0;
+  const tag = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)[^>]*?(\/?)>/g;
+  for (let m = tag.exec(html); m; m = tag.exec(html)) {
+    if (!m[2]) continue;
+    const name = m[2].toLowerCase();
+    if (NO_DEPTH.has(name) || m[3] === '/') continue;
+    if (m[1]) depth = Math.max(0, depth - 1);
+    else if (++depth > max) max = depth;
+  }
+  return max;
+};
+
+export class RuleInputError extends Error {}
+
+const parseDoc = (html: string) => parseHTML(html).document as unknown as Document;
+const bodyOf = (html: string) => parseDoc(`<!doctype html><html><body>${html}</body></html>`).body;
+
+const guard = (html: string) => {
+  if (nestingDepth(html) > MAX_DEPTH) throw new RuleInputError(`태그가 너무 깊게 겹쳐 있습니다(${MAX_DEPTH}단계까지). 본문 구조를 정리해 주세요.`);
+};
+
+export const sanitizeJob = (html: string, style: StyleMode, existingFileIds: string[]) => {
+  guard(html);
+  const existing = new Set(existingFileIds);
+  const clean = relativeFileUrls(sanitizeHtml(html, parseDoc, { style }).html, (id) => existing.has(id));
+  return { html: clean, compareKey: normalizeBodyForCompare(clean), empty: isEmptyBody(clean) };
+};
+
+export const checkJob = (html: string, uploadedFileIds: string[]) => {
+  guard(html);
+  const uploaded = new Set(uploadedFileIds);
+  const issues = checkContent(bodyOf(html), {
+    isUploadedSrc: (src) => {
+      const m = src.match(/^\/files\/([\w-]+)$/);
+      return !!m && uploaded.has(m[1]!);
+    },
+  });
+  return { issues, blocking: hasBlockingIssues(issues), empty: isEmptyBody(html) };
+};

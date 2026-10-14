@@ -130,6 +130,9 @@ importers:
       css-tree:
         specifier: ^3.2.1
         version: 3.2.1
+      linkedom:
+        specifier: ^0.18.13
+        version: 0.18.13
     devDependencies:
       '@redocly/cli':
         specifier: 2.57.0
@@ -146,9 +149,6 @@ importers:
       ajv-formats:
         specifier: ^3.0.1
         version: 3.0.1(ajv@8.20.0)
-      linkedom:
-        specifier: ^0.18.13
-        version: 0.18.13
       typescript:
         specifier: ^5.7.3
         version: 5.9.3

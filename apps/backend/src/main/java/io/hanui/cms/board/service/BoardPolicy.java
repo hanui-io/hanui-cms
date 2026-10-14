@@ -21,17 +21,17 @@ public final class BoardPolicy {
     /** 분류: 앞뒤 공백을 지우고 빈 값은 뺀다 (mock toBoardInput과 같음) */
     public static List<String> normalizeCategories(List<String> raw) {
         if (raw == null) return List.of();
-        return raw.stream().filter(Objects::nonNull).map(String::strip).filter(c -> !c.isEmpty()).toList();
+        return raw.stream().filter(Objects::nonNull).map(io.hanui.cms.common.Texts::trim).filter(c -> !c.isEmpty()).toList();
     }
 
     public static Map<String, String> validate(String key, String name, Integer listSize, List<String> categories, boolean checkKey) {
         Map<String, String> errors = new LinkedHashMap<>();
         if (checkKey) {
-            String k = key == null ? "" : key.strip();
+            String k = io.hanui.cms.common.Texts.trim(key);
             if (k.isEmpty()) errors.put("key", "게시판 주소를 입력하세요.");
             else if (!KEY_PATTERN.matcher(k).matches()) errors.put("key", "영문 소문자로 시작하고 영문 소문자·숫자·하이픈(-)만 2~30자로 입력하세요.");
         }
-        String n = name == null ? "" : name.strip();
+        String n = io.hanui.cms.common.Texts.trim(name);
         if (n.isEmpty()) errors.put("name", "게시판 이름을 입력하세요.");
         else if (n.length() > 30) errors.put("name", "게시판 이름은 30자 이하로 입력하세요.");
         if (listSize == null || !LIST_SIZES.contains(listSize)) errors.put("listSize", "목록 수를 선택하세요.");

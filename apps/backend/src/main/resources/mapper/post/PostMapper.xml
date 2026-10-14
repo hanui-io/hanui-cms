@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="post">
+
+    <!-- 목록용 — 본문은 읽지 않고 비교 결과만 (본문 1M자 × 행 수를 옮기지 않게) -->
+    <sql id="summary">
+        p.id, p.board_key, p.status, p.version, p.created_at, p.updated_at, p.updated_by,
+        p.draft_title, p.draft_category, p.draft_pinned, p.pub_title, p.pub_category, p.pub_pinned, p.published_at,
+        (p.draft_compare IS DISTINCT FROM p.pub_compare) AS body_changed,
+        (p.draft_attachments IS DISTINCT FROM p.pub_attachments) AS attachments_changed,
+        (COALESCE(jsonb_array_length(p.pub_attachments), 0) &gt; 0) AS pub_has_attachment
+    </sql>
+
+    <!-- 한 건 — 본문·첨부까지 -->
+    <sql id="columns">
+        <include refid="summary"/>,
+        p.draft_body, p.draft_compare, p.draft_attachments::text AS draft_attachments_json,
+        p.pub_body, p.pub_compare, p.pub_attachments::text AS pub_attachments_json
+    </sql>
+
+    <select id="selectById" parameterType="long" resultType="io.hanui.cms.post.service.PostVO">
+        SELECT <include refid="columns"/> FROM posts p WHERE p.id = #{id}
+    </select>
+
+    <insert id="insertPost" parameterType="io.hanui.cms.post.service.PostVO" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO posts (board_key, updated_by, draft_title, draft_category, draft_pinned, draft_body, draft_compare, draft_attachments)
+        VALUES (#{boardKey}, #{updatedBy}, #{draftTitle}, #{draftCategory}, #{draftPinned}, #{draftBody}, #{draftCompare},
+                CAST(#{draftAttachmentsJson} AS jsonb))
+    </insert>
+
+    <!-- 쓰기는 모두 받은 version일 때만 (낙관적 잠금) — 0행이면 409 version-conflict -->
+    <update id="updateDraft" parameterType="io.hanui.cms.post.service.PostVO">
+        UPDATE posts
+           SET draft_title = #{draftTitle}, draft_category = #{draftCategory}, draft_pinned = #{draftPinned},
+               draft_body = #{draftBody}, draft_compare = #{draftCompare}, draft_attachments = CAST(#{draftAttachmentsJson} AS jsonb),
+               version = version + 1, updated_at = now(), updated_by = #{updatedBy}
+         WHERE id = #{id} AND version = #{version} AND status &lt;&gt; 'trashed'
+    </update>
+
+    <!-- 게시: 편집본 → 공개본, 게시일은 처음 게시한 시각 그대로 -->
+    <update id="publish" parameterType="map">
+        UPDATE posts
+           SET pub_title = draft_title, pub_category = draft_category, pub_pinned = draft_pinned,
+               pub_body = draft_body, pub_compare = draft_compare, pub_attachments = draft_attachments,
+               published_at = COALESCE(published_at, now()), status = 'published',
+               version = version + 1, updated_at = now(), updated_by = #{updatedBy}
+         WHERE id = #{id} AND version = #{version} AND status &lt;&gt; 'trashed'
+    </update>
+
+    <update id="updateStatus" parameterType="map">
+        UPDATE posts SET status = #{status}, version = version + 1, updated_at = now(), updated_by = #{updatedBy}
+         WHERE id = #{id} AND version = #{version} AND status = #{from}
+    </update>
+
+    <!-- 관리자 목록 (편집본, 최근 수정 순). q는 제목 부분 일치·대소문자 구분 -->
+    <sql id="adminWhere">
+        <where>
+            <if test="board != null">p.board_key = #{board}</if>
+            <choose>
+                <when test="status != null">AND p.status = #{status}</when>
+                <otherwise>AND p.status &lt;&gt; 'trashed'</otherwise>
+            </choose>
+            <if test="q != null">AND strpos(p.draft_title, #{q}) &gt; 0</if>
+        </where>
+    </sql>
+
+    <select id="countAdmin" parameterType="map" resultType="long">
+        SELECT count(*) FROM posts p <include refid="adminWhere"/>
+    </select>
+
+    <select id="selectAdmin" parameterType="map" resultType="io.hanui.cms.post.service.PostVO">
+        SELECT <include refid="summary"/> FROM posts p <include refid="adminWhere"/>
+         ORDER BY p.updated_at DESC, p.id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectRecent" resultType="io.hanui.cms.post.service.PostVO">
+        SELECT <include refid="summary"/>, b.name AS board_name
+          FROM posts p JOIN boards b ON b.key = p.board_key
+         WHERE p.status &lt;&gt; 'trashed'
+         ORDER BY p.updated_at DESC, p.id DESC LIMIT 5
+    </select>
+
+    <!-- 공개 목록 (공개본, 게시일 최신 순) -->
+    <sql id="publicWhere">
+        WHERE p.board_key = #{board} AND p.status = 'published'
+        <if test="q != null">AND strpos(p.pub_title, #{q}) &gt; 0</if>
+        <if test="category != null">AND p.pub_category = #{category}</if>
+    </sql>
+
+    <select id="countPublic" parameterType="map" resultType="long">
+        SELECT count(*) FROM posts p <include refid="publicWhere"/>
+    </select>
+
+    <select id="selectPublic" parameterType="map" resultType="io.hanui.cms.post.service.PostVO">
+        SELECT <include refid="summary"/> FROM posts p <include refid="publicWhere"/>
+         ORDER BY p.published_at DESC, p.id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="selectPinnedPublic" parameterType="string" resultType="io.hanui.cms.post.service.PostVO">
+        SELECT <include refid="summary"/> FROM posts p
+         WHERE p.board_key = #{board} AND p.status = 'published' AND p.pub_pinned
+         ORDER BY p.published_at DESC, p.id DESC
+    </select>
+
+    <select id="selectPublicOne" parameterType="map" resultType="io.hanui.cms.post.service.PostVO">
+        SELECT <include refid="columns"/> FROM posts p
+         WHERE p.id = #{id} AND p.board_key = #{board} AND p.status = 'published'
+    </select>
+
+</mapper>

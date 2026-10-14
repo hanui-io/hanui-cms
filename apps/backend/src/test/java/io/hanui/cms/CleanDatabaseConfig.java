@@ -8,6 +8,10 @@ import org.springframework.context.annotation.Bean;
 @TestConfiguration
 public class CleanDatabaseConfig {
 
+    static {
+        RulesHelperForTests.ensureStarted(); // 게시글 등 본문 정리·검사에 필요
+    }
+
     @Bean
     public FlywayMigrationStrategy cleanThenMigrate() {
         return flyway -> {

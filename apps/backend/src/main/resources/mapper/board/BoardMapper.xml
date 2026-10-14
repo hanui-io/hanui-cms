@@ -2,9 +2,10 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="board">
 
-    <!-- postCount: 휴지통이 아닌 게시글 수 — 게시글 테이블은 다음 단계(V6)에서 생기며 그때 이 칸을 바꾼다 -->
+    <!-- postCount: 휴지통이 아닌 게시글 수 (mock withCount와 같음) -->
     <sql id="columns">
-        b.key, b.name, b.list_size, b.categories::text AS categories_json, b.created_at, 0 AS post_count
+        b.key, b.name, b.list_size, b.categories::text AS categories_json, b.created_at,
+        (SELECT count(*) FROM posts p WHERE p.board_key = b.key AND p.status &lt;&gt; 'trashed') AS post_count
     </sql>
 
     <select id="selectAll" resultType="io.hanui.cms.board.service.BoardVO">
