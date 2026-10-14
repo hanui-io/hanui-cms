@@ -1,6 +1,11 @@
 # 테스트는 따로 만든 로컬 DB(hanui_cms_test)를 쓴다 — 개발 데이터와 섞이지 않게
 hanui:
   dev-accounts: true
+  # 테스트 파일 저장소 (개발 데이터와 섞이지 않게)
+  data-dir: target/test-data
+  # 테스트는 한 IP(127.0.0.1)에서 로그인을 아주 많이 한다 — IP 제한 자체는 별도로 시험하지 않는다
+  login:
+    ip-max-attempts: 100000
 server:
   tomcat:
     accesslog:

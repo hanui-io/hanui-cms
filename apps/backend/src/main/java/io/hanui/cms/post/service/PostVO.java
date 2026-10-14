@@ -19,6 +19,8 @@ public class PostVO {
     private String draftBody;
     private String draftCompare;
     private String draftAttachmentsJson;
+    /** 본문이 쓰는 파일 id(JSON) — 공개 파일 판정·사이트 이미지 */
+    private String draftFileRefsJson;
     private String pubTitle;
     private String pubCategory;
     private Boolean pubPinned;
@@ -57,6 +59,8 @@ public class PostVO {
     public void setDraftBody(String draftBody) { this.draftBody = draftBody; }
     public String getDraftCompare() { return draftCompare; }
     public void setDraftCompare(String draftCompare) { this.draftCompare = draftCompare; }
+    public String getDraftFileRefsJson() { return draftFileRefsJson; }
+    public void setDraftFileRefsJson(String draftFileRefsJson) { this.draftFileRefsJson = draftFileRefsJson; }
     public String getDraftAttachmentsJson() { return draftAttachmentsJson; }
     public void setDraftAttachmentsJson(String draftAttachmentsJson) { this.draftAttachmentsJson = draftAttachmentsJson; }
     public String getPubTitle() { return pubTitle; }

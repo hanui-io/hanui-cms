@@ -1,0 +1,204 @@
+{
+  "about": "입력 → 결과 정답 예제. packages/api/src/fixtures.test.ts가 만든다(UPDATE_FIXTURES=1). 직접 고치지 않는다.",
+  "cases": [
+    {
+      "type": "check",
+      "name": "이미지",
+      "file": "사진.PNG",
+      "size": 1000,
+      "result": null
+    },
+    {
+      "type": "check",
+      "name": "문서",
+      "file": "신청서.hwp",
+      "size": 1000,
+      "result": null
+    },
+    {
+      "type": "check",
+      "name": "HWPX·DOCX·XLSX·PDF·JPEG·WEBP·GIF",
+      "file": "a.hwpx",
+      "size": 1,
+      "result": null
+    },
+    {
+      "type": "check",
+      "name": "docx",
+      "file": "a.docx",
+      "size": 1,
+      "result": null
+    },
+    {
+      "type": "check",
+      "name": "jpeg",
+      "file": "a.jpeg",
+      "size": 1,
+      "result": null
+    },
+    {
+      "type": "check",
+      "name": "허용 안 함(exe)",
+      "file": "virus.exe",
+      "size": 1000,
+      "result": "등록할 수 없는 파일 형식입니다. png, jpg, jpeg, webp, gif, pdf, hwp, hwpx, docx, xlsx 형식만 등록할 수 있습니다."
+    },
+    {
+      "type": "check",
+      "name": "확장자 없음",
+      "file": "README",
+      "size": 1000,
+      "result": "등록할 수 없는 파일 형식입니다. png, jpg, jpeg, webp, gif, pdf, hwp, hwpx, docx, xlsx 형식만 등록할 수 있습니다."
+    },
+    {
+      "type": "check",
+      "name": "점으로 시작",
+      "file": ".png",
+      "size": 1000,
+      "result": "등록할 수 없는 파일 형식입니다. png, jpg, jpeg, webp, gif, pdf, hwp, hwpx, docx, xlsx 형식만 등록할 수 있습니다."
+    },
+    {
+      "type": "check",
+      "name": "빈 파일",
+      "file": "a.pdf",
+      "size": 0,
+      "result": "빈 파일은 등록할 수 없습니다."
+    },
+    {
+      "type": "check",
+      "name": "20MB 딱",
+      "file": "a.pdf",
+      "size": 20971520,
+      "result": null
+    },
+    {
+      "type": "check",
+      "name": "20MB 넘음",
+      "file": "a.pdf",
+      "size": 20971521,
+      "result": "파일 하나는 20MB 이하만 등록할 수 있습니다."
+    },
+    {
+      "type": "check",
+      "name": "이미지만 허용인데 문서",
+      "file": "a.pdf",
+      "size": 10,
+      "kinds": [
+        "image"
+      ],
+      "result": "등록할 수 없는 파일 형식입니다. png, jpg, jpeg, webp, gif 형식만 등록할 수 있습니다."
+    },
+    {
+      "type": "check",
+      "name": "이중 확장자",
+      "file": "a.pdf.exe",
+      "size": 10,
+      "result": "등록할 수 없는 파일 형식입니다. png, jpg, jpeg, webp, gif, pdf, hwp, hwpx, docx, xlsx 형식만 등록할 수 있습니다."
+    },
+    {
+      "type": "check",
+      "name": "svg는 안 됨",
+      "file": "a.svg",
+      "size": 10,
+      "result": "등록할 수 없는 파일 형식입니다. png, jpg, jpeg, webp, gif, pdf, hwp, hwpx, docx, xlsx 형식만 등록할 수 있습니다."
+    },
+    {
+      "type": "signature",
+      "name": "PNG",
+      "file": "a.png",
+      "head": "89504e470d0a1a0a0000000d49484452",
+      "result": null
+    },
+    {
+      "type": "signature",
+      "name": "PNG 아님",
+      "file": "a.png",
+      "head": "3c68746d6c3e3c7363726970743e78",
+      "result": "파일 내용이 PNG 형식이 아닙니다. 확장자만 바꾼 파일은 올릴 수 없습니다."
+    },
+    {
+      "type": "signature",
+      "name": "JPG",
+      "file": "a.jpg",
+      "head": "ffd8ffe000104a464946000101000001",
+      "result": null
+    },
+    {
+      "type": "signature",
+      "name": "JPEG 확장자",
+      "file": "a.jpeg",
+      "head": "ffd8ffe1000000000000000000000000",
+      "result": null
+    },
+    {
+      "type": "signature",
+      "name": "WEBP",
+      "file": "a.webp",
+      "head": "52494646000000005745425056503820",
+      "result": null
+    },
+    {
+      "type": "signature",
+      "name": "GIF89a",
+      "file": "a.gif",
+      "head": "47494638396101000100000000000000",
+      "result": null
+    },
+    {
+      "type": "signature",
+      "name": "GIF 아님",
+      "file": "a.gif",
+      "head": "47494639306130303030303030303030",
+      "result": "파일 내용이 GIF 형식이 아닙니다. 확장자만 바꾼 파일은 올릴 수 없습니다."
+    },
+    {
+      "type": "signature",
+      "name": "PDF",
+      "file": "a.pdf",
+      "head": "255044462d312e370a25e2e3cfd30a312030",
+      "result": null
+    },
+    {
+      "type": "signature",
+      "name": "HWP(OLE)",
+      "file": "a.hwp",
+      "head": "d0cf11e0a1b11ae10000000000000000",
+      "result": null
+    },
+    {
+      "type": "signature",
+      "name": "ZIP 계열(hwpx)",
+      "file": "a.hwpx",
+      "head": "504b0304140000000800000000000000",
+      "result": null
+    },
+    {
+      "type": "signature",
+      "name": "docx인데 PDF 내용",
+      "file": "a.docx",
+      "head": "255044462d312e372030303030303030",
+      "result": "파일 내용이 DOCX 형식이 아닙니다. 확장자만 바꾼 파일은 올릴 수 없습니다."
+    },
+    {
+      "type": "signature",
+      "name": "실행 파일을 pdf로",
+      "file": "a.pdf",
+      "head": "4d5a9000030000000400000000000000",
+      "result": "파일 내용이 PDF 형식이 아닙니다. 확장자만 바꾼 파일은 올릴 수 없습니다."
+    },
+    {
+      "type": "signature",
+      "name": "모르는 확장자",
+      "file": "a.exe",
+      "head": "4d5a9000030000000400000000000000",
+      "result": "등록할 수 없는 파일 형식입니다."
+    },
+    {
+      "type": "signature",
+      "name": "짧은 파일",
+      "file": "a.png",
+      "head": "8950",
+      "result": "파일 내용이 PNG 형식이 아닙니다. 확장자만 바꾼 파일은 올릴 수 없습니다."
+    }
+  ]
+}

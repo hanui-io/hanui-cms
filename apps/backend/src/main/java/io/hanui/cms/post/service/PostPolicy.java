@@ -14,6 +14,8 @@ public final class PostPolicy {
     public static final int BODY_MAX = 1_048_576;
     public static final int ATTACHMENTS_MAX = 10;
     public static final int QUERY_MAX = 100;
+    /** 본문 한 개가 쓰는 파일(img src·a href) 수 상한 */
+    public static final int FILE_REFS_MAX = 500;
     public static final List<String> STATUSES = List.of("draft", "published", "unpublished", "trashed");
 
     private PostPolicy() {}

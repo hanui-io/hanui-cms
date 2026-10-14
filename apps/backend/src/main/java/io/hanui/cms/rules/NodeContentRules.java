@@ -43,7 +43,12 @@ public class NodeContentRules implements ContentRules, HealthIndicator {
 
     @Override
     public Sanitized sanitize(String html, String style, Set<String> existingFileIds) {
-        return call("sanitize", Map.of("html", html, "style", style, "existingFileIds", existingFileIds), Sanitized.class);
+        Sanitized result = call("sanitize", Map.of("html", html, "style", style, "existingFileIds", existingFileIds), Sanitized.class);
+        if (result.html() == null || result.compareKey() == null || result.fileRefs() == null) {
+            log.error("본문 규칙 도우미 응답에 칸이 빠졌습니다 — 도우미와 백엔드 버전이 맞는지 확인하세요 (packages/api/src/rules)");
+            throw unavailable();
+        }
+        return result;
     }
 
     @Override

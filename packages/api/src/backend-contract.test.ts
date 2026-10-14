@@ -57,6 +57,11 @@ const IMPLEMENTED = [
   'GET /api/admin/posts/{id}/preview',
   'GET /api/public/boards/{board}/posts',
   'GET /api/public/boards/{board}/posts/{id}',
+  'POST /api/admin/files',
+  'GET /api/admin/files',
+  'PUT /api/admin/files/{fileId}',
+  'GET /api/admin/site-images',
+  'POST /api/admin/files/import',
   'DELETE /api/admin/audit',
 ];
 
@@ -267,6 +272,44 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
     const trashed = await admin.send('POST', `/api/admin/posts/${id}/trash`, { version: published.data.version });
     validate(schema('AdminPost'), trashed.data);
     expect((await fetch(`${BASE}/api/public/boards/notices/posts/${id}`)).status).toBe(404);
+  });
+
+  it('파일 — 올리기·정보·첨부한 글 게시 뒤 공개 내려받기·이미지 바꾸기·사이트 이미지·가져오기 거부', async () => {
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const csrf = () => decodeURIComponent(admin.jar.get('XSRF-TOKEN') ?? '');
+    const cookie = () => [...admin.jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+    const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex');
+    const form = (name: string, data: Buffer) => {
+      const f = new FormData();
+      f.append('file', new Blob([new Uint8Array(data)]), name);
+      return f;
+    };
+    await admin.send('GET', '/api/admin/auth/csrf'); // 로그인하면 토큰이 새로 바뀐다 — multipart는 직접 보내므로 먼저 받는다
+    const up = await fetch(`${BASE}/api/admin/files`, { method: 'POST', headers: { Cookie: cookie(), 'X-XSRF-TOKEN': csrf() }, body: form('계약.png', PNG) });
+    expect(up.status).toBe(201);
+    const file = await up.json();
+    validate(schema('Attachment'), file);
+    const bad = await fetch(`${BASE}/api/admin/files`, { method: 'POST', headers: { Cookie: cookie(), 'X-XSRF-TOKEN': csrf() }, body: form('a.exe', PNG) });
+    expect(bad.status).toBe(400);
+    errorBody(await bad.json());
+    for (const a of (await admin.send('GET', `/api/admin/files?ids=${file.id},nope`)).data) validate(schema('Attachment'), a);
+    expect((await fetch(`${BASE}${file.url}`)).status).toBe(404); // 아직 아무 글도 쓰지 않음
+    const post = await admin.send('POST', '/api/admin/posts', { boardKey: 'notices', title: '파일 계약', pinned: false, bodyHtml: `<p><img src="${file.url}" alt="계약 이미지"></p>`, attachments: [{ id: file.id }] });
+    expect(post.status).toBe(201);
+    expect((await admin.send('POST', `/api/admin/posts/${post.data.id}/publish`, { version: post.data.version })).status).toBe(200);
+    const open = await fetch(`${BASE}${file.url}`);
+    expect(open.status).toBe(200);
+    expect(open.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(open.headers.get('content-type')).toBe('image/png');
+    const images = await admin.send('GET', '/api/admin/site-images');
+    for (const i of images.data) validate(schema('SiteImage'), i);
+    const replaced = await fetch(`${BASE}/api/admin/files/${file.id}`, { method: 'PUT', headers: { Cookie: cookie(), 'X-XSRF-TOKEN': csrf() }, body: form('새.png', PNG) });
+    expect(replaced.status).toBe(200);
+    validate(schema('Attachment'), await replaced.json());
+    const imported = await admin.send('POST', '/api/admin/files/import', { url: 'https://127.0.0.1/a.png' });
+    expect(imported.status).toBe(400);
+    errorBody(imported.data);
   });
 
   it('로그인 잠김 — 429 login-locked + Retry-After', async () => {

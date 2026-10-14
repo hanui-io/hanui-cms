@@ -57,8 +57,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
 
     static final int LOGIN_MAX_FAILURES = 5;
     static final int LOCK_MINUTES = 10;
-    /** IP 하나에서 10분 동안 허용하는 로그인 시도 수 (성공·실패 모두, 진행 중 포함) */
-    static final int IP_MAX_ATTEMPTS = 60;
+    /** IP 하나에서 10분 동안 허용하는 로그인 시도 수 (성공·실패 모두, 진행 중 포함) — hanui.login.ip-max-attempts(기본 60) */
+    private final int ipMaxAttempts;
     /** 로그인 입력 최대 길이 — 넘으면 DB를 건드리지 않고 실패 (보안 검토 L5) */
     static final int USERNAME_INPUT_MAX = 20;
     static final int PASSWORD_INPUT_MAX = 128;
@@ -91,7 +91,9 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
                               @Value("${hanui.data-dir:./data}") String dataDir,
                               @Value("${server.servlet.session.cookie.secure:true}") boolean cookieSecure,
                               @Value("${hanui.dormant-days:90}") int dormantDays,
-                              SiteService siteService, AuditService auditService, PlatformTransactionManager transactionManager) {
+                              SiteService siteService, AuditService auditService, PlatformTransactionManager transactionManager,
+                              @Value("${hanui.login.ip-max-attempts:60}") int ipMaxAttempts) {
+        this.ipMaxAttempts = ipMaxAttempts;
         this.accountDAO = accountDAO;
         this.passwordEncoder = passwordEncoder;
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -264,7 +266,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         synchronized (list) {
             Instant cutoff = Instant.now().minus(Duration.ofMinutes(LOCK_MINUTES));
             while (!list.isEmpty() && list.peekFirst().isBefore(cutoff)) list.pollFirst();
-            if (list.size() >= IP_MAX_ATTEMPTS) wait = Math.max(1, Duration.between(cutoff, list.peekFirst()).toSeconds());
+            if (list.size() >= ipMaxAttempts) wait = Math.max(1, Duration.between(cutoff, list.peekFirst()).toSeconds());
             else list.addLast(Instant.now());
         }
         if (wait > 0) {

@@ -18,7 +18,9 @@ server:
   servlet:
     encoding:
       charset: UTF-8
-      force: true
+      # 요청만 UTF-8로 강제 — 응답까지 강제하면 파일(PDF·이미지) 응답에도 charset이 붙는다
+      force-request: true
+      force-response: false
     # 관리자 세션 (계약 securitySchemes HANUI_SESSION) — 운영(HTTPS)은 HANUI_COOKIE_SECURE=true
     session:
       timeout: ${HANUI_SESSION_TIMEOUT:30m}

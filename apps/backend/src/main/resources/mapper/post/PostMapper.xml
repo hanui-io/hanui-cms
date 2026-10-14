@@ -23,9 +23,9 @@
     </select>
 
     <insert id="insertPost" parameterType="io.hanui.cms.post.service.PostVO" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-        INSERT INTO posts (board_key, updated_by, draft_title, draft_category, draft_pinned, draft_body, draft_compare, draft_attachments)
+        INSERT INTO posts (board_key, updated_by, draft_title, draft_category, draft_pinned, draft_body, draft_compare, draft_attachments, draft_file_refs)
         VALUES (#{boardKey}, #{updatedBy}, #{draftTitle}, #{draftCategory}, #{draftPinned}, #{draftBody}, #{draftCompare},
-                CAST(#{draftAttachmentsJson} AS jsonb))
+                CAST(#{draftAttachmentsJson} AS jsonb), CAST(#{draftFileRefsJson} AS jsonb))
     </insert>
 
     <!-- 쓰기는 모두 받은 version일 때만 (낙관적 잠금) — 0행이면 409 version-conflict -->
@@ -33,6 +33,7 @@
         UPDATE posts
            SET draft_title = #{draftTitle}, draft_category = #{draftCategory}, draft_pinned = #{draftPinned},
                draft_body = #{draftBody}, draft_compare = #{draftCompare}, draft_attachments = CAST(#{draftAttachmentsJson} AS jsonb),
+               draft_file_refs = CAST(#{draftFileRefsJson} AS jsonb),
                version = version + 1, updated_at = now(), updated_by = #{updatedBy}
          WHERE id = #{id} AND version = #{version} AND status &lt;&gt; 'trashed'
     </update>
@@ -41,7 +42,7 @@
     <update id="publish" parameterType="map">
         UPDATE posts
            SET pub_title = draft_title, pub_category = draft_category, pub_pinned = draft_pinned,
-               pub_body = draft_body, pub_compare = draft_compare, pub_attachments = draft_attachments,
+               pub_body = draft_body, pub_compare = draft_compare, pub_attachments = draft_attachments, pub_file_refs = draft_file_refs,
                published_at = COALESCE(published_at, now()), status = 'published',
                version = version + 1, updated_at = now(), updated_by = #{updatedBy}
          WHERE id = #{id} AND version = #{version} AND status &lt;&gt; 'trashed'

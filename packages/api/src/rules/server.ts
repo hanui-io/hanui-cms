@@ -6,7 +6,7 @@
  * 환경 변수: HANUI_RULES_HOST, HANUI_RULES_PORT, HANUI_RULES_TOKEN(있으면 X-Rules-Token 헤더가 같아야 한다 —
  *   127.0.0.1 밖에 열 때는 반드시 지정, 없으면 켜지 않는다), HANUI_RULES_WORKERS(일꾼 수, 기본 CPU 수·최대 4)
  *
- * POST /sanitize {html, style, existingFileIds} → {html, compareKey, empty}
+ * POST /sanitize {html, style, existingFileIds} → {html, compareKey, empty, fileRefs}  (fileRefs: 본문 img src·a href의 /files/{id})
  * POST /check {html, uploadedFileIds} → {issues, blocking, empty}
  *   입력이 규칙상 처리할 수 없는 모양(너무 깊은 겹침 등)이면 422 {message} — 백엔드는 400(본문 입력 오류)으로 바꾼다.
  *   한 작업이 시간 제한(기본 8초)을 넘으면 그 일꾼을 끄고 새로 띄운다(503) — 한 요청이 다른 요청을 막지 않게.

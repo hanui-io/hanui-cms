@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="file">
+
+    <select id="selectById" parameterType="string" resultType="io.hanui.cms.file.service.FileVO">
+        SELECT id, name, size, mime_type, created_at, created_by, updated_at FROM files WHERE id = #{id}
+    </select>
+
+    <select id="selectByIds" parameterType="list" resultType="io.hanui.cms.file.service.FileVO">
+        SELECT id, name, size, mime_type, created_at, created_by, updated_at FROM files
+         WHERE id IN <foreach collection="list" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <insert id="insertFile" parameterType="io.hanui.cms.file.service.FileVO">
+        INSERT INTO files (id, name, size, mime_type, created_by) VALUES (#{id}, #{name}, #{size}, #{mimeType}, #{createdBy})
+    </insert>
+
+    <update id="replaceFile" parameterType="io.hanui.cms.file.service.FileVO">
+        UPDATE files SET name = #{name}, size = #{size}, mime_type = #{mimeType}, updated_at = now() WHERE id = #{id}
+    </update>
+
+    <!-- 방문자에게 열리는 파일: 로고 또는 게시 중인 게시글의 공개본(첨부·본문 참조). 페이지·본문 CSS는 각 단계에서 더한다 -->
+    <select id="isPublic" parameterType="string" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM site_settings WHERE logo_file_id = #{id})
+            OR EXISTS (SELECT 1 FROM posts
+                        WHERE status = 'published'
+                          AND (pub_attachments @&gt; jsonb_build_array(#{id}::text) OR pub_file_refs @&gt; jsonb_build_array(#{id}::text)))
+    </select>
+
+    <!-- 사이트 이미지 쓰는 곳: 휴지통이 아닌 게시글의 편집본·공개본 본문 -->
+    <select id="selectPostRefs" resultType="io.hanui.cms.file.service.FileUseVO">
+        SELECT r.file_id, p.id AS owner_id, p.draft_title AS label
+          FROM posts p,
+               LATERAL (SELECT jsonb_array_elements_text(p.draft_file_refs) AS file_id
+                        UNION SELECT jsonb_array_elements_text(COALESCE(p.pub_file_refs, '[]'::jsonb))) r
+         WHERE p.status &lt;&gt; 'trashed'
+    </select>
+
+    <select id="selectLogoId" resultType="string">
+        SELECT logo_file_id FROM site_settings WHERE id = 1
+    </select>
+
+    <select id="selectImportDomains" resultType="string">
+        SELECT image_import_domains::text FROM site_settings WHERE id = 1
+    </select>
+
+</mapper>

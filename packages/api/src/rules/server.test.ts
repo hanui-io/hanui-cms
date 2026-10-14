@@ -53,6 +53,14 @@ describe('본문 규칙 도우미', () => {
     }
   });
 
+  it('본문이 쓰는 파일 id는 img src·a href의 상대 주소만', async () => {
+    const r = await post('/sanitize', {
+      html: '<p><img src="/files/up-1" alt="a"><a href="/files/up-2">첨부</a><a href="https://x.go.kr/files/up-3">밖</a> /files/up-4 <img src="/files/up-1" alt="b"></p>',
+      style: 'strict',
+    });
+    expect(r.data.fileRefs).toEqual(['up-1', 'up-2']);
+  });
+
   it('비교 키는 공백 차이를 무시하고, 빈 본문을 알려 준다', async () => {
     const a = await post('/sanitize', { html: '<p>가</p>\n\n  <p>나</p>', style: 'strict' });
     const b = await post('/sanitize', { html: '<p>가</p><p>나</p>', style: 'strict' });

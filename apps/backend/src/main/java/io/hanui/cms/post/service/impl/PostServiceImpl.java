@@ -176,12 +176,19 @@ public class PostServiceImpl extends EgovAbstractServiceImpl implements PostServ
         }
         if (!errors.isEmpty()) throw ApiException.invalid(errors);
         ContentRules.Sanitized clean = rules.sanitize(body, siteService.getContentStyle(), files.existing(fileRefs(body)));
+        if (clean.fileRefs().size() > PostPolicy.FILE_REFS_MAX) {
+            throw ApiException.invalid(Map.of("body", "본문에 넣은 파일(이미지·링크)은 " + PostPolicy.FILE_REFS_MAX + "개까지입니다."));
+        }
         // 정리하면 늘 수 있다(& → &amp;) — 저장하는 본문도 1M자 이하 (독립 검토)
         if (clean.html().length() > PostPolicy.BODY_MAX) throw ApiException.invalid(Map.of("body", "본문은 1MB 이하로 입력하세요. (정리 후 길이 기준)"));
-        return new Content(title, category, Boolean.TRUE.equals(in.pinned()), clean.html(), clean.compareKey(), attachmentIds);
+        // 본문이 쓰는 파일은 실제로 있는 것만 저장한다 — 공개 판정·사이트 이미지 목록에 쓰인다
+        Set<String> existingRefs = files.existing(clean.fileRefs());
+        List<String> refs = clean.fileRefs().stream().filter(existingRefs::contains).toList();
+        return new Content(title, category, Boolean.TRUE.equals(in.pinned()), clean.html(), clean.compareKey(), attachmentIds, refs);
     }
 
-    private record Content(String title, String category, boolean pinned, String body, String compareKey, List<String> attachmentIds) {
+    private record Content(String title, String category, boolean pinned, String body, String compareKey, List<String> attachmentIds,
+                           List<String> fileRefs) {
         void apply(PostVO p, ObjectMapper json) {
             p.setDraftTitle(title);
             p.setDraftCategory(category);
@@ -190,6 +197,7 @@ public class PostServiceImpl extends EgovAbstractServiceImpl implements PostServ
             p.setDraftCompare(compareKey);
             try {
                 p.setDraftAttachmentsJson(json.writeValueAsString(attachmentIds));
+                p.setDraftFileRefsJson(json.writeValueAsString(fileRefs));
             } catch (JsonProcessingException e) {
                 throw new IllegalStateException(e);
             }

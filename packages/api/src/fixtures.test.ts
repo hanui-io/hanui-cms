@@ -11,6 +11,7 @@ import { relativeFileUrls, sanitizeHtml, type StyleMode } from './html-policy';
 import { checkContent } from './content-check';
 import { convertSiteCss } from './site-css';
 import { normalizeBoardInput, validateBoardInput } from './board-validation';
+import { checkFile, checkSignature, type FileKind } from './file-policy';
 
 const DIR = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const UPDATE = process.env.UPDATE_FIXTURES === '1';
@@ -84,6 +85,10 @@ const compute = () => ({
     const input = normalizeBoardInput(c.body);
     return { ...c, input, createErrors: validateBoardInput(input), updateErrors: validateBoardInput(input, { checkKey: false }) };
   }),
+  'file-policy': [
+    ...FILE_CHECK.map((c) => ({ type: 'check', ...c, result: checkFile(c.file, c.size, c.kinds) })),
+    ...SIGNATURE.map((c) => ({ type: 'signature', ...c, result: checkSignature(c.file, new Uint8Array(Buffer.from(c.head, 'hex'))) })),
+  ],
   'site-css': CSS.map((c) => {
     const r = convertSiteCss(c.sources, { remBase: c.remBase, textBase: c.textBase, wrapper: c.wrapper, assetUrl: (n) => ASSETS[n] ?? null });
     return { ...c, assets: ASSETS, output: { css: r.css, rules: r.rules, rem: r.rem, images: r.images, missingImages: r.missingImages, removed: r.removed, classes: r.classes } };
@@ -106,6 +111,42 @@ const BOARD: { name: string; body: Record<string, unknown> }[] = [
   { name: '분류 21자', body: { key: 'ok', name: '가', listSize: 10, categories: ['가'.repeat(21)] } },
   { name: '분류 중복(공백 정리 뒤)', body: { key: 'ok', name: '가', listSize: 10, categories: ['일반', ' 일반 '] } },
   { name: '분류 51개', body: { key: 'ok', name: '가', listSize: 10, categories: Array.from({ length: 51 }, (_, i) => `분류${i}`) } },
+];
+
+// ---- 업로드 파일 (file-policy) — 이름·크기·허용 종류 → 안내 문구, 이름·머리 바이트 → 안내 문구 (실제 백엔드 FilePolicy와 비교)
+const MB = 1024 * 1024;
+const FILE_CHECK: { name: string; file: string; size: number; kinds?: FileKind[] }[] = [
+  { name: '이미지', file: '사진.PNG', size: 1000 },
+  { name: '문서', file: '신청서.hwp', size: 1000 },
+  { name: 'HWPX·DOCX·XLSX·PDF·JPEG·WEBP·GIF', file: 'a.hwpx', size: 1 },
+  { name: 'docx', file: 'a.docx', size: 1 },
+  { name: 'jpeg', file: 'a.jpeg', size: 1 },
+  { name: '허용 안 함(exe)', file: 'virus.exe', size: 1000 },
+  { name: '확장자 없음', file: 'README', size: 1000 },
+  { name: '점으로 시작', file: '.png', size: 1000 },
+  { name: '빈 파일', file: 'a.pdf', size: 0 },
+  { name: '20MB 딱', file: 'a.pdf', size: 20 * MB },
+  { name: '20MB 넘음', file: 'a.pdf', size: 20 * MB + 1 },
+  { name: '이미지만 허용인데 문서', file: 'a.pdf', size: 10, kinds: ['image'] },
+  { name: '이중 확장자', file: 'a.pdf.exe', size: 10 },
+  { name: 'svg는 안 됨', file: 'a.svg', size: 10 },
+];
+const hex = (s: string) => Array.from(Buffer.from(s, 'latin1')).map((b) => b.toString(16).padStart(2, '0')).join('');
+const SIGNATURE: { name: string; file: string; head: string }[] = [
+  { name: 'PNG', file: 'a.png', head: '89504e470d0a1a0a0000000d49484452' },
+  { name: 'PNG 아님', file: 'a.png', head: hex('<html><script>x') },
+  { name: 'JPG', file: 'a.jpg', head: 'ffd8ffe000104a464946000101000001' },
+  { name: 'JPEG 확장자', file: 'a.jpeg', head: 'ffd8ffe1000000000000000000000000' },
+  { name: 'WEBP', file: 'a.webp', head: hex('RIFF\x00\x00\x00\x00WEBPVP8 ') },
+  { name: 'GIF89a', file: 'a.gif', head: hex('GIF89a\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00') },
+  { name: 'GIF 아님', file: 'a.gif', head: hex('GIF90a0000000000') },
+  { name: 'PDF', file: 'a.pdf', head: hex('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0') },
+  { name: 'HWP(OLE)', file: 'a.hwp', head: 'd0cf11e0a1b11ae10000000000000000' },
+  { name: 'ZIP 계열(hwpx)', file: 'a.hwpx', head: '504b0304140000000800000000000000' },
+  { name: 'docx인데 PDF 내용', file: 'a.docx', head: hex('%PDF-1.7 0000000') },
+  { name: '실행 파일을 pdf로', file: 'a.pdf', head: '4d5a9000030000000400000000000000' },
+  { name: '모르는 확장자', file: 'a.exe', head: '4d5a9000030000000400000000000000' },
+  { name: '짧은 파일', file: 'a.png', head: '8950' },
 ];
 
 describe('정답 예제 (fixtures)', () => {

@@ -41,11 +41,23 @@ const guard = (html: string) => {
   if (nestingDepth(html) > MAX_DEPTH) throw new RuleInputError(`태그가 너무 깊게 겹쳐 있습니다(${MAX_DEPTH}단계까지). 본문 구조를 정리해 주세요.`);
 };
 
+/**
+ * 본문이 쓰는 우리 파일 id — 글자 포함이 아니라 실제 img src·a href의 상대 주소(/files/{id})만 (계약 "파일 공개 판정", mock fileRefs와 같음).
+ * 다른 도메인 주소로 비공개 파일을 공개시키지 못하게 전체 주소는 보지 않는다.
+ */
+export const fileRefsOf = (html: string) => [
+  ...new Set(
+    Array.from(bodyOf(html).querySelectorAll('img[src], a[href]'))
+      .map((el) => (el.getAttribute('src') ?? el.getAttribute('href') ?? '').match(/^\/files\/([\w-]+)$/)?.[1])
+      .filter((x): x is string => !!x)
+  ),
+];
+
 export const sanitizeJob = (html: string, style: StyleMode, existingFileIds: string[]) => {
   guard(html);
   const existing = new Set(existingFileIds);
   const clean = relativeFileUrls(sanitizeHtml(html, parseDoc, { style }).html, (id) => existing.has(id));
-  return { html: clean, compareKey: normalizeBodyForCompare(clean), empty: isEmptyBody(clean) };
+  return { html: clean, compareKey: normalizeBodyForCompare(clean), empty: isEmptyBody(clean), fileRefs: fileRefsOf(clean) };
 };
 
 export const checkJob = (html: string, uploadedFileIds: string[]) => {

@@ -147,6 +147,11 @@
             <version>${mybatis.spring.boot.version}</version>
         </dependency>
         <!-- 크기·시간 제한이 있는 메모리 캐시 (IP 단위 로그인 제한) -->
+        <!-- 외부 이미지 가져오기 — 확인한 주소로만 연결(DNS 고정)할 수 있는 HTTP 클라이언트. 버전은 Spring Boot가 정한다 -->
+        <dependency>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
             <artifactId>caffeine</artifactId>

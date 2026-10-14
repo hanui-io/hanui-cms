@@ -17,7 +17,8 @@ public interface ContentRules {
     CheckResult check(String html, Set<String> uploadedFileIds);
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Sanitized(String html, String compareKey, boolean empty) {}
+    /** fileRefs가 없으면(예전 도우미) NodeContentRules가 503으로 알린다 — 공개 판정이 조용히 깨지지 않게 */
+    record Sanitized(String html, String compareKey, boolean empty, List<String> fileRefs) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Issue(String rule, String severity, String message, List<Integer> path, String snippet) {}

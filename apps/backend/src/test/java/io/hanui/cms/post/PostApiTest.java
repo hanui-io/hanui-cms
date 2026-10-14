@@ -253,7 +253,7 @@ class PostApiTest {
         assertThat(beyond.get("items").size()).isZero();
         assertThat(beyond.get("total").asInt()).isEqualTo(12);
 
-        JsonNode q = body(mvc.perform(get(java.net.URI.create("/api/public/boards/" + board + "/posts?q=" + java.net.URLEncoder.encode("글 1", "UTF-8")))).andReturn());
+        JsonNode q = body(mvc.perform(get(java.net.URI.create("/api/public/boards/" + board + "/posts?q=" + java.net.URLEncoder.encode("글 1", "UTF-8").replace("+", "%20")))).andReturn());
         assertThat(q.get("total").asInt()).isEqualTo(4); // 글 1, 10, 11, 12 — 상단고정 줄 없음
         assertThat(q.get("items").get(0).get("number").asInt()).isEqualTo(4);
         JsonNode cat = body(mvc.perform(get(java.net.URI.create("/api/public/boards/" + board + "/posts?category=" + java.net.URLEncoder.encode("채용", "UTF-8") + "&size=3"))).andReturn());
