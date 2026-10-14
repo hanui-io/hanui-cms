@@ -79,6 +79,8 @@ const withObject = (word: string) => {
 };
 
 const PHONE = /^[0-9][0-9-]{6,18}[0-9]$/;
+/** 템플릿 칸 하나의 최대 길이 */
+export const PAGE_FIELD_MAX = 500;
 const HTTP_URL = /^https?:\/\/[^\s]+$/i;
 
 /**
@@ -98,6 +100,10 @@ export const validatePage = (input: Partial<PageContent>, template: PageTemplate
     const value = (fields[field.key] ?? '').trim();
     if (!value) {
       if (mode === 'publish' && field.required) errors[field.key] = `${withObject(field.label)} 입력하세요.`;
+      continue;
+    }
+    if (value.length > PAGE_FIELD_MAX) {
+      errors[field.key] = `${PAGE_FIELD_MAX}자 이하로 입력하세요.`;
       continue;
     }
     if (field.kind === 'tel' && !PHONE.test(value)) errors[field.key] = '숫자와 하이픈(-)으로 입력하세요. 예: 000-0000-0000';

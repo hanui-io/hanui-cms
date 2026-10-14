@@ -19,12 +19,25 @@
         UPDATE files SET name = #{name}, size = #{size}, mime_type = #{mimeType}, updated_at = now() WHERE id = #{id}
     </update>
 
-    <!-- 방문자에게 열리는 파일: 로고 또는 게시 중인 게시글의 공개본(첨부·본문 참조). 페이지·본문 CSS는 각 단계에서 더한다 -->
+    <!-- 방문자에게 열리는 파일: 로고 또는 게시 중인 게시글·페이지의 공개본(첨부·본문 참조). 본문 CSS는 그 단계에서 더한다 -->
     <select id="isPublic" parameterType="string" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM site_settings WHERE logo_file_id = #{id})
             OR EXISTS (SELECT 1 FROM posts
                         WHERE status = 'published'
                           AND (pub_attachments @&gt; jsonb_build_array(#{id}::text) OR pub_file_refs @&gt; jsonb_build_array(#{id}::text)))
+            OR EXISTS (SELECT 1 FROM pages
+                        WHERE status = 'published'
+                          AND (pub_attachments @&gt; jsonb_build_array(#{id}::text) OR pub_file_refs @&gt; jsonb_build_array(#{id}::text)))
+    </select>
+
+    <!-- 사이트 이미지 쓰는 곳: 휴지통이 아닌 페이지의 편집본·공개본 본문 (이름: "제목 (/주소)") -->
+    <select id="selectPageRefs" resultType="io.hanui.cms.file.service.FileUseVO">
+        SELECT r.file_id, p.id AS owner_id, p.draft_title || ' (/' || p.path || ')' AS label
+          FROM pages p,
+               LATERAL (SELECT jsonb_array_elements_text(p.draft_file_refs) AS file_id
+                        UNION SELECT jsonb_array_elements_text(COALESCE(p.pub_file_refs, '[]'::jsonb))) r
+         WHERE p.status &lt;&gt; 'trashed'
+         ORDER BY p.id
     </select>
 
     <!-- 사이트 이미지 쓰는 곳: 휴지통이 아닌 게시글의 편집본·공개본 본문 -->
@@ -34,6 +47,7 @@
                LATERAL (SELECT jsonb_array_elements_text(p.draft_file_refs) AS file_id
                         UNION SELECT jsonb_array_elements_text(COALESCE(p.pub_file_refs, '[]'::jsonb))) r
          WHERE p.status &lt;&gt; 'trashed'
+         ORDER BY p.id
     </select>
 
     <select id="selectLogoId" resultType="string">

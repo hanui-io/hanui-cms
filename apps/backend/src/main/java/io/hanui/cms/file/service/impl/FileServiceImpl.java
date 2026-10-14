@@ -237,6 +237,12 @@ public class FileServiceImpl extends EgovAbstractServiceImpl implements FileServ
     @Override
     public List<SiteImage> listSiteImages() {
         Map<String, List<Use>> uses = new LinkedHashMap<>();
+        // 쓰는 곳 순서는 mock과 같다: 페이지 → 게시글 → (본문 CSS) → 로고
+        for (FileUseVO u : fileDAO.selectPageRefs()) {
+            List<Use> list = uses.computeIfAbsent(u.getFileId(), k -> new ArrayList<>());
+            Use use = new Use("page", u.getOwnerId(), u.getLabel());
+            if (!list.contains(use)) list.add(use);
+        }
         for (FileUseVO u : fileDAO.selectPostRefs()) {
             List<Use> list = uses.computeIfAbsent(u.getFileId(), k -> new ArrayList<>());
             Use use = new Use("post", u.getOwnerId(), u.getLabel());

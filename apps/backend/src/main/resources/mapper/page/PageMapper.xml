@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="page">
+
+    <!-- 목록용 — 본문은 읽지 않고 비교 결과만 -->
+    <sql id="summary">
+        p.id, p.path, p.template, p.protected, p.status, p.version, p.created_at, p.updated_at, p.updated_by,
+        p.draft_title, p.pub_title, p.published_at,
+        (p.draft_compare IS DISTINCT FROM p.pub_compare) AS body_changed,
+        (p.draft_attachments IS DISTINCT FROM p.pub_attachments) AS attachments_changed,
+        (p.draft_fields IS DISTINCT FROM p.pub_fields) AS fields_changed
+    </sql>
+
+    <sql id="columns">
+        <include refid="summary"/>,
+        p.draft_body, p.draft_compare, p.draft_attachments::text AS draft_attachments_json, p.draft_fields::text AS draft_fields_json,
+        p.pub_body, p.pub_attachments::text AS pub_attachments_json, p.pub_fields::text AS pub_fields_json
+    </sql>
+
+    <select id="selectById" parameterType="long" resultType="io.hanui.cms.page.service.PageVO">
+        SELECT <include refid="columns"/> FROM pages p WHERE p.id = #{id}
+    </select>
+
+    <select id="selectByPath" parameterType="string" resultType="io.hanui.cms.page.service.PageVO">
+        SELECT <include refid="summary"/> FROM pages p WHERE p.path = #{path}
+    </select>
+
+    <select id="selectAll" parameterType="map" resultType="io.hanui.cms.page.service.PageVO">
+        SELECT <include refid="summary"/> FROM pages p
+        <choose>
+            <when test="status != null">WHERE p.status = #{status}</when>
+            <otherwise>WHERE p.status &lt;&gt; 'trashed'</otherwise>
+        </choose>
+         ORDER BY p.id
+    </select>
+
+    <select id="countAll" resultType="int">
+        SELECT count(*) FROM pages
+    </select>
+
+    <!-- 같은 주소를 동시에 만들면 한쪽은 0행 (409 duplicate) -->
+    <insert id="insertPage" parameterType="io.hanui.cms.page.service.PageVO" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO pages (path, template, protected, updated_by, draft_title, draft_body, draft_compare, draft_fields, draft_file_refs)
+        VALUES (#{path}, #{template}, #{protected}, #{updatedBy}, #{draftTitle}, #{draftBody}, #{draftCompare},
+                CAST(#{draftFieldsJson} AS jsonb), CAST(#{draftFileRefsJson} AS jsonb))
+        ON CONFLICT (path) DO NOTHING
+    </insert>
+
+    <update id="updateDraft" parameterType="io.hanui.cms.page.service.PageVO">
+        UPDATE pages
+           SET draft_title = #{draftTitle}, draft_body = #{draftBody}, draft_compare = #{draftCompare},
+               draft_attachments = CAST(#{draftAttachmentsJson} AS jsonb), draft_fields = CAST(#{draftFieldsJson} AS jsonb),
+               draft_file_refs = CAST(#{draftFileRefsJson} AS jsonb),
+               version = version + 1, updated_at = now(), updated_by = #{updatedBy}
+         WHERE id = #{id} AND version = #{version} AND status &lt;&gt; 'trashed'
+    </update>
+
+    <!-- 게시: 편집본 → 공개본, 게시일은 지금(마지막으로 게시한 시각) -->
+    <update id="publish" parameterType="map">
+        UPDATE pages
+           SET pub_title = draft_title, pub_body = draft_body, pub_compare = draft_compare, pub_attachments = draft_attachments,
+               pub_fields = draft_fields, pub_file_refs = draft_file_refs,
+               published_at = now(), status = 'published',
+               version = version + 1, updated_at = now(), updated_by = #{updatedBy}
+         WHERE id = #{id} AND version = #{version} AND status &lt;&gt; 'trashed'
+    </update>
+
+    <!-- 보호 페이지는 게시 중단·휴지통을 DB에서도 막는다 -->
+    <update id="updateStatus" parameterType="map">
+        UPDATE pages SET status = #{status}, version = version + 1, updated_at = now(), updated_by = #{updatedBy}
+         WHERE id = #{id} AND version = #{version} AND status = #{from}
+           AND (NOT protected OR #{status} NOT IN ('unpublished', 'trashed'))
+    </update>
+
+    <!-- 공개 -->
+    <select id="selectPublic" parameterType="string" resultType="io.hanui.cms.page.service.PageVO">
+        SELECT <include refid="columns"/> FROM pages p WHERE p.path = #{path} AND p.status = 'published'
+    </select>
+
+    <!-- 바로 아래 단계의 게시 중인 페이지 (만든 순) -->
+    <select id="selectLiveChildren" parameterType="map" resultType="io.hanui.cms.page.service.PageVO">
+        SELECT p.id, p.path, p.pub_title FROM pages p
+         WHERE p.status = 'published' AND p.path LIKE #{prefix} ESCAPE '\' AND strpos(substr(p.path, char_length(#{parent}) + 2), '/') = 0
+         ORDER BY p.id
+    </select>
+
+</mapper>

@@ -86,7 +86,10 @@ class ReliabilityApiTest {
             new Call(HttpMethod.POST, "/api/admin/posts"),
             new Call(HttpMethod.PUT, "/api/admin/posts/1"),
             new Call(HttpMethod.POST, "/api/admin/posts/1/publish"),
-            new Call(HttpMethod.POST, "/api/admin/posts/abc/publish"));
+            new Call(HttpMethod.POST, "/api/admin/posts/abc/publish"),
+            new Call(HttpMethod.POST, "/api/admin/pages"),
+            new Call(HttpMethod.PUT, "/api/admin/pages/1"),
+            new Call(HttpMethod.POST, "/api/admin/pages/1/publish"));
         for (Call c : calls) {
             for (String body : BAD_BODIES) {
                 MvcResult r = mvc.perform(request(c.method(), c.path()).with(csrf()).session(session)

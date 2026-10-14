@@ -22,6 +22,7 @@ public class FileDAO extends EgovAbstractMapper {
     public int replaceFile(FileVO file) { return update("file.replaceFile", file); }
     public boolean isPublic(String id) { return Boolean.TRUE.equals(selectOne("file.isPublic", id)); }
     public List<FileUseVO> selectPostRefs() { return selectList("file.selectPostRefs"); }
+    public List<FileUseVO> selectPageRefs() { return selectList("file.selectPageRefs"); }
     public String selectLogoId() { return selectOne("file.selectLogoId"); }
     public String selectImportDomains() { return selectOne("file.selectImportDomains"); }
 }

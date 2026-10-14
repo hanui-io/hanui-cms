@@ -6,6 +6,8 @@ import java.util.regex.Pattern;
 public final class Texts {
 
     /** JS String.prototype.trim이 지우는 공백(ECMAScript WhiteSpace + LineTerminator) — Java strip()과 다르다(줄바꿈 없는 공백·BOM 등) */
+    /** JS 정규식 \\s와 같은 공백 문자 집합(문자 클래스 안에 넣어 쓴다) */
+    public static final String JS_SPACE_CHARS = "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
     private static final String JS_SPACE = "[\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]";
     private static final Pattern EDGES = Pattern.compile("^" + JS_SPACE + "+|" + JS_SPACE + "+$");
 

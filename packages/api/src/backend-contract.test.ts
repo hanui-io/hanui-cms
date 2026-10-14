@@ -62,6 +62,13 @@ const IMPLEMENTED = [
   'PUT /api/admin/files/{fileId}',
   'GET /api/admin/site-images',
   'POST /api/admin/files/import',
+  'GET /api/admin/pages',
+  'POST /api/admin/pages',
+  'GET /api/admin/pages/{id}',
+  'PUT /api/admin/pages/{id}',
+  'POST /api/admin/pages/{id}/{action}',
+  'GET /api/admin/pages/{id}/preview',
+  'GET /api/public/pages',
   'DELETE /api/admin/audit',
 ];
 
@@ -310,6 +317,33 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
     const imported = await admin.send('POST', '/api/admin/files/import', { url: 'https://127.0.0.1/a.png' });
     expect(imported.status).toBe(400);
     errorBody(imported.data);
+  });
+
+  it('고정 페이지 — 목록·추가·저장·게시·공개·미리보기·보호 페이지·중복', async () => {
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const list = await admin.send('GET', '/api/admin/pages');
+    for (const p of list.data) validate(schema('AdminPageSummary'), p);
+    const path = `c${Date.now().toString(36)}`;
+    const created = await admin.send('POST', '/api/admin/pages', { path, title: '계약 페이지', template: 'basic' });
+    expect(created.status).toBe(201);
+    validate(schema('AdminPage'), created.data);
+    const dup = await admin.send('POST', '/api/admin/pages', { path, title: '중복', template: 'basic' });
+    expect(dup.status).toBe(409);
+    expect(dup.data.code).toBe('duplicate');
+    const saved = await admin.send('PUT', `/api/admin/pages/${created.data.id}`, { title: '계약 페이지', bodyHtml: '<h3>안내</h3><p>내용</p>', attachments: [], fields: {}, version: created.data.version });
+    validate(schema('AdminPage'), saved.data);
+    validate(schema('PublicPage'), (await admin.send('GET', `/api/admin/pages/${created.data.id}/preview`)).data);
+    const published = await admin.send('POST', `/api/admin/pages/${created.data.id}/publish`, { version: saved.data.version });
+    validate(schema('AdminPage'), published.data);
+    const pub = await fetch(`${BASE}/api/public/pages?path=${path}`);
+    expect(pub.status).toBe(200);
+    validate(schema('PublicPage'), await pub.json());
+    const protectedPage = list.data.find((p: any) => p.protected);
+    const denied = await admin.send('POST', `/api/admin/pages/${protectedPage.id}/trash`, { version: protectedPage.version });
+    expect(denied.status).toBe(409);
+    expect(denied.data.code).toBe('protected-page');
+    expect((await fetch(`${BASE}/api/public/pages?path=no/such`)).status).toBe(404);
   });
 
   it('로그인 잠김 — 429 login-locked + Retry-After', async () => {

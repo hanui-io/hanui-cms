@@ -12,6 +12,8 @@ import { checkContent } from './content-check';
 import { convertSiteCss } from './site-css';
 import { normalizeBoardInput, validateBoardInput } from './board-validation';
 import { checkFile, checkSignature, type FileKind } from './file-policy';
+import { PAGE_TEMPLATES, normalizePagePath, validatePage, validatePageCreate, type PageTemplate } from './page-templates';
+import { pageSeed } from './mock/page-seed';
 
 const DIR = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const UPDATE = process.env.UPDATE_FIXTURES === '1';
@@ -89,6 +91,20 @@ const compute = () => ({
     ...FILE_CHECK.map((c) => ({ type: 'check', ...c, result: checkFile(c.file, c.size, c.kinds) })),
     ...SIGNATURE.map((c) => ({ type: 'signature', ...c, result: checkSignature(c.file, new Uint8Array(Buffer.from(c.head, 'hex'))) })),
   ],
+  'page-validation': {
+    templates: PAGE_TEMPLATES,
+    save: PAGE_SAVE.map((c) => ({
+      ...c,
+      draftErrors: validatePage(c, c.template, 'draft'),
+      publishErrors: validatePage(c, c.template, 'publish'),
+    })),
+    create: PAGE_CREATE.map((c) => ({
+      ...c,
+      normalizedPath: normalizePagePath(c.path),
+      errors: validatePageCreate(c as never),
+    })),
+  } as never,
+  'dev-pages': pageSeed as never,
   'site-css': CSS.map((c) => {
     const r = convertSiteCss(c.sources, { remBase: c.remBase, textBase: c.textBase, wrapper: c.wrapper, assetUrl: (n) => ASSETS[n] ?? null });
     return { ...c, assets: ASSETS, output: { css: r.css, rules: r.rules, rem: r.rem, images: r.images, missingImages: r.missingImages, removed: r.removed, classes: r.classes } };
@@ -147,6 +163,36 @@ const SIGNATURE: { name: string; file: string; head: string }[] = [
   { name: '실행 파일을 pdf로', file: 'a.pdf', head: '4d5a9000030000000400000000000000' },
   { name: '모르는 확장자', file: 'a.exe', head: '4d5a9000030000000400000000000000' },
   { name: '짧은 파일', file: 'a.png', head: '8950' },
+];
+
+// ---- 페이지 (page-templates) — 템플릿 정의, 저장·게시 검증, 추가 검증·주소 정리 (실제 백엔드 PagePolicy와 비교)
+const PAGE_SAVE: { name: string; template: PageTemplate; title: string; bodyHtml: string; fields: Record<string, string> }[] = [
+  { name: '일반 정상', template: 'basic', title: '기관 소개', bodyHtml: '<p>본문</p>', fields: {} },
+  { name: '일반 빈 본문', template: 'basic', title: '기관 소개', bodyHtml: '<p>&nbsp;</p>', fields: {} },
+  { name: '일반 빈 제목·긴 제목', template: 'basic', title: '  ', bodyHtml: '', fields: {} },
+  { name: '제목 201자', template: 'basic', title: '가'.repeat(201), bodyHtml: '<p>a</p>', fields: {} },
+  { name: '오시는 길 정상', template: 'location', title: '오시는 길', bodyHtml: '', fields: { address: '가상시 1', phone: '000-0000-0000', mapUrl: 'https://map.example.com/a' } },
+  { name: '오시는 길 주소 없음', template: 'location', title: '오시는 길', bodyHtml: '', fields: { address: '  ' } },
+  { name: '오시는 길 형식 오류', template: 'location', title: '오시는 길', bodyHtml: '', fields: { address: '가', phone: '02)123', mapUrl: 'javascript:alert(1)' } },
+  { name: '전화 짧음', template: 'location', title: '오시는 길', bodyHtml: '', fields: { address: '가', phone: '123456' } },
+  { name: '지도 주소에 전각 공백', template: 'location', title: '오시는 길', bodyHtml: '', fields: { address: '가', mapUrl: 'https://map.example.com/a\u3000b' } },
+  { name: '지도 주소에 줄바꿈 없는 공백', template: 'location', title: '오시는 길', bodyHtml: '', fields: { address: '가', mapUrl: 'https://map.example.com/a\u00a0b' } },
+  { name: '주소 501자', template: 'location', title: '오시는 길', bodyHtml: '', fields: { address: '가'.repeat(501) } },
+  { name: '사업 목록 빈 본문', template: 'business-index', title: '사업', bodyHtml: '', fields: {} },
+  { name: '이미지만 본문', template: 'basic', title: '포스터', bodyHtml: '<p><img src="/files/x" alt="포스터"></p>', fields: {} },
+];
+const PAGE_CREATE: { name: string; path: string; title: string; template: string }[] = [
+  { name: '정상', path: 'about/history', title: '연혁', template: 'basic' },
+  { name: '정리(공백·슬래시·대문자)', path: '  /About/History/ ', title: ' 연혁 ', template: 'basic' },
+  { name: '빈 값', path: '', title: '', template: '' },
+  { name: '4단계', path: 'a/b/c/d', title: '가', template: 'basic' },
+  { name: '하이픈으로 끝', path: 'about-', title: '가', template: 'basic' },
+  { name: '한글 주소', path: '소개', title: '가', template: 'basic' },
+  { name: '예약 첫 단계', path: 'board/notice', title: '가', template: 'basic' },
+  { name: '예약 api', path: 'API', title: '가', template: 'basic' },
+  { name: '101자', path: 'a'.repeat(101), title: '가', template: 'basic' },
+  { name: '오시는 길은 새로 못 만듦', path: 'map', title: '가', template: 'location' },
+  { name: '제목 201자', path: 'ok', title: '가'.repeat(201), template: 'basic' },
 ];
 
 describe('정답 예제 (fixtures)', () => {
