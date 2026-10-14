@@ -21,4 +21,6 @@
     <Match><Class name="io.hanui.cms.common.ApiErrorController"/><Bug pattern="SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING"/></Match>
     <!-- Content-Type은 multipart면 크기 한도를 multipart 설정(20MB·25MB)에 맡기려고 볼 뿐 — 속여도 JSON 처리기는 multipart 본문을 읽지 않는다(415) -->
     <Match><Class name="~io.hanui.cms.common.RequestSizeFilter.*"/><Bug pattern="SERVLET_CONTENT_TYPE"/></Match>
+    <!-- 주소 값은 NUL 글자가 있는지만 본다(있으면 400) — 값을 쓰거나 내보내지 않는다 -->
+    <Match><Class name="~io.hanui.cms.common.RequestSizeFilter.*"/><Bug pattern="SERVLET_PARAMETER"/></Match>
 </FindBugsFilter>

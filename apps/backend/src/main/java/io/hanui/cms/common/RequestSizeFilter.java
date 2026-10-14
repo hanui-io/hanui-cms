@@ -45,7 +45,7 @@ public class RequestSizeFilter {
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
             String type = request.getContentType();
-            if (type != null && type.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/")) {
+            if (type != null && type.regionMatches(true, 0, "multipart/", 0, "multipart/".length())) {
                 chain.doFilter(request, response);
                 return;
             }

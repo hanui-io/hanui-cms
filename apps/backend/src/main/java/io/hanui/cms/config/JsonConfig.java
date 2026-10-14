@@ -24,6 +24,8 @@ public class JsonConfig {
     }
 
     static final class NoNulString extends StringDeserializer {
+        private static final long serialVersionUID = 1L;
+
         @Override
         public String deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
             String value = super.deserialize(p, ctxt);
