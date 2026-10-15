@@ -20,5 +20,4 @@ apps/backend/data
 
 # Docker 설치
 deploy/.env
-deploy/vendor/
 backups/

@@ -15,7 +15,7 @@
     "@hanui-cms/api": "workspace:*",
     "@hanui-cms/site-config": "workspace:*",
     "@hanui-cms/views": "workspace:*",
-    "@hanui/vue": "link:../../../hanui/packages/vue",
+    "@hanui/vue": "^0.3.0",
     "nuxt": "^4.5.0",
     "vue": "^3.5.13"
   },

@@ -10,7 +10,7 @@ KRDS·웹접근성 기반 **소규모 공공기관 대표 홈페이지 CMS**.
 | `packages/api` | API 계약 타입·클라이언트, 개발용 mock API 서버 | TypeScript |
 | `packages/site-config` | 기관 정보·메뉴 구조 (Header·Footer·메뉴 데이터) | TypeScript |
 
-UI 컴포넌트는 `@hanui/vue`(`../hanui/packages/vue`, KRDS 리소스 기반)를 사용한다.
+UI 컴포넌트는 npm의 `@hanui/vue`(KRDS 리소스 기반, 소스는 옆 저장소 `../hanui/packages/vue`)를 사용한다.
 구성 결정: `docs/project-notes/decisions.md` (2026-09-30).
 
 **설치(운영 서버)**: Docker Compose — [docs/install.md](docs/install.md) (`deploy/`).
@@ -18,19 +18,25 @@ UI 컴포넌트는 `@hanui/vue`(`../hanui/packages/vue`, KRDS 리소스 기반)�
 ## 개발
 
 ```bash
-# 1) 컴포넌트 라이브러리 빌드 (변경 감시: pnpm --dir ../hanui/packages/vue dev)
-pnpm --dir ../hanui/packages/vue build
-
-# 2) 의존성 설치
+# 1) 의존성 설치 (@hanui/vue는 npm 버전 — 잠금 파일 그대로)
 pnpm install
 
-# 3) mock API + 공개 사이트
+# 2) mock API + 공개 사이트
 pnpm mock          # http://localhost:4010 — 넣은 데이터는 packages/api/.mock-data에 저장돼 껐다 켜도 남음 (처음 상태로: pnpm mock:reset)
 pnpm dev:public    # http://localhost:3300 (3000은 다른 프로젝트가 사용)
 # 기관 테마로 보기: NUXT_PUBLIC_THEME=2000n pnpm dev:public  (기본 krds / 2000n = KRDS+기관 로고·푸터 링크 / 2000n-custom = 완전 기관 테마)
 # HTML·CSS·이미지 올리기 → 관리자 > 내용관리 > 파일 올리기, 또는 터미널: pnpm cms:upload <폴더> [--dry-run] [--publish]
 pnpm dev:admin     # http://localhost:3400  관리자 — mock 계정 admin / admin1234! (기관 관리자), editor / editor1234! (콘텐츠 담당자)
 ```
+
+**컴포넌트를 고치면서 확인할 때** — 옆 저장소(hanui)의 `@hanui/vue`를 npm 버전 대신 쓴다. `package.json`·잠금 파일은 바뀌지 않는다.
+
+```bash
+pnpm --dir ../hanui/packages/vue dev    # 옆 저장소에서 변경 감시 빌드 (dist 갱신)
+HANUI_VUE_LOCAL=1 pnpm dev:admin        # 또는 dev:public · dev:admin:backend — 다른 위치면 HANUI_VUE_LOCAL=/경로/packages/vue
+```
+
+고친 내용을 hanui-cms에 쓰려면 hanui 저장소에서 `@hanui/vue` 새 버전을 게시하고(버전 올려 main에 push → release.yml이 npm 게시), 여기서 `pnpm up @hanui/vue -r`로 올린다.
 
 ### 백엔드 (apps/backend — 전자정부 표준프레임워크 5.0.2 · Spring Boot 3.5 · PostgreSQL · MyBatis)
 

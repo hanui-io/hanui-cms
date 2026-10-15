@@ -1,11 +1,19 @@
 # 본문 규칙 도우미 (Node) — 화면과 같은 TS 규칙(본문 정리·게시 전 검사·본문 CSS 변환). 내부망 전용, 토큰 필수
+# 라이브러리는 저장소 잠금 파일(pnpm-lock.yaml) 버전 그대로 — 실행에 필요한 것만(--prod)
+FROM node:24-alpine AS build
+RUN corepack enable
+WORKDIR /src
+COPY . .
+RUN pnpm install --frozen-lockfile --prod --filter @hanui-cms/api
+
 FROM node:24-alpine
 WORKDIR /app
-COPY packages/api/package.json ./package.json
-# 실행에 필요한 라이브러리만 (package.json의 버전 그대로)
-RUN node -e "const p=require('./package.json');const d=p.dependencies;console.log(['linkedom','css-tree'].map(n=>n+'@'+d[n]).join(' '))" > /tmp/deps \
-    && npm install --omit=dev --no-save --no-package-lock $(cat /tmp/deps) && rm /tmp/deps
-COPY packages/api/src ./src
+# pnpm은 packages/api/node_modules → ../../node_modules/.pnpm 으로 연결하므로 같은 배치로 옮긴다
+COPY --from=build /src/node_modules ./node_modules
+COPY --from=build /src/packages/api/package.json ./packages/api/package.json
+COPY --from=build /src/packages/api/node_modules ./packages/api/node_modules
+COPY --from=build /src/packages/api/src ./packages/api/src
+WORKDIR /app/packages/api
 USER node
 ENV HANUI_RULES_HOST=0.0.0.0 HANUI_RULES_PORT=4030
 EXPOSE 4030

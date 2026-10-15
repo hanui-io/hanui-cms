@@ -1,5 +1,5 @@
 // 공개 홈페이지 — Nuxt SSR. 구성 근거: docs/project-notes/decisions.md (2026-09-30 · Vue CMS 구성·배포 방식)
-import { fileURLToPath } from 'node:url';
+import { hanuiVueAlias, hanuiVueAllow } from '../../scripts/hanui-vue-local.mjs';
 export default defineNuxtConfig({
   compatibilityDate: '2026-09-30',
   devtools: { enabled: false },
@@ -30,9 +30,9 @@ export default defineNuxtConfig({
     },
   },
   vite: {
-    // 워크스페이스 링크 패키지가 Vue를 따로 들고 오지 않도록 한 벌만 쓴다
-    resolve: { dedupe: ['vue', 'vue-router'] },
-    // 개발 중 link:로 연결한 컴포넌트 라이브러리(저장소 밖)의 파일을 dev 서버가 제공하도록 허용
-    server: { fs: { allow: [fileURLToPath(new URL('../../../hanui/packages/vue', import.meta.url))] } },
+    // 워크스페이스·옆 저장소 패키지가 Vue를 따로 들고 오지 않도록 한 벌만 쓴다
+    // HANUI_VUE_LOCAL=1 이면 @hanui/vue를 옆 저장소 빌드 결과로 (scripts/hanui-vue-local.mts)
+    resolve: { dedupe: ['vue', 'vue-router'], alias: hanuiVueAlias },
+    server: { fs: { allow: hanuiVueAllow } },
   },
 });

@@ -20,7 +20,7 @@
     "@hanui-cms/api": "workspace:*",
     "@hanui-cms/site-config": "workspace:*",
     "@hanui-cms/views": "workspace:*",
-    "@hanui/vue": "link:../../../hanui/packages/vue",
+    "@hanui/vue": "^0.3.0",
     "@lezer/highlight": "^1.2.5",
     "@tiptap/extension-image": "^3.31.4",
     "@tiptap/extension-table": "^3.31.4",

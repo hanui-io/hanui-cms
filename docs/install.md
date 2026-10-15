@@ -31,8 +31,7 @@
   - 인터넷 연결: 기본 이미지와 라이브러리를 내려받습니다.
   - 인터넷이 막힌 망에 설치할 때는 7장을 봅니다.
 - **소스 묶음**
-  - 이 저장소(hanui-cms)
-  - 옆 폴더의 hanui 저장소: 화면 컴포넌트(`@hanui/vue`)를 소스로 빌드합니다(3-2).
+  - 이 저장소(hanui-cms) 하나. 화면 컴포넌트 `@hanui/vue` 등 라이브러리는 빌드할 때 잠금 파일(`pnpm-lock.yaml`)에 적힌 버전 그대로 내려받습니다.
 
 ## 3. 설치
 
@@ -61,18 +60,7 @@ cp deploy/.env.example deploy/.env
 openssl rand -base64 32
 ```
 
-### 3-2. `@hanui/vue` 준비 (필수)
-
-화면 컴포넌트 `@hanui/vue`를 옆 저장소(hanui)의 소스로 빌드해 묶음 파일을 만듭니다. 이 파일이 없으면 3-3의 빌드가 실패합니다. 새 버전으로 바꿀 때도 다시 실행합니다.
-
-```bash
-./deploy/prepare.sh                         # ../hanui 저장소를 씀
-HANUI_REPO=/경로/hanui ./deploy/prepare.sh   # 다른 위치에 있으면 경로를 지정
-```
-
-`deploy/vendor/hanui-vue.tgz`가 만들어지면 준비가 끝난 것입니다.
-
-### 3-3. 빌드하고 실행
+### 3-2. 빌드하고 실행
 
 ```bash
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
@@ -160,7 +148,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 
 ## 7. 인터넷이 막힌 망에 설치하기
 
-1. 인터넷이 되는 PC에서 3-2와 3-3의 빌드까지 마칩니다.
+1. 인터넷이 되는 PC에서 3-2의 빌드까지 마칩니다.
 2. 이미지를 파일로 저장합니다.
 
    ```bash
@@ -187,7 +175,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 | 로그 보기 | `dc logs -f backend` (서비스 이름: `proxy`, `public`, `backend`, `rules`, `db`) |
 | 백엔드 파일 로그 | `dc exec backend ls /data/logs` (변경 기록은 관리자 화면 → 변경 기록) |
 | 멈추기 / 켜기 | `dc stop` / `dc up -d` |
-| 새 버전으로 바꾸기 | 소스를 받고 `./deploy/backup.sh` → `./deploy/prepare.sh` → `dc up -d --build`. DB 변경은 백엔드가 켜질 때 자동으로 적용됩니다. 문제가 생기면 이전 버전 소스로 되돌린 뒤 업그레이드 전 백업으로 복구합니다. |
+| 새 버전으로 바꾸기 | 소스를 받고 `./deploy/backup.sh` → `dc up -d --build`. DB 변경은 백엔드가 켜질 때 자동으로 적용됩니다. 문제가 생기면 이전 버전 소스로 되돌린 뒤 업그레이드 전 백업으로 복구합니다. |
 | DB 비밀번호 바꾸기 | `.env`만 바꾸면 적용되지 않습니다(처음 켤 때 DB에 저장됨). `dc exec db psql -U hanui -d hanui_cms -c "ALTER USER hanui PASSWORD '새 비밀번호'"` 실행 뒤 `.env`를 바꾸고 `dc up -d`. |
 | 모두 지우기 (데이터 포함) | `dc down -v`. **되돌릴 수 없으므로** 먼저 백업합니다. |
 
