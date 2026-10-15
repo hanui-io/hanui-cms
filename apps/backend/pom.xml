@@ -22,7 +22,7 @@
 
     <groupId>io.hanui</groupId>
     <artifactId>hanui-cms-backend</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>hanui-cms-backend</name>
     <description>KRDS·웹접근성 기반 공공기관 홈페이지 CMS 백엔드</description>
 

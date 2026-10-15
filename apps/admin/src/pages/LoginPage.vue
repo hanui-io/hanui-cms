@@ -6,6 +6,7 @@ import { Button, FormField, Input } from '@hanui/vue';
 import { ApiError } from '@hanui-cms/api';
 import { useAuth } from '../composables/useAuth';
 import { useSite } from '../composables/useSite';
+import { PRODUCT_VERSION } from '../config';
 
 const site = useSite();
 const auth = useAuth();
@@ -80,6 +81,7 @@ const submit = async () => {
         <Button type="submit" :disabled="submitting">{{ submitting ? '로그인 중…' : '로그인' }}</Button>
       </form>
       <p class="admin-login-help">계정은 기관 관리자가 발급합니다. 비밀번호를 잊으면 기관 관리자에게 초기화를 요청하세요.</p>
+      <p class="admin-login-version">HANUI CMS {{ PRODUCT_VERSION }}</p>
     </main>
   </div>
 </template>
@@ -109,7 +111,8 @@ const submit = async () => {
 .admin-login-notice {
   color: var(--krds-light-color-text-subtle);
 }
-.admin-login-help {
+.admin-login-help,
+.admin-login-version {
   font-size: var(--krds-pc-font-size-body-small);
   color: var(--krds-light-color-text-subtle);
 }

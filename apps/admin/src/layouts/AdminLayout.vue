@@ -11,7 +11,7 @@ import { useSite } from '../composables/useSite';
 import { ROLE_LABEL, useAuth } from '../composables/useAuth';
 import { adminMenu, filterMenu, type AdminMenuItem } from '../composables/adminMenu';
 import { useFlash } from '../composables/useFlash';
-import { PUBLIC_SITE, adminHref, routerPathOf } from '../config';
+import { PRODUCT_VERSION, PUBLIC_SITE, adminHref, routerPathOf } from '../config';
 
 const site = useSite();
 const route = useRoute();
@@ -104,7 +104,10 @@ const closeFlash = () => {
 
     <div id="container" class="admin-container">
       <aside class="admin-side" @click="onNavClick">
-        <SideNavigation :key="route.path" title="관리 메뉴" :items="navItems" />
+        <div class="admin-side-inner">
+          <SideNavigation :key="route.path" title="관리 메뉴" :items="navItems" />
+          <p class="admin-version">HANUI CMS {{ PRODUCT_VERSION }}</p>
+        </div>
       </aside>
       <main id="main-content" class="admin-main" tabindex="-1" @click="onNavClick">
         <!-- 상태 영역은 항상 두고 내용만 바꾼다 (새로 생긴 live region은 읽히지 않을 수 있다) -->

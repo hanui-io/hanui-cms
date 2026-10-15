@@ -1,3 +1,5 @@
+/** 제품 버전 — 화면 아래쪽·로그인 화면에 보인다 */
+export const PRODUCT_VERSION = __HANUI_VERSION__;
 export const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:4010';
 export const PUBLIC_SITE = import.meta.env.VITE_PUBLIC_SITE ?? 'http://localhost:3300';
 /** 공개 사이트 경로(/board/notice) → 주소. 같은 도메인 배치(VITE_PUBLIC_SITE=/)에서도 //board 처럼 겹치지 않게 */
