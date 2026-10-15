@@ -83,6 +83,16 @@ class AuthApiTest {
     }
 
     @Test
+    void 아이디가_없으면_몇_번이든_401_잠기지_않는다() throws Exception {
+        for (String body : new String[] {"{}", "{\"username\":\"\",\"password\":\"x\"}"}) {
+            for (int i = 0; i < 7; i++) {
+                mvc.perform(post("/api/admin/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnauthorized());
+            }
+        }
+    }
+
+    @Test
     void 동시에_몰아쳐도_실패는_5번까지만_나머지는_잠금() throws Exception {
         String target = "race" + UUID.randomUUID().toString().substring(0, 6);
         var pool = java.util.concurrent.Executors.newFixedThreadPool(12);

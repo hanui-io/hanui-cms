@@ -60,7 +60,7 @@ import { menuSeed } from './menu-seed.ts';
 import { validateMenu } from '../menu-validation.ts';
 import { SNS_KINDS, validateSettings, type SnsKind } from '../settings-validation.ts';
 import { checkPassword, validateAccount } from '../account-policy.ts';
-import { AUDIT_ACTIONS, type AuditAction, type AuditCategory } from '../audit-labels.ts';
+import { AUDIT_ACTIONS, AUDIT_CATEGORIES, type AuditAction, type AuditCategory } from '../audit-labels.ts';
 import { SITE_CSS_MAX_BYTES, SITE_CSS_MAX_FILES, SITE_CSS_REM_RANGE, SITE_CSS_WRAPPER_PATTERN, convertSiteCss, type SiteCssResult } from '../site-css.ts';
 
 const PORT = Number(process.env.MOCK_PORT ?? 4010);
@@ -588,18 +588,61 @@ const send = (res: ServerResponse, status: number, body?: unknown) => {
   res.end(body === undefined ? '' : JSON.stringify(body));
 };
 
+/** 요청 모양이 틀림(깨진 JSON·객체가 아닌 본문·칸 종류가 다름) → 400 "요청 형식이 올바르지 않습니다." (실제 백엔드와 같음, 오류 칸 없음) */
+class BadRequest extends Error {}
+/** 입력 오류 → 400 "입력 내용을 확인하세요." + fieldErrors */
+class Invalid extends Error {
+  readonly fieldErrors: Record<string, string>;
+  constructor(fieldErrors: Record<string, string>) {
+    super('입력 내용을 확인하세요.');
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+/** 본문은 JSON 객체만 받는다(빈 본문은 빈 객체). 그 밖이면 BadRequest */
 const readJson = (req: IncomingMessage) =>
-  new Promise<Record<string, unknown>>((resolve) => {
+  new Promise<Record<string, unknown>>((resolve, reject) => {
     let raw = '';
     req.on('data', (chunk) => (raw += chunk));
     req.on('end', () => {
+      let body: unknown;
       try {
-        resolve(raw ? JSON.parse(raw) : {});
+        body = raw ? JSON.parse(raw) : {};
       } catch {
-        resolve({});
+        return reject(new BadRequest());
       }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return reject(new BadRequest());
+      resolve(body as Record<string, unknown>);
     });
   });
+
+/**
+ * 칸 종류 확인 — 값이 있는데 종류가 다르면 BadRequest (실제 백엔드는 JSON을 정해진 형으로 읽다가 실패하면 400).
+ * 백엔드처럼 숫자 글자("10")는 숫자로, "true"/"false"는 참/거짓으로 받아 준다.
+ */
+const expectKinds = (body: Record<string, unknown>, kinds: Record<string, 'boolean' | 'array' | 'object' | 'integer'>) => {
+  for (const [key, kind] of Object.entries(kinds)) {
+    const v = body[key];
+    if (v === undefined || v === null) continue;
+    const ok =
+      kind === 'array' ? Array.isArray(v)
+      : kind === 'object' ? typeof v === 'object' && !Array.isArray(v)
+      : kind === 'boolean' ? typeof v === 'boolean' || v === 'true' || v === 'false'
+      : Number.isInteger(typeof v === 'string' && /^-?\d+$/.test(v.trim()) ? Number(v) : v);
+    if (!ok) throw new BadRequest();
+  }
+};
+
+const POST_STATUSES: readonly PostStatus[] = ['draft', 'published', 'unpublished', 'trashed'];
+/** YYYY-MM-DD이고 실제 있는 날짜 */
+const isIsoDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+
+/** 요청의 version — 빠지면 400(fieldErrors.version), 정수가 아니면 400(요청 형식). 서버 값과 다르면 부른 쪽이 409 */
+const versionOf = (body: Record<string, unknown>) => {
+  if (body.version === undefined || body.version === null) throw new Invalid({ version: '버전이 없습니다. 새로고침한 뒤 다시 하세요.' });
+  expectKinds(body, { version: 'integer' });
+  return Number(body.version);
+};
 
 /**
  * mock 토큰 "mock-<id>-<세션 버전>"을 확인한다. 실제 백엔드는 세션 쿠키로 대체한다.
@@ -976,7 +1019,7 @@ const loadState = () => {
 
 // ---------------------------------------------------------------- 라우팅
 
-const server = createServer(async (req, res) => {
+const handle = async (req: IncomingMessage, res: ServerResponse) => {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
   const path = url.pathname;
   const method = req.method ?? 'GET';
@@ -1086,6 +1129,8 @@ const server = createServer(async (req, res) => {
     // 감사 기록: 없는 아이디는 입력값을 남기지 않는다(비밀번호를 아이디 칸에 잘못 넣은 경우 등)
     (res as AuditResponse).auditUsername = account ? account.username : '(등록되지 않은 아이디)';
     // 있는 아이디·없는 아이디의 응답(시간·문구·잠금)을 같게 한다 — 계정 존재를 흘리지 않도록(독립 검토 보안 Medium 3)
+    // 아이디 없음은 있을 수 없는 계정 — 잠금 횟수에 세지 않고 바로 실패 (실제 백엔드와 같음)
+    if (!username) return send(res, 401, fail);
     const now = Date.now();
     // 오래된 기록은 지운다 (임의 아이디로 기록이 끝없이 늘지 않게 — 실제 백엔드는 TTL 저장소)
     for (const [key, value] of loginTries) if (value.lockedUntil < now && now - value.lastAt > LOCK_MINUTES * 60000) loginTries.delete(key);
@@ -1180,13 +1225,15 @@ const server = createServer(async (req, res) => {
       return send(res, 201, { account: toAccount(created), temporaryPassword: temp });
     }
 
+    // 계정 번호는 숫자 — 숫자가 아니면 요청 형식 오류(실제 백엔드와 같음)
+    if (/^\/api\/admin\/users\/[^/]*[^\d/][^/]*(\/reset-password)?$/.test(path)) throw new BadRequest();
     const userPath = path.match(/^\/api\/admin\/users\/(\d+)(\/reset-password)?$/);
     const target = userPath ? users.find((u) => u.id === Number(userPath[1])) : undefined;
     if (!userPath || !target) return send(res, 404, { message: '계정을 찾을 수 없습니다.' });
     if (method === 'GET' && !userPath[2]) return send(res, 200, toAccount(target));
 
     const body = await readJson(req);
-    if (Number(body.version) !== target.version) {
+    if (versionOf(body) !== target.version) {
       return send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 이 계정을 바꿨습니다. 최신 정보를 불러온 뒤 다시 하세요.' });
     }
 
@@ -1317,7 +1364,9 @@ const server = createServer(async (req, res) => {
   // 게시판 생성·수정은 기관 관리자만 (게시판 유형 추가는 사이트 구조 변경)
   if ((method === 'POST' && path === '/api/admin/boards') || (method === 'PUT' && boardPath)) {
     if (user.role !== 'admin') return send(res, 403, { message: '게시판 설정 권한이 없습니다.' });
-    const input = toBoardInput(await readJson(req));
+    const raw = await readJson(req);
+    expectKinds(raw, { listSize: 'integer', categories: 'array' });
+    const input = toBoardInput(raw);
     if (method === 'POST') {
       const fieldErrors = validateBoardInput(input);
       if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
@@ -1339,6 +1388,7 @@ const server = createServer(async (req, res) => {
   if (method === 'GET' && path === '/api/admin/posts') {
     const board = url.searchParams.get('board') ?? '';
     const status = (url.searchParams.get('status') ?? '') as PostStatus | '';
+    if (status && !POST_STATUSES.includes(status)) throw new Invalid({ status: '알 수 없는 상태입니다.' });
     const q = (url.searchParams.get('q') ?? '').trim();
     if (q.length > 100) return send(res, 400, { message: '검색어는 100자 이하로 입력하세요.', fieldErrors: { q: '검색어는 100자 이하로 입력하세요.' } });
     const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
@@ -1363,6 +1413,7 @@ const server = createServer(async (req, res) => {
 
   if (method === 'POST' && path === '/api/admin/posts') {
     const body = await readJson(req);
+    expectKinds(body, { pinned: 'boolean', attachments: 'array' });
     const board = boards.find((b) => b.key === body.boardKey);
     if (!board) return send(res, 400, { message: '게시판을 선택하세요.', fieldErrors: { boardKey: '게시판을 선택하세요.' } });
     const attachments = resolveAttachments(body.attachments);
@@ -1397,8 +1448,9 @@ const server = createServer(async (req, res) => {
     }
 
     const body = await readJson(req);
+    expectKinds(body, { pinned: 'boolean', attachments: 'array' });
     // 낙관적 잠금: 다른 사람이 먼저 저장했으면 덮어쓰지 않는다
-    if (Number(body.version) !== post.version) {
+    if (versionOf(body) !== post.version) {
       return send(res, 409, {
         code: 'version-conflict',
         message: '다른 사용자가 먼저 이 글을 저장했습니다. 내 입력은 그대로 두었으니 최신 내용을 확인한 뒤 다시 저장하세요.',
@@ -1467,6 +1519,13 @@ const server = createServer(async (req, res) => {
     const result = q.get('result');
     const from = q.get('from') ?? '';
     const to = q.get('to') ?? '';
+    // 실제 백엔드와 같은 검사: 날짜(YYYY-MM-DD)·쪽 번호·크기는 형식이 틀리면 요청 형식 오류, 분류·결과는 칸 오류
+    if ([from, to].some((d) => d && !isIsoDate(d))) throw new BadRequest();
+    if (['page', 'size'].some((k) => q.has(k) && !/^-?\d+$/.test(q.get(k)!.trim()))) throw new BadRequest();
+    const auditErrors: Record<string, string> = {};
+    if (category && !(category in AUDIT_CATEGORIES)) auditErrors.category = '알 수 없는 분류입니다.';
+    if (result && !['success', 'denied', 'failure'].includes(result)) auditErrors.result = '알 수 없는 결과입니다.';
+    if (Object.keys(auditErrors).length) throw new Invalid(auditErrors);
     const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
     const size = Math.min(100, Math.max(1, Number(q.get('size') ?? 30) || 30));
     const matched = auditLog
@@ -1495,7 +1554,7 @@ const server = createServer(async (req, res) => {
     if (method === 'GET') return send(res, 200, settings);
     if (method === 'PUT') {
       const body = await readJson(req);
-      if (Number(body.version) !== settings.version) {
+      if (versionOf(body) !== settings.version) {
         return send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 설정을 저장했습니다. 최신 설정을 불러온 뒤 다시 바꾸세요.' });
       }
       const text = (key: string) => String(body[key] ?? '').trim();
@@ -1536,7 +1595,7 @@ const server = createServer(async (req, res) => {
     const stale = () => send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 본문 CSS를 바꿨습니다. 새로고침한 뒤 다시 올리세요.' });
     if (method === 'PUT' && path === '/api/admin/site-css') {
       const body = await readJson(req);
-      if (Number(body.version) !== siteCss.current.version) return stale();
+      if (versionOf(body) !== siteCss.current.version) return stale();
       const { input, error } = readSiteCssInput(body);
       if (!input) return send(res, 400, { message: error });
       replaceSiteCss(input, user.name);
@@ -1545,7 +1604,7 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'POST' && path === '/api/admin/site-css/restore') {
       const body = await readJson(req);
-      if (Number(body.version) !== siteCss.current.version) return stale();
+      if (versionOf(body) !== siteCss.current.version) return stale();
       const target = siteCss.history.find((v) => v.version === Number(body.target));
       if (!target) return send(res, 404, { message: '되돌릴 버전을 찾을 수 없습니다.' });
       replaceSiteCss(target.input, user.name);
@@ -1560,26 +1619,27 @@ const server = createServer(async (req, res) => {
     if (method === 'GET') return send(res, 200, toAdminMenu());
     if (method === 'PUT') {
       const body = await readJson(req);
-      if (Number(body.version) !== menu.version) {
+      if (versionOf(body) !== menu.version) {
         return send(res, 409, { code: 'version-conflict', message: '다른 관리자가 먼저 메뉴를 저장했습니다. 최신 메뉴를 불러온 뒤 다시 바꾸세요.' });
       }
       // 분류 목록이 없거나 배열이 아니면 거부 — 메뉴를 통째로 지워 저장하지 않게 (실제 백엔드와 같음)
       if (!Array.isArray(body.groups)) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors: { groups: '메뉴 분류 목록이 없습니다.' } });
       const groups = body.groups as AdminMenuGroup[];
-      // 분류는 추가·삭제할 수 있다. id는 화면이 만든 값을 쓰되 형식이 이상하거나 겹치면 새로 붙인다
-      const usedIds = new Set<string>();
-      const groupId = (raw: unknown) => {
-        let id = String(raw ?? '');
-        if (!/^[\w-]{1,40}$/.test(id) || usedIds.has(id)) id = `g-${randomUUID().slice(0, 8)}`;
-        usedIds.add(id);
+      // 분류는 추가·삭제할 수 있다. 분류·항목 id는 화면이 만든 값을 쓰되 형식이 이상하거나 겹치면 새로 붙인다 (실제 백엔드와 같음)
+      const groupIds = new Set<string>();
+      const itemIds = new Set<string>();
+      const freshId = (raw: unknown, prefix: string, used: Set<string>) => {
+        let id = typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '';
+        if (!/^[\w-]{1,40}$/.test(id) || used.has(id)) id = `${prefix}${randomUUID().slice(0, 8)}`;
+        used.add(id);
         return id;
       };
       const clean: AdminMenuGroup[] = groups.map((g) => ({
-        id: groupId(g.id),
+        id: freshId(g.id, 'g-', groupIds),
         label: String(g.label ?? '').trim(),
         visible: g.visible !== false,
         items: (Array.isArray(g.items) ? g.items : []).map((i) => ({
-          id: String(i.id),
+          id: freshId(i.id, 'i-', itemIds),
           label: String(i.label ?? '').trim(),
           visible: i.visible !== false,
           target:
@@ -1615,6 +1675,7 @@ const server = createServer(async (req, res) => {
   // ---- 고정 페이지 (콘텐츠 담당자·기관 관리자 모두 내용 편집 가능. 주소·템플릿·보호 여부는 바꿀 수 없다)
   if (method === 'GET' && path === '/api/admin/pages') {
     const status = (url.searchParams.get('status') ?? '') as PostStatus | '';
+    if (status && !POST_STATUSES.includes(status)) throw new Invalid({ status: '알 수 없는 상태입니다.' });
     const list = pages
       .filter((p) => (status ? p.status === status : p.status !== 'trashed'))
       // 납품 때 구성한 순서 (상위 페이지 다음에 하위 페이지)
@@ -1665,7 +1726,8 @@ const server = createServer(async (req, res) => {
     }
 
     const body = await readJson(req);
-    if (Number(body.version) !== page.version) {
+    expectKinds(body, { fields: 'object', attachments: 'array' });
+    if (versionOf(body) !== page.version) {
       return send(res, 409, {
         code: 'version-conflict',
         message: '다른 사용자가 먼저 이 페이지를 저장했습니다. 내 입력은 그대로 두었으니 최신 내용을 확인한 뒤 다시 저장하세요.',
@@ -1736,6 +1798,18 @@ const server = createServer(async (req, res) => {
   }
 
   send(res, 404, { message: 'Not Found' });
+};
+
+const server = createServer(async (req, res) => {
+  try {
+    await handle(req, res);
+  } catch (error) {
+    if (res.headersSent) return;
+    if (error instanceof BadRequest) return send(res, 400, { message: '요청 형식이 올바르지 않습니다.' });
+    if (error instanceof Invalid) return send(res, 400, { message: error.message, fieldErrors: error.fieldErrors });
+    console.error('[mock-api]', error);
+    send(res, 500, { message: '서버 오류가 발생했습니다.' });
+  }
 });
 
 const restored = loadState();

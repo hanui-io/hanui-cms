@@ -162,6 +162,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     private AdminUserVO authenticate(String username, String password, String clientIp) {
         String pw = password == null ? "" : password;
         ipCheckAndRecord(clientIp);
+        // 아이디 없음은 있을 수 없는 계정 — 잠금 횟수에 세지 않고 바로 실패 (빈 아이디가 "잠겼습니다"로 답하지 않게, mock과 같음)
+        if (username.isEmpty()) throw new ApiException(HttpStatus.UNAUTHORIZED, LOGIN_FAILED);
         // 너무 긴 입력은 DB에 닿지 않게 — 같은 해시 계산 후 같은 실패(계정 존재를 흘리지 않음)
         if (username.length() > USERNAME_INPUT_MAX || pw.length() > PASSWORD_INPUT_MAX
             || pw.getBytes(StandardCharsets.UTF_8).length > AccountPolicy.BCRYPT_MAX_BYTES) {
