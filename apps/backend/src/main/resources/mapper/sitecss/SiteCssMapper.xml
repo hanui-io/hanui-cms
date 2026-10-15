@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="sitecss">
+
+    <sql id="columns">
+        version, input::text AS input_json, css, rules, missing_images::text AS missing_images_json, removed::text AS removed_json,
+        classes::text AS classes_json, updated_at, updated_by
+    </sql>
+
+    <select id="selectCurrent" resultType="io.hanui.cms.sitecss.service.SiteCssVO">
+        SELECT <include refid="columns"/> FROM site_css_versions ORDER BY version DESC LIMIT 1
+    </select>
+
+    <!-- 되돌릴 수 있는 기록: 지금 버전 앞의 10개 (최근 것 먼저) — 원본 CSS 글자는 읽지 않는다(파일 이름만) -->
+    <select id="selectHistory" resultType="io.hanui.cms.sitecss.service.SiteCssVO">
+        SELECT version, source_names::text AS source_names_json, rules, updated_at, updated_by FROM site_css_versions
+         WHERE version &lt; (SELECT max(version) FROM site_css_versions)
+         ORDER BY version DESC LIMIT 10
+    </select>
+
+    <select id="selectVersion" parameterType="int" resultType="io.hanui.cms.sitecss.service.SiteCssVO">
+        SELECT <include refid="columns"/> FROM site_css_versions WHERE version = #{version}
+    </select>
+
+    <!-- 새 버전 — 같은 번호를 동시에 넣으면 한쪽은 0행 (409 version-conflict) -->
+    <insert id="insertVersion" parameterType="io.hanui.cms.sitecss.service.SiteCssVO">
+        INSERT INTO site_css_versions (version, input, css, rules, missing_images, removed, classes, asset_ids, source_names, source_count, updated_by)
+        VALUES (#{version}, CAST(#{inputJson} AS jsonb), #{css}, #{rules}, CAST(#{missingImagesJson} AS jsonb), CAST(#{removedJson} AS jsonb),
+                CAST(#{classesJson} AS jsonb), CAST(#{assetIdsJson} AS jsonb), CAST(#{sourceNamesJson} AS jsonb), #{sourceCount}, #{updatedBy})
+        ON CONFLICT (version) DO NOTHING
+    </insert>
+
+    <!-- 되돌릴 수 있는 10개보다 오래된 버전은 지운다 (mock도 10개만 남김) -->
+    <delete id="deleteOld" parameterType="int">
+        DELETE FROM site_css_versions WHERE version &lt; #{keepFrom}
+    </delete>
+
+    <!-- 공개 사이트 정보·공개 CSS용 — 지금 버전 번호와 파일 수만 (화면마다 불린다, CSS 글자는 읽지 않는다) -->
+    <select id="selectPublicHead" resultType="io.hanui.cms.sitecss.service.SiteCssVO">
+        SELECT version, source_count FROM site_css_versions ORDER BY version DESC LIMIT 1
+    </select>
+
+    <!-- 공개 CSS 글자 (버전별로 바뀌지 않으므로 서비스가 버전을 키로 캐시한다) -->
+    <select id="selectCss" parameterType="int" resultType="string">
+        SELECT css FROM site_css_versions WHERE version = #{version}
+    </select>
+
+</mapper>

@@ -16,6 +16,26 @@
          WHERE id = 1
     </select>
 
+    <!-- 관리자 사이트 설정 (계약 AdminSiteSettings) -->
+    <select id="selectAdminSettings" resultType="io.hanui.cms.site.service.SiteSettingsVO">
+        SELECT name, logo_file_id, address, phone, hours, fax, copyright, identifier, sns::text AS sns_json,
+               content_style, image_import_domains::text AS import_domains_json, password_max_age_days, password_expiry_action,
+               version, updated_at, updated_by
+          FROM site_settings
+         WHERE id = 1
+    </select>
+
+    <!-- 받은 version일 때만 — 0행이면 409 version-conflict -->
+    <update id="updateSettings" parameterType="io.hanui.cms.site.service.SiteSettingsVO">
+        UPDATE site_settings
+           SET name = #{name}, logo_file_id = #{logoFileId}, address = #{address}, phone = #{phone}, hours = #{hours}, fax = #{fax},
+               copyright = #{copyright}, identifier = #{identifier}, sns = CAST(#{snsJson} AS jsonb), content_style = #{contentStyle},
+               image_import_domains = CAST(#{importDomainsJson} AS jsonb), password_max_age_days = #{passwordMaxAgeDays},
+               password_expiry_action = #{passwordExpiryAction},
+               version = version + 1, updated_at = now(), updated_by = #{updatedBy}
+         WHERE id = 1 AND version = #{version}
+    </update>
+
     <select id="selectContentStyle" resultType="string">
         SELECT content_style FROM site_settings WHERE id = 1
     </select>

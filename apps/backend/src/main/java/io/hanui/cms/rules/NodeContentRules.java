@@ -8,6 +8,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -56,7 +57,28 @@ public class NodeContentRules implements ContentRules, HealthIndicator {
         return call("check", Map.of("html", html, "uploadedFileIds", uploadedFileIds), CheckResult.class);
     }
 
+    @Override
+    public SiteCssResult siteCss(List<Map<String, String>> sources, double remBase, Double textBase, String wrapper, Map<String, String> assets) {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("sources", sources);
+        body.put("remBase", remBase);
+        if (textBase != null) body.put("textBase", textBase);
+        body.put("wrapper", wrapper);
+        body.put("assets", assets);
+        SiteCssResult r = call("site-css", body, SiteCssResult.class, false);
+        if (r.css() == null || r.images() == null || r.missingImages() == null || r.removed() == null || r.classes() == null) {
+            log.error("본문 규칙 도우미 응답에 칸이 빠졌습니다 — 도우미와 백엔드 버전이 맞는지 확인하세요 (packages/api/src/rules)");
+            throw unavailable();
+        }
+        return r;
+    }
+
     private <T> T call(String path, Object body, Class<T> type) {
+        return call(path, body, type, true);
+    }
+
+    /** bodyField: 입력 오류를 본문 칸 오류(fieldErrors.body)로 낼지, 안내 문구 하나(message)로 낼지 */
+    private <T> T call(String path, Object body, Class<T> type, boolean bodyField) {
         try {
             HttpRequest.Builder req = HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
@@ -66,7 +88,7 @@ public class NodeContentRules implements ContentRules, HealthIndicator {
             if (res.statusCode() == 422 || res.statusCode() == 413) {
                 // 본문 모양이 규칙상 처리할 수 없음(너무 깊은 겹침·너무 큼) — 사용자가 고칠 입력 오류
                 String message = res.statusCode() == 413 ? "본문이 너무 큽니다." : json.readTree(res.body()).path("message").asText("본문을 처리할 수 없습니다.");
-                throw ApiException.invalid(Map.of("body", message));
+                throw bodyField ? ApiException.invalid(Map.of("body", message)) : new ApiException(HttpStatus.BAD_REQUEST, message);
             }
             if (res.statusCode() != 200) {
                 // 응답 본문은 남기지 않는다(본문 일부가 섞일 수 있음) — 상태 코드만

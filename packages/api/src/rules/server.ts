@@ -10,6 +10,8 @@
  * POST /check {html, uploadedFileIds} → {issues, blocking, empty}
  *   입력이 규칙상 처리할 수 없는 모양(너무 깊은 겹침 등)이면 422 {message} — 백엔드는 400(본문 입력 오류)으로 바꾼다.
  *   한 작업이 시간 제한(기본 8초)을 넘으면 그 일꾼을 끄고 새로 띄운다(503) — 한 요청이 다른 요청을 막지 않게.
+ * POST /site-css {sources:[{name,css}], remBase, textBase?, wrapper, assets:{이름: 주소}} → {css, rules, rem, images, missingImages, removed, classes}
+ *   본문 CSS 변환(site-css.ts). 확인(파일 수·크기·이름)은 백엔드가 먼저 한다.
  * GET /health → {ok: true}
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -36,7 +38,7 @@ class HttpError extends Error {
 // ---------------------------------------------------------------- 일꾼 스레드
 interface Job {
   id: number;
-  kind: 'sanitize' | 'check';
+  kind: 'sanitize' | 'check' | 'site-css';
   args: unknown[];
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
@@ -153,6 +155,19 @@ export const handle = async (req: IncomingMessage, res: ServerResponse) => {
     if (req.method === 'POST' && path === '/check') {
       const body = await readJson(req);
       return send(res, 200, await run('check', [text(body.html, 'html'), ids(body.uploadedFileIds)]));
+    }
+    if (req.method === 'POST' && path === '/site-css') {
+      const body = await readJson(req);
+      if (!Array.isArray(body.sources)) throw new HttpError(400, 'sources는 목록이어야 합니다.');
+      const sources = body.sources.map((f) => ({ name: text((f as { name?: unknown })?.name, 'name'), css: text((f as { css?: unknown })?.css, 'css') }));
+      const remBase = Number(body.remBase);
+      const textBase = body.textBase === undefined || body.textBase === null ? undefined : Number(body.textBase);
+      if (!Number.isFinite(remBase) || (textBase !== undefined && !Number.isFinite(textBase))) throw new HttpError(400, 'rem 기준이 숫자가 아닙니다.');
+      const assets: Record<string, string> = {};
+      if (body.assets && typeof body.assets === 'object' && !Array.isArray(body.assets)) {
+        for (const [k, v] of Object.entries(body.assets as Record<string, unknown>)) if (typeof v === 'string') assets[k] = v;
+      }
+      return send(res, 200, await run('site-css', [sources, remBase, textBase, typeof body.wrapper === 'string' ? body.wrapper : '', assets]));
     }
     return send(res, 404, { message: 'Not Found' });
   } catch (e) {

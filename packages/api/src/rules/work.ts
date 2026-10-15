@@ -8,6 +8,7 @@ import { relativeFileUrls, sanitizeHtml, type StyleMode } from '../html-policy.t
 import { checkContent, hasBlockingIssues } from '../content-check.ts';
 import { normalizeBodyForCompare } from '../body-compare.ts';
 import { isEmptyBody } from '../post-validation.ts';
+import { convertSiteCss } from '../site-css.ts';
 
 export const MAX_DEPTH = 200;
 
@@ -70,4 +71,20 @@ export const checkJob = (html: string, uploadedFileIds: string[]) => {
     },
   });
   return { issues, blocking: hasBlockingIssues(issues), empty: isEmptyBody(html) };
+};
+
+/**
+ * 본문 CSS 변환 (site-css.ts) — assets: CSS가 쓰는 이미지 파일 이름 → 주소(백엔드가 있는 이미지 파일만 넘긴다).
+ * 결과 images(CSS가 쓰는 이미지 이름)로 백엔드가 쓰지 않는 짝을 지운다.
+ */
+export const siteCssJob = (sources: { name: string; css: string }[], remBase: number, textBase: number | undefined, wrapper: string, assets: Record<string, string>) => {
+  let r: ReturnType<typeof convertSiteCss>;
+  try {
+    r = convertSiteCss(sources, { remBase, textBase, wrapper, assetUrl: (name) => (Object.hasOwn(assets, name) ? assets[name]! : null) });
+  } catch (e) {
+    // @media 등을 아주 깊게 겹친 CSS — 사용자가 고칠 입력 오류(422)로
+    if (e instanceof RangeError) throw new RuleInputError('CSS 안의 @규칙(@media 등)이 너무 깊게 겹쳐 있습니다. CSS 구조를 정리해 주세요.');
+    throw e;
+  }
+  return { css: r.css, rules: r.rules, rem: r.rem, images: r.images, missingImages: r.missingImages, removed: r.removed, classes: r.classes };
 };

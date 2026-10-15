@@ -90,7 +90,10 @@ class ReliabilityApiTest {
             new Call(HttpMethod.POST, "/api/admin/pages"),
             new Call(HttpMethod.PUT, "/api/admin/pages/1"),
             new Call(HttpMethod.POST, "/api/admin/pages/1/publish"),
-            new Call(HttpMethod.PUT, "/api/admin/menu"));
+            new Call(HttpMethod.PUT, "/api/admin/menu"),
+            new Call(HttpMethod.PUT, "/api/admin/settings"),
+            new Call(HttpMethod.PUT, "/api/admin/site-css"),
+            new Call(HttpMethod.POST, "/api/admin/site-css/restore"));
         for (Call c : calls) {
             for (String body : BAD_BODIES) {
                 MvcResult r = mvc.perform(request(c.method(), c.path()).with(csrf()).session(session)
@@ -114,6 +117,14 @@ class ReliabilityApiTest {
             int code = mvc.perform(get(java.net.URI.create("/api/admin/audit" + q.replace("어제", "%EC%96%B4%EC%A0%9C"))).session(again)).andReturn().getResponse().getStatus();
             assertThat(code).as("audit %s", q).isBetween(200, 499);
         }
+        // JsonNode로 받는 본문(메뉴·본문 CSS)도 NUL은 400 — 올바른 버전으로 보내 확인
+        for (String[] c : new String[][] {{"/api/admin/menu", "groups", "[{\"id\":\"g\",\"label\":\"a\\u0000b\",\"items\":[]}]"},
+            {"/api/admin/site-css", "sources", "[{\"name\":\"a.css\",\"css\":\"p{}\\u0000\"}]"}}) {
+            JsonNode cur = json.readTree(mvc.perform(get(c[0]).session(again)).andReturn().getResponse().getContentAsString());
+            String bodyNul = "{\"" + c[1] + "\":" + c[2] + ",\"remBase\":16,\"wrapper\":\"\",\"assets\":{},\"version\":" + cur.get("version").asInt() + "}";
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(c[0]).with(csrf()).session(again)
+                .contentType(MediaType.APPLICATION_JSON).content(bodyNul)).andExpect(status().isBadRequest());
+        }
         // NUL(\u0000) 글자는 DB가 저장하지 못한다 — 본문·주소 어디에 있어도 400
         mvc.perform(get(java.net.URI.create("/api/admin/audit?actor=a%00b")).session(again)).andExpect(status().isBadRequest());
         mvc.perform(post("/api/admin/users").with(csrf()).session(again).contentType(MediaType.APPLICATION_JSON)
@@ -121,6 +132,12 @@ class ReliabilityApiTest {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("요청 형식이 올바르지 않습니다."));
         mvc.perform(get("/api/admin/users/99999999999999999999").session(again)).andExpect(status().isBadRequest());
         mvc.perform(get("/api/admin/users/999999").session(again)).andExpect(status().isNotFound()).andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void 공개_경로의_쓰기_요청은_CSRF를_확인한다() throws Exception {
+        mvc.perform(post("/api/public/site").contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("csrf-invalid"));
     }
 
     @Test

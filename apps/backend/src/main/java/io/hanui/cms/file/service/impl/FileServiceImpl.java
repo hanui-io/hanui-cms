@@ -248,6 +248,11 @@ public class FileServiceImpl extends EgovAbstractServiceImpl implements FileServ
             Use use = new Use("post", u.getOwnerId(), u.getLabel());
             if (!list.contains(use)) list.add(use);
         }
+        for (String id : fileDAO.selectSiteCssAssetIds()) {
+            List<Use> list = uses.computeIfAbsent(id, k -> new ArrayList<>());
+            Use use = new Use("site-css", null, "본문 CSS");
+            if (!list.contains(use)) list.add(use);
+        }
         String logo = fileDAO.selectLogoId();
         if (logo != null) uses.computeIfAbsent(logo, k -> new ArrayList<>()).add(new Use("logo", null, "로고"));
         Map<String, FileVO> files = new HashMap<>();

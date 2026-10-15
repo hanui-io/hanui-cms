@@ -146,10 +146,12 @@ class PageApiTest {
         action(editor, id, "unpublish", saved.get("version").asInt()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("protected-page"));
         action(editor, id, "trash", saved.get("version").asInt()).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("protected-page"));
         save(editor, id, n.put("version", location.get("version").asInt())).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("version-conflict"));
-        // 칸 값에 객체(안에 NUL 키)를 보내도 서버 오류 없이 그 칸 400 (독립 검토)
+        // 칸 값에 객체를 보내면 그 칸 400, 안에 NUL 키가 있으면 요청 단계에서 400 (독립 검토)
         ObjectNode bad = content("오시는 길", "", saved.get("version").asInt());
-        bad.putObject("fields").putObject("address").put("\u0000", 1);
+        bad.putObject("fields").putObject("address").put("x", 1);
         save(editor, id, bad).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.address").value("글자로 입력하세요."));
+        bad.putObject("fields").putObject("address").put("\u0000", 1);
+        save(editor, id, bad).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("요청 형식이 올바르지 않습니다."));
         // 칸 순서는 템플릿 정의 순서 (주소·대표전화·지도 링크)
         JsonNode pub = body(mvc.perform(get("/api/public/pages?path=/about/location/")).andExpect(status().isOk()).andReturn()); // 앞뒤 / 허용
         assertThat(pub.get("fields").fieldNames().next()).isEqualTo("address");

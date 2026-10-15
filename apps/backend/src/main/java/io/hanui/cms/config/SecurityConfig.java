@@ -49,7 +49,38 @@ public class SecurityConfig {
         return (req, res, e) -> write(res, json, HttpServletResponse.SC_BAD_REQUEST, ErrorBody.of("요청 형식이 올바르지 않습니다."));
     }
 
+    /**
+     * 공개 API·파일 — 읽기 전용이라 CSRF를 쓰지 않는다(토큰 쿠키도 만들지 않음). 오래 캐시되는 공개 응답(본문 CSS 등)에
+     * Set-Cookie가 붙으면 앞단 공유 캐시가 모든 방문자에게 같은 토큰을 줄 수 있다 (독립 검토). 파일은 로그인 여부를 봐야 해서 세션 확인은 한다.
+     */
     @Bean
+    @org.springframework.core.annotation.Order(1)
+    public SecurityFilterChain publicChain(HttpSecurity http, ObjectMapper json, AccountService accountService, AuditService auditService) throws Exception {
+        http
+            // 읽기 요청(GET·HEAD)만 — 쓰기 요청은 아래 기본 체인(CSRF 확인)으로 간다
+            .securityMatcher(new org.springframework.security.web.util.matcher.OrRequestMatcher(
+                org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults().matcher(org.springframework.http.HttpMethod.GET, "/api/public/**"),
+                org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults().matcher(org.springframework.http.HttpMethod.HEAD, "/api/public/**"),
+                org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults().matcher(org.springframework.http.HttpMethod.GET, "/files/**"),
+                org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults().matcher(org.springframework.http.HttpMethod.HEAD, "/files/**")))
+            .csrf(org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer::disable)
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.NEVER))
+            .securityContext(c -> c.requireExplicitSave(true))
+            .addFilterAfter(new SessionUserFilter(accountService, json, auditService), SecurityContextHolderFilter.class)
+            .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+            .headers(h -> h
+                .contentSecurityPolicy(c -> c.policyDirectives("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
+                .referrerPolicy(r -> r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
+            .formLogin(form -> form.disable())
+            .httpBasic(basic -> basic.disable())
+            .logout(logout -> logout.disable())
+            .requestCache(rc -> rc.disable())
+            .anonymous(a -> a.disable());
+        return http.build();
+    }
+
+    @Bean
+    @org.springframework.core.annotation.Order(2)
     public SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper json, AccountService accountService,
                                            CsrfTokenRepository csrfTokenRepository, AuditService auditService) throws Exception {
         CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();

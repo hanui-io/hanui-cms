@@ -16,6 +16,8 @@ import { PAGE_TEMPLATES, normalizePagePath, validatePage, validatePageCreate, ty
 import { pageSeed } from './mock/page-seed';
 import { menuSeed } from './mock/menu-seed';
 import { validateMenu } from './menu-validation';
+import { validateSettings } from './settings-validation';
+import type { SiteSettingsInput } from './admin-types';
 
 const DIR = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const UPDATE = process.env.UPDATE_FIXTURES === '1';
@@ -108,6 +110,10 @@ const compute = () => ({
   } as never,
   'dev-pages': pageSeed as never,
   'dev-menu': menuSeed as never,
+  'settings-validation': SETTINGS.map((c) => {
+    const input = { ...SETTINGS_BASE, ...c.input } as SiteSettingsInput;
+    return { name: c.name, input, errors: validateSettings(input) };
+  }) as never,
   'menu-validation': MENU.map((c) => ({ ...c, errors: validateMenu(c.groups) })) as never,
   'site-css': CSS.map((c) => {
     const r = convertSiteCss(c.sources, { remBase: c.remBase, textBase: c.textBase, wrapper: c.wrapper, assetUrl: (n) => ASSETS[n] ?? null });
@@ -210,6 +216,30 @@ const MENU: { name: string; groups: ReturnType<typeof grp>[] }[] = [
   { name: '분류 7개', groups: Array.from({ length: 7 }, (_, i) => grp(`분류${i}`)) },
   { name: '빈 메뉴', groups: [] },
   { name: '항목 없는 분류', groups: [grp('빈 분류', [])] },
+];
+
+// ---- 사이트 설정 (settings-validation) — 정리된 입력 → 오류 (실제 백엔드 SettingsPolicy와 비교). 정리(앞뒤 공백·도메인 소문자)는 서버 몫
+const SETTINGS_BASE: SiteSettingsInput = {
+  name: '한울진흥원', logo: null, address: '가상시 1', phone: '000-0000-0000', hours: '평일 09시~18시', fax: '', copyright: '© 한울',
+  identifier: '', sns: [], contentStyle: 'limited', imageImportDomains: ['seoul.go.kr'], passwordMaxAgeDays: 90, passwordExpiryAction: 'notice',
+};
+const SETTINGS: { name: string; input: Partial<SiteSettingsInput> & Record<string, unknown> }[] = [
+  { name: '정상', input: {} },
+  { name: '필수 빈 값', input: { name: '', address: ' ', phone: '', copyright: '' } },
+  { name: '길이 초과', input: { name: '가'.repeat(41), address: '가'.repeat(101), hours: '가'.repeat(41), copyright: '가'.repeat(101), identifier: '가'.repeat(81) } },
+  { name: '길이 딱', input: { name: '가'.repeat(40), address: '가'.repeat(100), hours: '가'.repeat(40), copyright: '가'.repeat(100), identifier: '가'.repeat(80) } },
+  { name: '전화·팩스 형식', input: { phone: '02)123-4567', fax: 'abc' } },
+  { name: '팩스 빈 값은 됨', input: { fax: '' } },
+  { name: '본문 style 정책 모름', input: { contentStyle: 'loose' as never } },
+  { name: '도메인 11개', input: { imageImportDomains: Array.from({ length: 11 }, (_, i) => `a${i}.go.kr`) } },
+  { name: '도메인 형식(주소)', input: { imageImportDomains: ['https://seoul.go.kr/a'] } },
+  { name: '도메인 IPv4·빈 값', input: { imageImportDomains: ['10.0.0.1', ''] } },
+  { name: 'SNS 6개', input: { sns: Array.from({ length: 6 }, () => ({ kind: 'blog' as const, url: 'https://blog.example.com' })) } },
+  { name: 'SNS 종류·주소', input: { sns: [{ kind: 'tiktok' as never, url: 'https://a.com' }, { kind: 'youtube', url: 'http://youtube.com/x' }] } },
+  { name: 'SNS 주소 2049자', input: { sns: [{ kind: 'blog', url: 'https://a.com/' + 'x'.repeat(2035) }] } },
+  { name: '비밀번호 주기 범위', input: { passwordMaxAgeDays: 366, passwordExpiryAction: 'lock' as never } },
+  { name: '비밀번호 주기 소수', input: { passwordMaxAgeDays: 1.5 } },
+  { name: '비밀번호 0일(없음)', input: { passwordMaxAgeDays: 0, passwordExpiryAction: 'force' } },
 ];
 
 describe('정답 예제 (fixtures)', () => {

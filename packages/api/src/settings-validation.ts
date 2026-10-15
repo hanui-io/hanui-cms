@@ -15,6 +15,8 @@ export const SNS_KINDS = {
 export type SnsKind = keyof typeof SNS_KINDS;
 export const SNS_MAX = 5;
 export const IMPORT_DOMAINS_MAX = 10;
+/** SNS 주소 최대 길이 */
+export const SNS_URL_MAX = 2048;
 /** 도메인(예: seoul.go.kr) 또는 IPv4 */
 const DOMAIN = /^(?=.{1,253}$)(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}|\d{1,3}(?:\.\d{1,3}){3})$/;
 
@@ -57,6 +59,7 @@ export const validateSettings = (input: SiteSettingsInput) => {
   if (input.sns.length > SNS_MAX) errors.sns = `SNS는 ${SNS_MAX}개까지 등록할 수 있습니다.`;
   input.sns.forEach((sns, i) => {
     if (!(sns.kind in SNS_KINDS)) errors[`sns-${i}`] = 'SNS 종류를 선택하세요.';
+    else if (sns.url.trim().length > SNS_URL_MAX) errors[`sns-${i}`] = `주소는 ${SNS_URL_MAX}자 이하로 입력하세요.`;
     else if (!HTTPS_URL.test(sns.url.trim())) errors[`sns-${i}`] = 'https://로 시작하는 주소를 입력하세요.';
   });
   // 비밀번호 변경 주기 (계약 1.1.0) — 빼면 지금 값 유지

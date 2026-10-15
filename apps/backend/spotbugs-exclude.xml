@@ -27,4 +27,14 @@
     <Match><Class name="~io.hanui.cms.file.service.impl.ImageImporter.*"/><Bug pattern="IMPROPER_UNICODE"/></Match>
     <!-- 페이지 주소 정규식(page-templates.ts와 같음)은 길이(100자 이하)를 먼저 확인한 뒤에만 쓴다 — 긴 입력으로 오래 걸리지 않는다 -->
     <Match><Class name="io.hanui.cms.page.service.PagePolicy"/><Bug pattern="REDOS"/></Match>
+    <!-- "password"가 든 칸 이름(passwordMaxAgeDays 등 비밀번호 변경 주기 설정)을 비밀번호 값으로 오인 — 비밀번호 값은 코드에 없다 -->
+    <Match><Class name="io.hanui.cms.site.service.SettingsPolicy"/><Method name="validate"/><Bug pattern="HARD_CODE_PASSWORD"/></Match>
+    <Match><Class name="io.hanui.cms.site.service.impl.SiteServiceImpl"/><Method name="&lt;clinit&gt;"/><Bug pattern="HARD_CODE_PASSWORD"/></Match>
+    <!-- 도메인 정규식(settings-validation.ts와 같음)은 맨 앞 (?=.{1,253}$)로 길이를 먼저 막고, 도메인은 10개까지 — 긴 입력으로 오래 걸리지 않는다 -->
+    <Match><Class name="io.hanui.cms.site.service.SettingsPolicy"/><Bug pattern="REDOS"/></Match>
+    <!-- 숫자 글자 정규식은 30자 이하인지 먼저 확인한 뒤에만 쓴다 — 긴 입력으로 오래 걸리지 않는다 -->
+    <Match><Class name="io.hanui.cms.sitecss.service.SiteCssPolicy"/><Bug pattern="REDOS"/></Match>
+    <!-- 공개 읽기 전용 체인(GET·HEAD /api/public/**·/files/**)만 CSRF를 끈다 — 상태를 바꾸지 않고, 쓰기 요청은 CSRF를 확인하는 기본 체인으로 간다.
+         오래 캐시되는 공개 응답에 토큰 쿠키가 붙지 않게 하려는 것 (독립 검토) -->
+    <Match><Class name="io.hanui.cms.config.SecurityConfig"/><Method name="~(publicChain|lambda\$publicChain\$.*)"/><Bug pattern="SPRING_CSRF_PROTECTION_DISABLED"/></Match>
 </FindBugsFilter>

@@ -2,6 +2,7 @@ package io.hanui.cms.rules;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -19,6 +20,12 @@ public interface ContentRules {
     @JsonIgnoreProperties(ignoreUnknown = true)
     /** fileRefs가 없으면(예전 도우미) NodeContentRules가 503으로 알린다 — 공개 판정이 조용히 깨지지 않게 */
     record Sanitized(String html, String compareKey, boolean empty, List<String> fileRefs) {}
+
+    /** 본문 CSS 변환 (site-css.ts) — assets: 이미지 파일 이름 → 주소 */
+    SiteCssResult siteCss(List<Map<String, String>> sources, double remBase, Double textBase, String wrapper, Map<String, String> assets);
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record SiteCssResult(String css, int rules, int rem, List<String> images, List<String> missingImages, List<String> removed, List<String> classes) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Issue(String rule, String severity, String message, List<Integer> path, String snippet) {}

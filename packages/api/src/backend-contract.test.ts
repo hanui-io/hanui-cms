@@ -72,6 +72,12 @@ const IMPLEMENTED = [
   'GET /api/admin/menu',
   'PUT /api/admin/menu',
   'GET /api/public/menu',
+  'GET /api/admin/settings',
+  'PUT /api/admin/settings',
+  'GET /api/admin/site-css',
+  'PUT /api/admin/site-css',
+  'POST /api/admin/site-css/restore',
+  'GET /api/public/site-css',
   'DELETE /api/admin/audit',
 ];
 
@@ -367,6 +373,51 @@ describe.skipIf(!BASE)('실제 백엔드 계약 검사', () => {
     const editor = client();
     await editor.send('POST', '/api/admin/auth/login', { username: 'editor', password: 'editor1234!' });
     expect((await editor.send('GET', '/api/admin/menu')).status).toBe(403);
+  });
+
+  it('사이트 설정 — 조회·같은 내용 다시 저장·버전 충돌·입력 오류·담당자 403', async () => {
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const current = await admin.send('GET', '/api/admin/settings');
+    expect(current.status).toBe(200);
+    validate(schema('AdminSiteSettings'), current.data);
+    const { updatedAt: _u, updatedBy: _b, ...input } = current.data;
+    const body = { ...input, logo: current.data.logo ? { id: current.data.logo.id } : null };
+    const saved = await admin.send('PUT', '/api/admin/settings', body);
+    expect(saved.status).toBe(200);
+    validate(schema('AdminSiteSettings'), saved.data);
+    const stale = await admin.send('PUT', '/api/admin/settings', body);
+    expect(stale.status).toBe(409);
+    expect(stale.data.code).toBe('version-conflict');
+    const bad = await admin.send('PUT', '/api/admin/settings', { ...body, version: saved.data.version, name: '' });
+    expect(bad.status).toBe(400);
+    errorBody(bad.data);
+    const editor = client();
+    await editor.send('POST', '/api/admin/auth/login', { username: 'editor', password: 'editor1234!' });
+    expect((await editor.send('GET', '/api/admin/settings')).status).toBe(403);
+  });
+
+  it('본문 CSS — 상태·올리기·공개 CSS·되돌리기·비우기·버전 충돌', async () => {
+    const admin = client();
+    await admin.send('POST', '/api/admin/auth/login', { username: 'admin', password: 'admin1234!' });
+    const state = await admin.send('GET', '/api/admin/site-css');
+    validate(schema('AdminSiteCss'), state.data);
+    const saved = await admin.send('PUT', '/api/admin/site-css', { sources: [{ name: 'contract.css', css: '.contents p { color: #123456 }' }], remBase: 16, wrapper: '.contents', assets: {}, version: state.data.version });
+    expect(saved.status).toBe(200);
+    validate(schema('AdminSiteCss'), saved.data);
+    const css = await fetch(`${BASE}${saved.data.url}`);
+    expect(css.headers.get('content-type')).toContain('text/css');
+    expect(await css.text()).toContain('.cms-post-body');
+    const stale = await admin.send('PUT', '/api/admin/site-css', { sources: [], remBase: 16, wrapper: '', assets: {}, version: state.data.version });
+    expect(stale.status).toBe(409);
+    const restored = await admin.send('POST', '/api/admin/site-css/restore', { target: state.data.version, version: saved.data.version });
+    expect(restored.status).toBe(200);
+    validate(schema('AdminSiteCss'), restored.data);
+    const missing = await admin.send('POST', '/api/admin/site-css/restore', { target: 99999, version: restored.data.version });
+    expect(missing.status).toBe(404);
+    errorBody(missing.data);
+    const cleared = await admin.send('PUT', '/api/admin/site-css', { sources: [], remBase: 16, wrapper: '', assets: {}, version: restored.data.version });
+    validate(schema('AdminSiteCss'), cleared.data);
   });
 
   it('로그인 잠김 — 429 login-locked + Retry-After', async () => {

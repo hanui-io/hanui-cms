@@ -86,6 +86,21 @@ describe('본문 규칙 도우미', () => {
     expect(nestingDepth('<!-- <div><div> --><p>a')).toBe(0);
   });
 
+  it('본문 CSS 변환이 site-css.json과 같다', async () => {
+    for (const c of fixture('site-css')) {
+      const assets = Object.fromEntries(Object.entries(c.assets as Record<string, string>).map(([k, id]) => [k, id]));
+      const r = await post('/site-css', { sources: c.sources, remBase: c.remBase, textBase: c.textBase, wrapper: c.wrapper, assets });
+      expect(r.status, c.name).toBe(200);
+      const o = c.output;
+      expect({ css: r.data.css, rules: r.data.rules, rem: r.data.rem, images: r.data.images, missingImages: r.data.missingImages, removed: r.data.removed, classes: r.data.classes }, c.name)
+        .toEqual({ css: o.css, rules: o.rules, rem: o.rem, images: o.images, missingImages: o.missingImages, removed: o.removed, classes: o.classes });
+    }
+    expect((await post('/site-css', { sources: 'x', remBase: 16 })).status).toBe(400);
+    const deep = await post('/site-css', { sources: [{ name: 'a.css', css: '@media screen{'.repeat(5000) + 'p{color:red}' + '}'.repeat(5000) }], remBase: 16, wrapper: '', assets: {} });
+    expect(deep.status).toBe(422);
+    expect(deep.data.message).toContain('너무 깊게');
+  });
+
   it('형식 오류 400, 너무 큰 요청 413, 없는 주소 404', async () => {
     expect((await post('/sanitize', '[1]')).status).toBe(400);
     expect((await post('/sanitize', '{')).status).toBe(400);

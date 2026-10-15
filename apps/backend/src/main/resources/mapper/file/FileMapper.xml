@@ -19,7 +19,7 @@
         UPDATE files SET name = #{name}, size = #{size}, mime_type = #{mimeType}, updated_at = now() WHERE id = #{id}
     </update>
 
-    <!-- 방문자에게 열리는 파일: 로고 또는 게시 중인 게시글·페이지의 공개본(첨부·본문 참조). 본문 CSS는 그 단계에서 더한다 -->
+    <!-- 방문자에게 열리는 파일: 로고, 게시 중인 게시글·페이지의 공개본(첨부·본문 참조), 지금 본문 CSS의 이미지 짝 -->
     <select id="isPublic" parameterType="string" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM site_settings WHERE logo_file_id = #{id})
             OR EXISTS (SELECT 1 FROM posts
@@ -28,6 +28,13 @@
             OR EXISTS (SELECT 1 FROM pages
                         WHERE status = 'published'
                           AND (pub_attachments @&gt; jsonb_build_array(#{id}::text) OR pub_file_refs @&gt; jsonb_build_array(#{id}::text)))
+            OR EXISTS (SELECT 1 FROM (SELECT asset_ids FROM site_css_versions ORDER BY version DESC LIMIT 1) c
+                        WHERE c.asset_ids @&gt; jsonb_build_array(#{id}::text))
+    </select>
+
+    <!-- 지금 본문 CSS가 쓰는 이미지 파일 id -->
+    <select id="selectSiteCssAssetIds" resultType="string">
+        SELECT jsonb_array_elements_text(asset_ids) FROM (SELECT asset_ids FROM site_css_versions ORDER BY version DESC LIMIT 1) c
     </select>
 
     <!-- 사이트 이미지 쓰는 곳: 휴지통이 아닌 페이지의 편집본·공개본 본문 (이름: "제목 (/주소)") -->
