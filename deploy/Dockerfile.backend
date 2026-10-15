@@ -1,0 +1,20 @@
+# 백엔드 (전자정부 표준프레임워크 5 · Spring Boot 3.5) — 빌드 컨테이너에서 jar를 만들고 JRE만 담는다
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /src
+COPY apps/backend/pom.xml apps/backend/mvnw ./
+COPY apps/backend/.mvn .mvn
+RUN mvn -q -B dependency:go-offline -DskipTests || true
+COPY apps/backend/src src
+COPY apps/backend/spotbugs-exclude.xml ./
+RUN mvn -q -B -DskipTests -Djacoco.skip=true package && cp target/hanui-cms-backend-*.jar /app.jar
+
+FROM eclipse-temurin:17-jre
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home /data hanui && mkdir -p /data && chown hanui /data
+COPY --from=build /app.jar /opt/hanui/app.jar
+USER hanui
+ENV HANUI_DATA_DIR=/data HANUI_PORT=4020 HANUI_FORWARD_HEADERS=native
+VOLUME ["/data"]
+EXPOSE 4020
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 CMD curl -fsS http://127.0.0.1:4020/actuator/health || exit 1
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/opt/hanui/app.jar"]

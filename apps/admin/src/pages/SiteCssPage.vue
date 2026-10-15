@@ -10,7 +10,7 @@ import { ApiError, type AdminSiteCss } from '@hanui-cms/api';
 import { adminApi } from '../composables/useAuth';
 import { applySiteCssLink } from '../composables/siteCssLink';
 import { useFlash } from '../composables/useFlash';
-import { PUBLIC_SITE } from '../config';
+import { PUBLIC_SITE, adminHref } from '../config';
 
 const flash = useFlash();
 const state = ref<AdminSiteCss | null>(null);
@@ -117,7 +117,7 @@ const clear = () => {
           터미널: <code>pnpm cms:upload &lt;폴더&gt;</code>
         </p>
         <div class="admin-css-actions">
-          <Button href="/pages/import" size="medium">파일 올리기로 가기</Button>
+          <Button :href="adminHref('/pages/import')" size="medium">파일 올리기로 가기</Button>
         </div>
       </section>
 

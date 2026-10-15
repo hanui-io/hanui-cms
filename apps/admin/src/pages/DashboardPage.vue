@@ -5,6 +5,7 @@ import { Badge, Button, Spinner, Table } from '@hanui/vue';
 import type { TableColumn, TableRow } from '@hanui/vue';
 import type { AdminRecentPost } from '@hanui-cms/api';
 import { adminApi, useAuth } from '../composables/useAuth';
+import { adminHref } from '../config';
 
 const auth = useAuth();
 /** 직전 접속 (공공 점검 항목 — 본인이 모르는 접속을 알아차리게) */
@@ -66,8 +67,8 @@ onMounted(async () => {
     <section class="admin-dash-section" aria-labelledby="dash-shortcut">
       <h2 id="dash-shortcut" class="admin-section-title">바로가기</h2>
       <div class="admin-form-actions">
-        <Button href="/posts" variant="secondary" size="medium">게시글관리</Button>
-        <Button href="/boards" variant="secondary" size="medium">게시판 목록</Button>
+        <Button :href="adminHref('/posts')" variant="secondary" size="medium">게시글관리</Button>
+        <Button :href="adminHref('/boards')" variant="secondary" size="medium">게시판 목록</Button>
       </div>
     </section>
   </div>

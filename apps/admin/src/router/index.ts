@@ -77,7 +77,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/:pathMatch(.*)*', component: () => import('../pages/NotFoundPage.vue'), meta: { title: '페이지를 찾을 수 없음' } },
 ];
 
-export const createAdminRouter = (history = createWebHistory()) => {
+export const createAdminRouter = (history = createWebHistory(import.meta.env.BASE_URL)) => {
   const router = createRouter({ history, routes });
 
   // 앱을 처음 열 때 한 번 서버의 현재 사용자로 맞춘다 (다른 관리자가 역할을 바꿨을 수 있다)

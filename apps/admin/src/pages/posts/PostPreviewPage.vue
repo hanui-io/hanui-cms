@@ -8,6 +8,7 @@ import { Button, Spinner } from '@hanui/vue';
 import { NoticeDetailView } from '@hanui-cms/views';
 import type { PublicPostDetail } from '@hanui-cms/api';
 import { adminApi } from '../../composables/useAuth';
+import { adminHref } from '../../config';
 
 const props = defineProps<{ postId: string }>();
 const post = ref<PublicPostDetail | null>(null);
@@ -26,13 +27,13 @@ onMounted(async () => {
   <div>
     <div class="admin-page-head">
       <h1 class="admin-page-title">미리보기</h1>
-      <Button :href="`/posts/${postId}/edit`" variant="secondary" size="medium">편집으로 돌아가기</Button>
+      <Button :href="adminHref(`/posts/${postId}/edit`)" variant="secondary" size="medium">편집으로 돌아가기</Button>
     </div>
     <p class="admin-preview-note">공개되기 전 편집본입니다. 실제 공개 화면의 본문 영역과 같은 모양으로 보입니다.</p>
     <p v-if="failed" class="admin-alert" role="alert">미리보기를 불러오지 못했습니다.</p>
     <Spinner v-else-if="!post" label="미리보기를 불러오는 중" />
     <section v-else class="admin-preview" aria-label="공개 화면 미리보기">
-      <NoticeDetailView :post="post" :list-href="`/posts/${postId}/edit`" list-label="편집으로 돌아가기" title-tag="h2" />
+      <NoticeDetailView :post="post" :list-href="adminHref(`/posts/${postId}/edit`)" list-label="편집으로 돌아가기" title-tag="h2" />
     </section>
   </div>
 </template>

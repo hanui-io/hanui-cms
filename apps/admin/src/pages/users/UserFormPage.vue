@@ -19,6 +19,7 @@ import {
 import { ROLE_LABEL, adminApi, useAuth } from '../../composables/useAuth';
 import { useFlash } from '../../composables/useFlash';
 import TemporaryPasswordNotice from '../../components/TemporaryPasswordNotice.vue';
+import { adminHref } from '../../config';
 
 const props = defineProps<{ userId?: string }>();
 const router = useRouter();
@@ -170,14 +171,14 @@ const issueAnother = () => {
     <Spinner v-if="loading" label="계정을 불러오는 중" />
     <div v-else-if="loadError">
       <p class="admin-alert" role="alert">{{ loadError }}</p>
-      <p class="admin-back"><Button href="/users" variant="secondary" size="medium">계정 목록으로</Button></p>
+      <p class="admin-back"><Button :href="adminHref('/users')" variant="secondary" size="medium">계정 목록으로</Button></p>
     </div>
 
     <!-- 발급 완료: 임시 비밀번호를 한 번만 보인다 -->
     <div v-else-if="isNew && issued" class="admin-form admin-user-form">
       <TemporaryPasswordNotice :username="issued.username" :password="issued.password" />
       <p class="admin-user-actions">
-        <Button href="/users" variant="secondary" size="medium">계정 목록으로</Button>
+        <Button :href="adminHref('/users')" variant="secondary" size="medium">계정 목록으로</Button>
         <Button size="medium" variant="tertiary" @click="issueAnother">다른 계정 발급</Button>
       </p>
     </div>
@@ -240,7 +241,7 @@ const issueAnother = () => {
       </div>
 
       <div class="admin-post-actions">
-        <Button href="/users" variant="tertiary">목록으로</Button>
+        <Button :href="adminHref('/users')" variant="tertiary">목록으로</Button>
         <Button type="submit" :disabled="saving">{{ saving ? '처리 중…' : isNew ? '발급' : '저장' }}</Button>
       </div>
 
@@ -249,7 +250,7 @@ const issueAnother = () => {
         <p>비밀번호를 잊었을 때 새 임시 비밀번호를 발급합니다. 기존 비밀번호와 로그인 세션은 바로 쓸 수 없게 됩니다.</p>
         <Button size="medium" variant="secondary" :disabled="saving" @click="confirmReset = true">비밀번호 초기화</Button>
       </section>
-      <p v-else-if="isSelf" class="admin-user-self">본인 비밀번호는 <a href="/account">내 계정</a>에서 바꿉니다.</p>
+      <p v-else-if="isSelf" class="admin-user-self">본인 비밀번호는 <a :href="adminHref('/account')">내 계정</a>에서 바꿉니다.</p>
     </form>
 
     <Modal v-model:open="confirmDeactivate" title="계정 사용을 중지할까요?" size="sm">

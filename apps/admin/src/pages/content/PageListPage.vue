@@ -10,6 +10,7 @@ import { PAGE_TEMPLATES, type AdminPageSummary, type PostStatus } from '@hanui-c
 import { adminApi, useAuth } from '../../composables/useAuth';
 import { POST_STATUS } from '../../composables/postStatus';
 import { groupPages, type PageGroup } from '../../composables/pageGroups';
+import { adminHref } from '../../config';
 
 const isAdmin = computed(() => useAuth().hasRole(['admin']));
 
@@ -71,8 +72,8 @@ const rowsOf = (group: PageGroup): TableRow[] =>
     <div class="admin-page-head">
       <h1 class="admin-page-title">페이지 목록</h1>
       <span v-if="isAdmin" class="admin-page-head-actions">
-        <Button href="/pages/import" size="medium" variant="secondary">파일 올리기</Button>
-        <Button href="/pages/new" size="medium">페이지 추가</Button>
+        <Button :href="adminHref('/pages/import')" size="medium" variant="secondary">파일 올리기</Button>
+        <Button :href="adminHref('/pages/new')" size="medium">페이지 추가</Button>
       </span>
     </div>
     <p class="admin-page-desc">
@@ -120,7 +121,7 @@ const rowsOf = (group: PageGroup): TableRow[] =>
               <span v-if="row.depth" class="admin-page-branch" aria-hidden="true">└</span>
               <span v-if="row.showParent" class="admin-page-parent">{{ row.parentTitle }} <span aria-hidden="true">›</span><span class="sr-only">의 하위 페이지:</span></span>
               <span v-else-if="row.parentTitle" class="sr-only">{{ row.parentTitle }}의 하위 페이지: </span>
-              <a :href="`/pages/${row.id}/edit`">{{ row.title }}</a>
+              <a :href="adminHref(`/pages/${row.id}/edit`)">{{ row.title }}</a>
               <Badge v-if="row.protected" variant="outline" color="gray" size="small">보호</Badge>
             </span>
           </template>

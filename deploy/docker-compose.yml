@@ -1,0 +1,90 @@
+# HANUI CMS 설치 묶음 — 설치 방법: docs/install.md
+#   cp deploy/.env.example deploy/.env  (값 채우기)
+#   ./deploy/prepare.sh
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+name: hanui-cms
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hanui_cms
+      POSTGRES_USER: hanui
+      POSTGRES_PASSWORD: ${HANUI_DB_PASSWORD:?HANUI_DB_PASSWORD를 .env에 넣으세요}
+    volumes:
+      - db:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hanui -d hanui_cms"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rules:
+    build: { context: .., dockerfile: deploy/Dockerfile.rules }
+    restart: unless-stopped
+    environment:
+      HANUI_RULES_TOKEN: ${HANUI_RULES_TOKEN:?HANUI_RULES_TOKEN을 .env에 넣으세요}
+    networks: [internal]
+
+  backend:
+    build: { context: .., dockerfile: deploy/Dockerfile.backend }
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      rules: { condition: service_healthy }
+    environment:
+      HANUI_DB_URL: jdbc:postgresql://db:5432/hanui_cms
+      HANUI_DB_USER: hanui
+      HANUI_DB_PASSWORD: ${HANUI_DB_PASSWORD}
+      HANUI_RULES_URL: http://rules:4030
+      HANUI_RULES_TOKEN: ${HANUI_RULES_TOKEN}
+      HANUI_COOKIE_SECURE: ${HANUI_COOKIE_SECURE:-true}
+      HANUI_INITIAL_ADMIN_PASSWORD: ${HANUI_INITIAL_ADMIN_PASSWORD:-}
+      # X-Forwarded-*는 nginx(고정 주소)가 보낸 것만 믿는다. 방문자 실제 주소는 nginx가 앞단 장비 설정에 따라 정한다.
+      HANUI_TRUSTED_PROXIES: '172\.31\.250\.10'
+    volumes:
+      - data:/data
+    networks: [web, internal]
+
+  public:
+    build: { context: .., dockerfile: deploy/Dockerfile.web, target: public }
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    environment:
+      NUXT_PUBLIC_API_BASE: ${HANUI_SITE_URL:?HANUI_SITE_URL을 .env에 넣으세요}
+      NUXT_PUBLIC_SITE_URL: ${HANUI_SITE_URL}
+      NUXT_API_BASE_SERVER: http://backend:4020
+      NUXT_PUBLIC_THEME: ${HANUI_THEME:-krds}
+    networks: [web]
+
+  proxy:
+    build: { context: .., dockerfile: deploy/Dockerfile.web, target: proxy }
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - public
+    environment:
+      # 앞단 장비(로드밸런서·웹방화벽) 주소 또는 대역. 없으면 그대로 둔다(아무 X-Forwarded-For도 믿지 않음)
+      HANUI_FRONT_PROXY: ${HANUI_FRONT_PROXY:-127.0.0.1/32}
+    ports:
+      - "${HANUI_HTTP_PORT:-80}:80"
+    networks:
+      web:
+        ipv4_address: 172.31.250.10
+
+# web: nginx·공개 사이트·백엔드 / internal: 백엔드·DB·규칙 도우미 (밖으로 나가지 않음)
+# web 대역이 기관 내부망과 겹치면 바꾸고, 위 ipv4_address·HANUI_TRUSTED_PROXIES도 같이 바꾼다
+networks:
+  web:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+  internal:
+    internal: true
+
+volumes:
+  db:
+  data:

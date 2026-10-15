@@ -5,7 +5,7 @@ import { Button, Spinner, Table } from '@hanui/vue';
 import type { TableColumn, TableRow } from '@hanui/vue';
 import type { AdminBoard } from '@hanui-cms/api';
 import { adminApi, useAuth } from '../../composables/useAuth';
-import { PUBLIC_SITE } from '../../config';
+import { adminHref, publicHref } from '../../config';
 
 const auth = useAuth();
 const isAdmin = computed(() => auth.hasRole(['admin']));
@@ -36,7 +36,7 @@ onMounted(async () => {
   <div>
     <div class="admin-page-head">
       <h1 class="admin-page-title">게시판 목록</h1>
-      <Button v-if="isAdmin" href="/boards/new" size="medium">게시판 추가</Button>
+      <Button v-if="isAdmin" :href="adminHref('/boards/new')" size="medium">게시판 추가</Button>
     </div>
 
     <p v-if="failed" class="admin-alert" role="alert">게시판 목록을 불러오지 못했습니다. 새로고침해 주세요.</p>
@@ -50,7 +50,7 @@ onMounted(async () => {
       empty-text="등록된 게시판이 없습니다."
     >
       <template #cell-key="{ value }">
-        <a :href="`${PUBLIC_SITE}/board/${value}`" target="_blank" rel="noopener noreferrer">/board/{{ value }}<span class="sr-only">(새 창)</span></a>
+        <a :href="publicHref(`/board/${value}`)" target="_blank" rel="noopener noreferrer">/board/{{ value }}<span class="sr-only">(새 창)</span></a>
       </template>
       <template #cell-listSize="{ value }">{{ value }}개</template>
       <template #cell-categories="{ value }">
@@ -58,7 +58,7 @@ onMounted(async () => {
       </template>
       <template #cell-postCount="{ value }">{{ value }}건</template>
       <template #cell-actions="{ row }">
-        <Button :href="`/boards/${row.key}/edit`" size="small" variant="secondary">
+        <Button :href="adminHref(`/boards/${row.key}/edit`)" size="small" variant="secondary">
           수정<span class="sr-only"> ({{ row.name }})</span>
         </Button>
       </template>

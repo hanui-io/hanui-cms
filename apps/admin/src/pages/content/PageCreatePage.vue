@@ -10,7 +10,7 @@ import { Button, FormField, Input } from '@hanui/vue';
 import { ApiError, ApiValidationError, PAGE_TEMPLATES, normalizePagePath, validatePageCreate } from '@hanui-cms/api';
 import { adminApi } from '../../composables/useAuth';
 import { useFlash } from '../../composables/useFlash';
-import { PUBLIC_SITE } from '../../config';
+import { adminHref, publicHref } from '../../config';
 
 const router = useRouter();
 const flash = useFlash();
@@ -24,7 +24,7 @@ const FIELD_ORDER = ['path', 'title'];
 /** 입력 중인 주소가 공개 사이트에서 어떻게 보이는지 */
 const preview = computed(() => {
   const path = normalizePagePath(form.value.path);
-  return path ? `${PUBLIC_SITE.replace(/\/$/, '')}/${path}` : '';
+  return path ? publicHref(`/${path}`) : '';
 });
 
 const focusFirstError = async () => {
@@ -90,7 +90,7 @@ const status = (field: string) => (errors.value[field] ? ('error' as const) : un
 
       <div class="admin-form-actions">
         <Button type="submit" :disabled="submitting">{{ submitting ? '추가 중…' : '추가하고 편집하기' }}</Button>
-        <Button href="/pages" variant="tertiary">취소</Button>
+        <Button :href="adminHref('/pages')" variant="tertiary">취소</Button>
       </div>
     </form>
   </div>

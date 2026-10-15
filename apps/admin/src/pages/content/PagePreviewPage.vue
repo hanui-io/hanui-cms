@@ -5,6 +5,7 @@ import { Button, Spinner } from '@hanui/vue';
 import { PageView } from '@hanui-cms/views';
 import type { PublicPage } from '@hanui-cms/api';
 import { adminApi } from '../../composables/useAuth';
+import { adminHref } from '../../config';
 
 const props = defineProps<{ pageId: string }>();
 const page = ref<PublicPage | null>(null);
@@ -23,7 +24,7 @@ onMounted(async () => {
   <div>
     <div class="admin-page-head">
       <h1 class="admin-page-title">미리보기</h1>
-      <Button :href="`/pages/${pageId}/edit`" variant="secondary" size="medium">편집으로 돌아가기</Button>
+      <Button :href="adminHref(`/pages/${pageId}/edit`)" variant="secondary" size="medium">편집으로 돌아가기</Button>
     </div>
     <p class="admin-preview-note">
       공개되기 전 편집본입니다. 실제 공개 화면의 본문 영역과 같은 모양으로 보입니다. 하위 사업 목록은 지금 게시 중인 페이지 기준입니다.

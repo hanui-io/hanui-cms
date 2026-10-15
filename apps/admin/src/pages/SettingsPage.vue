@@ -26,6 +26,7 @@ import {
 import { contentStyle } from '../composables/contentPolicy';
 import { adminApi } from '../composables/useAuth';
 import { useFlash } from '../composables/useFlash';
+import { adminHref } from '../config';
 
 const flash = useFlash();
 
@@ -338,7 +339,7 @@ onBeforeRouteLeave(() => !dirty.value || window.confirm('저장하지 않은 변
         <h2 id="settings-contact-title" class="admin-settings-title">주소·연락처</h2>
         <p v-if="locationMismatch.length" class="admin-notice">
           오시는 길 페이지의 {{ locationMismatch.join('·') }}와 다릅니다. 둘 다 맞는지 확인하세요.
-          <a :href="`/pages/${location?.id}/edit`">오시는 길 페이지 편집</a>
+          <a :href="adminHref(`/pages/${location?.id}/edit`)">오시는 길 페이지 편집</a>
         </p>
         <FormField id="settings-address" label="주소" required :status="fieldStatus('address')" :message="errors.address">
           <Input v-model="form.address" />

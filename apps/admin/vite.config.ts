@@ -7,6 +7,8 @@ import vue from '@vitejs/plugin-vue';
 const apiProxy = process.env.ADMIN_API_PROXY;
 const proxyTarget = apiProxy ?? 'http://localhost:4010';
 export default defineConfig({
+  // 운영은 공개 사이트와 같은 도메인의 /admin/ 아래 (계약: 관리자·공개·API는 같은 사이트). ADMIN_BASE=/admin/ 으로 빌드
+  base: process.env.ADMIN_BASE ?? '/',
   plugins: [vue()],
   // 공개 사이트의 정적 자원(테마 이미지 등)을 관리자 미리보기도 같은 주소로 쓴다
   publicDir: fileURLToPath(new URL('../public/public', import.meta.url)),

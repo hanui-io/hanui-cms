@@ -31,6 +31,7 @@ import HtmlFileTransfer from '../../components/HtmlFileTransfer.vue';
 import { groupIssues } from '../../composables/issueGroups';
 import { importExternalImages } from '../../composables/imageImport';
 import { applyAutoFix, planAutoFix } from '../../composables/autoFix';
+import { adminHref } from '../../config';
 
 const props = defineProps<{ pageId: string }>();
 const router = useRouter();
@@ -294,7 +295,7 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
     <Spinner v-if="loading" label="페이지를 불러오는 중" />
     <div v-else-if="loadError || !page || !template">
       <p class="admin-alert" role="alert">{{ loadError }}</p>
-      <p class="admin-back"><Button href="/pages" variant="secondary" size="medium">페이지 목록으로</Button></p>
+      <p class="admin-back"><Button :href="adminHref('/pages')" variant="secondary" size="medium">페이지 목록으로</Button></p>
     </div>
 
     <form v-else class="admin-form admin-post-form" novalidate @submit.prevent="saveDraft">
@@ -389,7 +390,7 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
       <AttachmentField v-model="fileItems" :disabled="isTrashed" :error="errors.attachments" @add="attachments.onAdd" />
 
       <div class="admin-post-actions">
-        <Button href="/pages" variant="tertiary">목록으로</Button>
+        <Button :href="adminHref('/pages')" variant="tertiary">목록으로</Button>
         <span class="admin-post-actions-main">
           <template v-if="isTrashed">
             <Button :disabled="!!busy" @click="runAction('restore', '복원', '초안으로 복원했습니다.')">

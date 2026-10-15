@@ -10,6 +10,7 @@ import type { TableColumn, TableRow } from '@hanui/vue';
 import type { AdminBoard, AdminPostSummary, PageResult, PostStatus } from '@hanui-cms/api';
 import { adminApi } from '../../composables/useAuth';
 import { POST_STATUS } from '../../composables/postStatus';
+import { adminHref } from '../../config';
 
 const route = useRoute();
 const router = useRouter();
@@ -91,7 +92,7 @@ const columns: TableColumn[] = [
 const rows = computed<TableRow[]>(() =>
   (result.value?.items ?? []).map((p) => ({ ...p, board: boardName(p.boardKey), updatedAt: p.updatedAt.slice(0, 10) }))
 );
-const newHref = computed(() => (query.value.board ? `/posts/new?board=${query.value.board}` : '/posts/new'));
+const newHref = computed(() => adminHref(query.value.board ? `/posts/new?board=${query.value.board}` : '/posts/new'));
 </script>
 
 <template>
@@ -131,7 +132,7 @@ const newHref = computed(() => (query.value.board ? `/posts/new?board=${query.va
       >
         <template #cell-title="{ row }">
           <Badge v-if="row.pinned" variant="outline" color="primary" size="small">공지</Badge>
-          <a :href="`/posts/${row.id}/edit`">{{ row.title }}</a>
+          <a :href="adminHref(`/posts/${row.id}/edit`)">{{ row.title }}</a>
         </template>
         <template #cell-status="{ row }">
           <Badge variant="bg-light" :color="POST_STATUS[row.status as PostStatus].color">

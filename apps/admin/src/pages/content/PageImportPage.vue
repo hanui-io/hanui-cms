@@ -45,6 +45,7 @@ import {
 } from '../../composables/siteUpload';
 import { themeKeepClasses } from '../../composables/siteCssProduct';
 import SiteCssForm from '../../components/SiteCssForm.vue';
+import { adminHref } from '../../config';
 
 
 // ---- 기존 페이지 (같은 주소면 업데이트)·사이트 이미지 (같은 이름이면 바꾸기)
@@ -514,7 +515,7 @@ const TERMINAL_EXAMPLE = 'pnpm cms:upload ~/github/2000n-site';
           <li v-for="r in results" :key="r.path">
             <template v-if="r.id">
               <Badge :color="r.blocking ? 'danger' : 'success'" variant="bg-light" size="small">{{ r.blocking ? `고칠 항목 ${r.blocking}` : '검사 통과' }}</Badge>
-              <a :href="`/pages/${r.id}/edit`">{{ r.title }}</a>
+              <a :href="adminHref(`/pages/${r.id}/edit`)">{{ r.title }}</a>
               <span class="admin-import-path">/{{ r.path }} · {{ r.mode === 'update' ? '업데이트' : '새 페이지' }}<template v-if="r.images"> · 이미지 {{ r.images }}곳</template><template v-if="r.fixed"> · 자동 고침 {{ r.fixed }}곳</template><template v-if="r.links"> · 링크 {{ r.links }}개 새 주소로</template></span>
             </template>
             <template v-else>

@@ -38,6 +38,7 @@ import { groupIssues } from '../../composables/issueGroups';
 import { importExternalImages } from '../../composables/imageImport';
 import { applyAutoFix, planAutoFix } from '../../composables/autoFix';
 import { useAttachments } from '../../composables/useAttachments';
+import { adminHref } from '../../config';
 
 const props = defineProps<{ postId?: string }>();
 const route = useRoute();
@@ -340,7 +341,7 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
     <Spinner v-if="loading" label="게시글을 불러오는 중" />
     <div v-else-if="loadError">
       <p class="admin-alert" role="alert">{{ loadError }}</p>
-      <p class="admin-back"><Button href="/posts" variant="secondary" size="medium">게시글 목록으로</Button></p>
+      <p class="admin-back"><Button :href="adminHref('/posts')" variant="secondary" size="medium">게시글 목록으로</Button></p>
     </div>
 
     <form v-else class="admin-form admin-post-form" novalidate @submit.prevent="saveDraft">
@@ -441,7 +442,7 @@ const errorList = computed(() => FIELD_ORDER.filter((f) => errors.value[f]));
       <AttachmentField v-model="fileItems" :disabled="isTrashed" :error="errors.attachments" @add="attachments.onAdd" />
 
       <div class="admin-post-actions">
-        <Button href="/posts" variant="tertiary">목록으로</Button>
+        <Button :href="adminHref('/posts')" variant="tertiary">목록으로</Button>
         <span class="admin-post-actions-main">
           <template v-if="isTrashed">
             <Button :disabled="!!busy" @click="runAction('restore', '복원', '초안으로 복원했습니다.')">

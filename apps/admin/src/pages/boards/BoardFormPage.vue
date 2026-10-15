@@ -9,6 +9,7 @@ import { Button, FormField, Input, Select, Spinner, Textarea } from '@hanui/vue'
 import { ApiError, ApiValidationError, LIST_SIZES, parseCategories, validateBoardInput } from '@hanui-cms/api';
 import { adminApi } from '../../composables/useAuth';
 import { useFlash } from '../../composables/useFlash';
+import { adminHref } from '../../config';
 
 // 라우트 값 이름을 key로 두면 Vue 예약 속성이라 prop으로 전달되지 않는다
 const props = defineProps<{ boardKey?: string }>();
@@ -94,7 +95,7 @@ const status = (field: string) => (errors.value[field] ? ('error' as const) : un
     <Spinner v-if="loading" label="게시판 정보를 불러오는 중" />
     <div v-else-if="notFound">
       <p class="admin-alert" role="alert">게시판을 찾을 수 없습니다. 삭제되었거나 주소가 잘못되었습니다.</p>
-      <p class="admin-back"><Button href="/boards" variant="secondary" size="medium">게시판 목록으로</Button></p>
+      <p class="admin-back"><Button :href="adminHref('/boards')" variant="secondary" size="medium">게시판 목록으로</Button></p>
     </div>
     <form v-else class="admin-form" novalidate @submit.prevent="submit">
       <p v-if="failure" class="admin-alert" role="alert">{{ failure }}</p>
@@ -130,7 +131,7 @@ const status = (field: string) => (errors.value[field] ? ('error' as const) : un
 
       <div class="admin-form-actions">
         <Button type="submit" :disabled="submitting">{{ submitting ? '저장 중…' : '저장' }}</Button>
-        <Button href="/boards" variant="tertiary">취소</Button>
+        <Button :href="adminHref('/boards')" variant="tertiary">취소</Button>
       </div>
     </form>
   </div>

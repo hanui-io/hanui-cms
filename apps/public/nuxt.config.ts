@@ -19,6 +19,8 @@ export default defineNuxtConfig({
     '/api/**': { proxy: `${process.env.NUXT_API_PROXY ?? 'http://localhost:4010'}/api/**` },
   },
   runtimeConfig: {
+    // 서버 렌더링이 쓰는 내부 API 주소 (NUXT_API_BASE_SERVER, 비우면 public.apiBase) — 운영 Docker: http://backend:4020
+    apiBaseServer: '',
     public: {
       // 서버·브라우저 모두에서 쓰는 API 주소. 운영에서는 NUXT_PUBLIC_API_BASE로 바꾼다
       apiBase: 'http://localhost:4010',

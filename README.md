@@ -13,6 +13,8 @@ KRDS·웹접근성 기반 **소규모 공공기관 대표 홈페이지 CMS**.
 UI 컴포넌트는 `@hanui/vue`(`../hanui/packages/vue`, KRDS 리소스 기반)를 사용한다.
 구성 결정: `docs/project-notes/decisions.md` (2026-09-30).
 
+**설치(운영 서버)**: Docker Compose — [docs/install.md](docs/install.md) (`deploy/`).
+
 ## 개발
 
 ```bash

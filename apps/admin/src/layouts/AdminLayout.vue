@@ -11,7 +11,7 @@ import { useSite } from '../composables/useSite';
 import { ROLE_LABEL, useAuth } from '../composables/useAuth';
 import { adminMenu, filterMenu, type AdminMenuItem } from '../composables/adminMenu';
 import { useFlash } from '../composables/useFlash';
-import { PUBLIC_SITE } from '../config';
+import { PUBLIC_SITE, adminHref, routerPathOf } from '../config';
 
 const site = useSite();
 const route = useRoute();
@@ -25,7 +25,7 @@ const isCurrent = (path?: string) =>
 const toNav = (items: AdminMenuItem[]): SideNavNode[] =>
   items.map((item) => ({
     label: item.label,
-    href: item.path,
+    href: item.path ? adminHref(item.path) : undefined,
     // 하위 경로(/boards/press/edit)는 가장 가까운 메뉴(/boards)를 현재 위치로 본다
     selected: isCurrent(item.path) && !items.some((o) => o !== item && o.path && o.path.length > (item.path?.length ?? 0) && isCurrent(o.path)),
     children: item.children ? toNav(item.children) : undefined,
@@ -38,9 +38,10 @@ const onNavClick = (event: MouseEvent) => {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const link = (event.target as HTMLElement).closest('a');
   const href = link?.getAttribute('href');
-  if (!link || !href?.startsWith('/') || link.target === '_blank') return;
+  const path = href ? routerPathOf(href) : null;
+  if (!link || !path || link.target === '_blank') return;
   event.preventDefault();
-  router.push(href);
+  router.push(path);
 };
 
 const logout = () => {
@@ -80,7 +81,7 @@ const closeFlash = () => {
   <div id="wrap" class="admin">
     <SkipLink />
     <Header
-      logo-href="/"
+      :logo-href="adminHref('/')"
       :logo-text="`${site.name} 관리자`"
       :logo-src="site.logoSrc"
       :scroll-behavior="false"
@@ -91,7 +92,7 @@ const closeFlash = () => {
           <a :href="PUBLIC_SITE" class="krds-btn small text" target="_blank" rel="noopener noreferrer">
             홈페이지 보기<span class="sr-only">(새 창)</span> <i class="svg-icon ico-go" aria-hidden="true"></i>
           </a>
-          <a v-if="auth.user.value" href="/account" class="admin-user" :aria-current="route.path === '/account' ? 'page' : undefined">
+          <a v-if="auth.user.value" :href="adminHref('/account')" class="admin-user" :aria-current="route.path === '/account' ? 'page' : undefined">
             <strong>{{ auth.user.value.name }}</strong>
             <span>({{ ROLE_LABEL[auth.user.value.role] }})</span>
             <span class="sr-only"> 내 계정</span>
@@ -118,7 +119,7 @@ const closeFlash = () => {
         </div>
         <!-- 비밀번호 변경 주기 안내 (사이트 설정 — 안내만일 때) -->
         <p v-if="auth.user.value?.passwordChangeRecommended && route.path !== '/account'" class="admin-alert admin-password-notice">
-          비밀번호를 바꾼 지 오래되었습니다. 안전을 위해 <a href="/account">내 계정</a>에서 비밀번호를 바꿔 주세요.
+          비밀번호를 바꾼 지 오래되었습니다. 안전을 위해 <a :href="adminHref('/account')">내 계정</a>에서 비밀번호를 바꿔 주세요.
         </p>
         <RouterView />
       </main>

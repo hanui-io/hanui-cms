@@ -5,6 +5,7 @@ import { Badge, Button, Spinner, Table } from '@hanui/vue';
 import type { TableColumn, TableRow } from '@hanui/vue';
 import type { AdminAccount, AdminRole } from '@hanui-cms/api';
 import { ROLE_LABEL, adminApi, useAuth } from '../../composables/useAuth';
+import { adminHref } from '../../config';
 
 const auth = useAuth();
 const accounts = ref<AdminAccount[] | null>(null);
@@ -38,7 +39,7 @@ const rows = computed<TableRow[]>(() =>
   <div>
     <div class="admin-page-head">
       <h1 class="admin-page-title">계정 목록</h1>
-      <Button href="/users/new" size="medium">계정 발급</Button>
+      <Button :href="adminHref('/users/new')" size="medium">계정 발급</Button>
     </div>
     <p class="admin-users-desc">
       관리자 화면을 쓰는 계정입니다. 계정은 삭제하지 않고 비활성화합니다. 기존 비밀번호는 볼 수 없으며, 잊었으면 편집 화면에서 초기화합니다.
@@ -55,7 +56,7 @@ const rows = computed<TableRow[]>(() =>
       empty-text="발급한 계정이 없습니다."
     >
       <template #cell-name="{ row }">
-        <a :href="`/users/${row.id}`">{{ row.name }}</a>
+        <a :href="adminHref(`/users/${row.id}`)">{{ row.name }}</a>
         <span v-if="row.id === auth.user.value?.id" class="admin-users-me">(나)</span>
       </template>
       <template #cell-status="{ row }">
