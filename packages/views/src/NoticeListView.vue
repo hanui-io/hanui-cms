@@ -77,7 +77,7 @@ const emptyText = computed(() =>
         <Select name="category" :model-value="category" :options="categoryOptions" size="medium" />
       </FormField>
       <FormField label="제목 검색" class="cms-board-search-field">
-        <Input name="q" :model-value="query" size="medium" />
+        <Input name="q" :model-value="query" size="medium" maxlength="100" />
       </FormField>
       <Button type="submit" size="medium" variant="secondary">검색</Button>
     </form>

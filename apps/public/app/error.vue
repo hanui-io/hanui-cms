@@ -25,6 +25,7 @@ useHead({ title: `${is404.value ? '페이지를 찾을 수 없습니다' : '오�
       </p>
       <p class="cms-error-actions">
         <a href="/" class="krds-btn medium secondary">홈으로</a>
+        <a v-if="is404" href="/sitemap" class="krds-btn medium tertiary">사이트맵</a>
       </p>
     </section>
   </NuxtLayout>
@@ -32,6 +33,9 @@ useHead({ title: `${is404.value ? '페이지를 찾을 수 없습니다' : '오�
 
 <style scoped>
 .cms-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--krds-gap-3);
   margin-top: var(--krds-gap-7);
 }
 </style>

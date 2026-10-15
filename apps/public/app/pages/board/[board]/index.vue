@@ -14,18 +14,23 @@ const category = computed(() =>
     : ''
 );
 const page = computed(() => Math.max(1, Number(route.query.page) || 1));
+// 검색어는 100자까지(계약) — 넘으면 서버에 묻지 않고 바로 알린다(주소를 직접 고친 경우 등)
+const QUERY_MAX = 100;
+const queryTooLong = computed(() => q.value.length > QUERY_MAX);
 
 setPageTitle(board.name);
 
 const { data, error } = await useAsyncData(
   () => `board-${board.key}-${category.value}-${q.value}-${page.value}`,
   () =>
-    api.listPosts(board.key, {
-      q: q.value || undefined,
-      category: category.value || undefined,
-      page: page.value,
-      size: board.listSize,
-    }),
+    queryTooLong.value
+      ? Promise.resolve({ items: [], page: 1, size: board.listSize, total: 0, totalPages: 1 })
+      : api.listPosts(board.key, {
+          q: q.value || undefined,
+          category: category.value || undefined,
+          page: page.value,
+          size: board.listSize,
+        }),
   { watch: [q, category, page] }
 );
 
@@ -46,6 +51,7 @@ const pageHref = (p: number) => `${board.basePath}${withQuery(p > 1 ? { page: p 
 
 <template>
   <div>
+    <p v-if="queryTooLong" role="alert">검색어는 {{ QUERY_MAX }}자 이하로 입력하세요.</p>
     <p v-if="error" role="alert">게시글 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
     <NoticeListView
       v-else-if="data"

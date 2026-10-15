@@ -77,6 +77,18 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 
 `ps`에서 모든 서비스가 `healthy`(proxy는 `running`)가 되면 설치가 끝난 것입니다.
 
+### 3-3. 설치 확인
+
+아래 다섯 가지가 모두 맞으면 정상 설치입니다(`dc` = `docker compose -f deploy/docker-compose.yml --env-file deploy/.env`).
+
+| 확인 | 방법 | 정상 |
+| --- | --- | --- |
+| 서비스 상태 | `dc ps` | `db`·`rules`·`backend`·`public`은 `healthy`, `proxy`는 `running` |
+| 백엔드 상태 | `dc exec backend curl -s localhost:4020/actuator/health` | `{"status":"UP"}` (본문 규칙 도우미가 꺼져 있으면 `DEGRADED`) |
+| 공개 사이트 | 브라우저로 `HANUI_SITE_URL` 열기 | 홈 화면이 열림 |
+| 관리자 화면 | 브라우저로 `HANUI_SITE_URL/admin/` 열기 | 로그인 화면이 열림 |
+| 관리 기능 차단 | `curl -s -o /dev/null -w "%{http_code}" HANUI_SITE_URL/actuator/health` | `404` (밖에서는 상태 확인 주소가 열리지 않음) |
+
 ## 4. 첫 로그인
 
 1. `HANUI_SITE_URL/admin/`을 엽니다.
@@ -195,3 +207,31 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 - **백엔드가 `healthy`가 되지 않습니다**
   - `dc logs backend`에서 DB 연결 오류나 `HANUI_INITIAL_ADMIN_PASSWORD` 규칙 오류를 확인합니다.
   - 비밀번호 규칙: 영문·숫자·특수문자 중 2종류 이상이면 10자 이상, 3종류 이상이면 8자 이상. 공백과 아이디(`admin`)는 넣을 수 없습니다.
+
+## 10. 삭제(제거)
+
+HANUI CMS를 서버에서 완전히 지우는 절차입니다. **데이터(DB·올린 파일)까지 지워지며 되돌릴 수 없으니**, 필요하면 먼저 `./deploy/backup.sh`로 백업해 다른 곳에 옮겨 둡니다.
+
+1. 서비스를 멈추고 컨테이너·내부망·데이터 볼륨(`hanui-cms_db`, `hanui-cms_data`)을 지웁니다.
+
+   ```bash
+   docker compose -f deploy/docker-compose.yml --env-file deploy/.env down -v
+   ```
+
+2. 빌드한 이미지를 지웁니다.
+
+   ```bash
+   docker image rm hanui-cms-backend hanui-cms-rules hanui-cms-public hanui-cms-proxy
+   docker image rm postgres:16-alpine     # 다른 곳에서 쓰지 않을 때만
+   ```
+
+3. 설치 폴더(소스·`deploy/.env`)와 백업 폴더(`backups/` 또는 cron에 지정한 곳)를 지웁니다. `deploy/.env`에는 비밀번호가 들어 있으므로 남기지 않습니다.
+4. 백업을 cron에 등록했다면 그 줄도 지웁니다(`crontab -e`).
+5. 확인: 아래 명령의 결과가 모두 비어 있으면 삭제가 끝난 것입니다.
+
+   ```bash
+   docker ps -a --filter name=hanui-cms -q
+   docker volume ls --filter name=hanui-cms -q
+   docker network ls --filter name=hanui-cms -q
+   docker image ls "hanui-cms-*" -q
+   ```

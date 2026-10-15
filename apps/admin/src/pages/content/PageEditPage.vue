@@ -373,7 +373,7 @@ const publicHref = computed(() => (page.value ? `/${page.value.path}` : ''));
         <p v-if="errors.body" id="post-body-error" class="form-hint-invalid">{{ errors.body }}</p>
         <p v-else id="post-body-hint" class="form-hint">
           {{ template.bodyRequired ? '게시할 때 필수입니다.' : '비워 둘 수 있습니다.' }}
-          본문 제목(2단계)부터 쓰세요. 페이지 제목이 1단계 제목입니다.
+          제목은 3단계(도구 모음의 '본문 제목')부터 씁니다. 1단계는 페이지 제목, 2단계는 사이드 메뉴 제목입니다.
         </p>
       </div>
 

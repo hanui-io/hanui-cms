@@ -67,8 +67,8 @@ public class FileController {
     }
 
     @GetMapping("/api/admin/site-images")
-    public List<SiteImage> siteImages(@AuthenticationPrincipal AdminUserVO me) {
-        Roles.requireAdmin(me, "사이트 이미지를 바꿀 권한이 없습니다.");
+    public List<SiteImage> siteImages() {
+        // 조회는 콘텐츠 담당자도 — 글·페이지의 외부 이미지 가져오기가 상대 주소를 사이트 이미지와 짝 맞출 때 쓴다(바꾸기는 기관 관리자만)
         return fileService.listSiteImages();
     }
 

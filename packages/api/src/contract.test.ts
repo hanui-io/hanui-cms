@@ -439,7 +439,7 @@ describe('계약 테스트 — 관리자 API', () => {
 
     const editor = await login('editor', 'editor1234!');
     await call('GET', '/api/admin/site-css', undefined, { auth: editor, expect: 403 });
-    await call('GET', '/api/admin/site-images', undefined, { auth: editor, expect: 403 });
+    await call('GET', '/api/admin/site-images', undefined, { auth: editor, expect: 200 });
     // 다른 시나리오에 영향이 없게 비운다
     await call('PUT', '/api/admin/site-css', { ...input, sources: [], version: restored.data.version }, { expect: 200 });
   });

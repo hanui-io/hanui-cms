@@ -194,7 +194,8 @@ class FileApiTest {
         assertThat(mine.get("usedBy").get(0).get("label").asText()).isEqualTo("배너 글");
 
         MockHttpSession editor = login("editor", "editor1234!");
-        mvc.perform(get("/api/admin/site-images").session(editor)).andExpect(status().isForbidden());
+        // 조회는 담당자도 된다(글의 외부 이미지 가져오기가 씀), 바꾸기는 기관 관리자만
+        mvc.perform(get("/api/admin/site-images").session(editor)).andExpect(status().isOk());
         mvc.perform(multipart(HttpMethod.PUT, "/api/admin/files/" + id).file(new MockMultipartFile("file", "새배너.png", "image/png", PNG2)).with(csrf()).session(editor))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("이미지를 바꿀 권한이 없습니다."));
 

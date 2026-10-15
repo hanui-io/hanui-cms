@@ -505,7 +505,7 @@ defineExpose({
           id="editor-image-file"
           label="이미지 파일"
           required
-          hint="PNG, JPG, WebP · 20MB 이하"
+          hint="PNG, JPG, WebP, GIF · 20MB 이하"
           :status="imageErrors.file ? 'error' : undefined"
           :message="imageErrors.file"
         >

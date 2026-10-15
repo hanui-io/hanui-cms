@@ -1286,7 +1286,7 @@ const handle = async (req: IncomingMessage, res: ServerResponse) => {
 
   // ---- 사이트 이미지 목록·이미지 교체 (기관 관리자) — 파일 올리기에서 같은 이름 이미지를 바꿀 때
   if (method === 'GET' && path === '/api/admin/site-images') {
-    if (user.role !== 'admin') return send(res, 403, { message: '사이트 이미지를 바꿀 권한이 없습니다.' });
+    // 조회는 콘텐츠 담당자도(글·페이지의 외부 이미지 가져오기가 씀) — 바꾸기는 기관 관리자만
     return send(res, 200, listSiteImages());
   }
   const replacePath = path.match(/^\/api\/admin\/files\/([\w-]+)$/);

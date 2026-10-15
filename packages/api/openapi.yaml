@@ -452,8 +452,8 @@ paths:
   /api/admin/site-images:
     get:
       tags: [files]
-      summary: 사이트에서 쓰는 이미지와 쓰는 곳 [admin]
-      description: 휴지통이 아닌 페이지·게시글의 편집본·공개본 본문, 본문 CSS, 로고가 쓰는 이미지. 파일 올리기가 같은 이름 이미지를 찾을 때 쓴다.
+      summary: 사이트에서 쓰는 이미지와 쓰는 곳
+      description: 휴지통이 아닌 페이지·게시글의 편집본·공개본 본문, 본문 CSS, 로고가 쓰는 이미지. 파일 올리기·외부 이미지 가져오기가 같은 이름 이미지를 찾을 때 쓴다. 조회는 두 역할 모두(1.1.1 — 이전 [admin]), 이미지 바꾸기(`PUT /api/admin/files/{fileId}`)는 기관 관리자만.
       operationId: listSiteImages
       responses:
         '200':
