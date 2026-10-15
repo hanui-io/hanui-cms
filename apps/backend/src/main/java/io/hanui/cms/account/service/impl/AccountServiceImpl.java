@@ -417,8 +417,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         if (accountDAO.countAll() > 0) return;
         if (devAccounts) {
             // 개발·시험용 계정 (mock과 같음 — 실제 계정이 아니다)
-            insert("admin", "김관리", "admin", "admin1234!", false);
-            insert("editor", "이담당", "editor", "editor1234!", false);
+            insert("admin", "김관리", "admin", "admin1234!", false, 0);
+            insert("editor", "이담당", "editor", "editor1234!", false, 0);
             egovLogger.warn("개발용 계정 admin / editor를 만들었습니다 (hanui.dev-accounts=true). 운영에서는 켜지 마세요.");
             return;
         }
@@ -428,7 +428,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
             if (error != null) throw new IllegalStateException("HANUI_INITIAL_ADMIN_PASSWORD가 비밀번호 규칙에 맞지 않습니다: " + error);
         }
         String password = given ? initialAdminPassword : AccountPolicy.temporaryPassword();
-        insert("admin", "기관 관리자", "admin", password, true);
+        // 첫 관리자는 변경은 강제하되 사용 기한(72시간)은 두지 않는다 — 설치 뒤 늦게 로그인해도 잠기지 않게(초기화해 줄 다른 관리자가 없다)
+        insert("admin", "기관 관리자", "admin", password, true, 0);
         if (given) {
             egovLogger.warn("첫 관리자 계정 admin을 만들었습니다(HANUI_INITIAL_ADMIN_PASSWORD). 첫 로그인 때 비밀번호를 바꿔야 합니다.");
             return;
@@ -449,7 +450,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         egovLogger.warn("첫 관리자 계정 admin을 만들었습니다. 임시 비밀번호는 {} 에 있습니다 — 첫 로그인 뒤 이 파일을 지우세요.", file.toAbsolutePath());
     }
 
-    private void insert(String username, String name, String role, String password, boolean mustChange) {
+    /** tempHours 0이면 임시 비밀번호 사용 기한 없음 */
+    private void insert(String username, String name, String role, String password, boolean mustChange, int tempHours) {
         AdminUserVO user = new AdminUserVO();
         user.setUsername(username);
         user.setName(name);
@@ -457,7 +459,7 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         user.setActive(true);
         user.setMustChangePassword(mustChange);
         user.setPasswordHash(passwordEncoder.encode(password));
-        user.setTempHours(TEMP_PASSWORD_HOURS);
+        user.setTempHours(tempHours);
         accountDAO.insertUser(user);
     }
 

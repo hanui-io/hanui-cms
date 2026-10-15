@@ -53,6 +53,10 @@ cp deploy/.env.example deploy/.env
 | `HANUI_RULES_TOKEN` | 백엔드와 본문 규칙 도우미가 함께 쓰는 토큰 (필수) |
 | `HANUI_INITIAL_ADMIN_PASSWORD` | 첫 관리자(`admin`) 비밀번호. 비워 두면 임시 비밀번호를 만들어 파일에 남깁니다(4장). |
 | `HANUI_THEME` | 공개 사이트 테마. 기본값은 `krds`입니다. |
+| `HANUI_SAMPLE_CONTENT` | `true`면 처음 켤 때(비어 있을 때 한 번) 예시 구성을 넣습니다: 게시판(공지사항 `notices`·자료실 `resources`), 시작 페이지 8개(기관 소개·오시는 길·사업 목록과 사업 3개·개인정보처리방침·저작권 정책 — 이 중 사업 3개를 뺀 5개는 보호 페이지), 메뉴. **시험·시연 설치용**이며 운영은 `false`(기관별 구성으로 납품)입니다. |
+| `HANUI_SESSION_TIMEOUT` | 관리자 로그인이 아무 동작 없이 유지되는 시간. 기본 `30m`(30분). |
+| `HANUI_LOGIN_IP_MAX_ATTEMPTS` | IP 하나에서 10분 동안 허용하는 로그인 시도 수. 기본 `60`. |
+| `HANUI_DORMANT_DAYS` | 이 날 수 동안 접속하지 않은 계정은 사용 중지. 기본 `90`, `0`이면 끕니다. |
 
 비밀값은 길고 무작위로 만듭니다.
 
@@ -100,7 +104,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
      docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec backend cat /data/initial-admin-password.txt
      ```
 
-3. 첫 로그인 때 비밀번호를 바꿉니다. 바꾸기 전에는 다른 화면을 쓸 수 없습니다.
+3. 첫 로그인 때 비밀번호를 바꿉니다. 바꾸기 전에는 다른 화면을 쓸 수 없습니다. 첫 관리자 비밀번호는 사용 기한이 없어 설치 뒤 늦게 로그인해도 됩니다(담당자에게 발급·초기화한 임시 비밀번호는 72시간).
 4. 임시 비밀번호 파일을 지웁니다.
 
    ```bash

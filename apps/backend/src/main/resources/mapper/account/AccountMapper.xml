@@ -35,7 +35,7 @@
     <insert id="insertUser" parameterType="io.hanui.cms.account.service.AdminUserVO" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO admin_users (username, name, role, active, must_change_password, password_hash, temp_password_expires_at)
         VALUES (#{username}, #{name}, #{role}, #{active}, #{mustChangePassword}, #{passwordHash},
-                CASE WHEN #{mustChangePassword} THEN now() + make_interval(hours =&gt; #{tempHours}) ELSE NULL END)
+                CASE WHEN #{mustChangePassword} AND #{tempHours} &gt; 0 THEN now() + make_interval(hours =&gt; #{tempHours}) ELSE NULL END)
     </insert>
 
     <!-- 버전이 맞을 때만 바꾼다 (0행이면 다른 사람이 먼저 바꿈) -->

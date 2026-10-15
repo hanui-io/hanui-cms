@@ -38,8 +38,28 @@ server {
     proxy_read_timeout 60s;
 
     # 백엔드는 보안 헤더를 직접 붙인다(Spring Security) — 여기서 더하지 않는다
-    location /api/   { proxy_pass http://hanui_backend; }
-    location /files/ { proxy_pass http://hanui_backend; }
+    # nginx가 직접 끊는 오류(26MB 넘는 요청, 백엔드 멈춤)도 계약대로 JSON 오류 본문으로 (HTML 오류 화면 금지)
+    location /api/ {
+        proxy_pass http://hanui_backend;
+        error_page 413 @too_large;
+        error_page 502 503 504 @unavailable;
+    }
+    location /files/ {
+        proxy_pass http://hanui_backend;
+        error_page 413 @too_large;
+        error_page 502 503 504 @unavailable;
+    }
+    location @too_large {
+        default_type "application/json; charset=utf-8";
+        add_header X-Content-Type-Options nosniff always;
+        return 413 '{"message":"요청 내용이 너무 큽니다. 파일은 20MB 이하로 올리세요."}';
+    }
+    location @unavailable {
+        default_type "application/json; charset=utf-8";
+        add_header X-Content-Type-Options nosniff always;
+        add_header Retry-After 30 always;
+        return 503 '{"message":"서버에 잠시 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."}';
+    }
     # 관리 기능(상태 확인 등)은 밖에 열지 않는다
     location /actuator/ { return 404; }
 

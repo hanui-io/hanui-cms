@@ -336,7 +336,7 @@ public class PageServiceImpl extends EgovAbstractServiceImpl implements PageServ
                 }
             }
         });
-        egovLogger.warn("개발용 시작 페이지 {}개를 만들었습니다 (hanui.dev-accounts=true).", pages.size());
+        egovLogger.warn("예시 시작 페이지 {}개를 만들었습니다 (hanui.sample-content=true).", pages.size());
     }
 
     // ----------------------------------------------------------------

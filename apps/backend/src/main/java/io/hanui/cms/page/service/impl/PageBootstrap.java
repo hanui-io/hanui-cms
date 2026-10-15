@@ -6,7 +6,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
-/** 개발(hanui.dev-accounts=true)에서 페이지가 없으면 mock과 같은 시작 페이지를 만든다 — 운영은 기관별 구성으로 따로 */
+/** 예시 구성(hanui.sample-content=true — 개발·시험·시연)에서 페이지가 없으면 mock과 같은 시작 페이지를 만든다 — 운영은 기관별 구성으로 따로 */
 @Component
 @org.springframework.core.annotation.Order(20)
 public class PageBootstrap implements ApplicationRunner {
@@ -14,7 +14,7 @@ public class PageBootstrap implements ApplicationRunner {
     private final PageService pageService;
     private final boolean devData;
 
-    public PageBootstrap(PageService pageService, @Value("${hanui.dev-accounts:false}") boolean devData) {
+    public PageBootstrap(PageService pageService, @Value("${hanui.sample-content:false}") boolean devData) {
         this.pageService = pageService;
         this.devData = devData;
     }

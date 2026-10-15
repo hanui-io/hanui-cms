@@ -12,8 +12,11 @@ FROM eclipse-temurin:17-jre
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home /data hanui && mkdir -p /data && chown hanui /data
 COPY --from=build /app.jar /opt/hanui/app.jar
+# 예시 구성(HANUI_SAMPLE_CONTENT=true)이 쓰는 시작 페이지·메뉴 — 화면과 같은 공통 정답 파일
+COPY packages/api/fixtures/dev-pages.json packages/api/fixtures/dev-menu.json /opt/hanui/sample/
 USER hanui
-ENV HANUI_DATA_DIR=/data HANUI_PORT=4020 HANUI_FORWARD_HEADERS=native
+ENV HANUI_DATA_DIR=/data HANUI_PORT=4020 HANUI_FORWARD_HEADERS=native \
+    HANUI_SAMPLE_PAGES_FILE=/opt/hanui/sample/dev-pages.json HANUI_SAMPLE_MENU_FILE=/opt/hanui/sample/dev-menu.json
 VOLUME ["/data"]
 EXPOSE 4020
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 CMD curl -fsS http://127.0.0.1:4020/actuator/health || exit 1

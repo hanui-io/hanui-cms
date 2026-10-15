@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Badge, Button, FormField, Input, Pagination, Select, Spinner, Table } from '@hanui/vue';
 import type { TableColumn, TableRow } from '@hanui/vue';
-import type { AdminBoard, AdminPostSummary, PageResult, PostStatus } from '@hanui-cms/api';
+import { ApiError, type AdminBoard, type AdminPostSummary, type PageResult, type PostStatus } from '@hanui-cms/api';
 import { adminApi } from '../../composables/useAuth';
 import { POST_STATUS } from '../../composables/postStatus';
 import { adminHref } from '../../config';
@@ -18,7 +18,8 @@ const router = useRouter();
 const boards = ref<AdminBoard[]>([]);
 const result = ref<PageResult<AdminPostSummary> | null>(null);
 const loading = ref(false);
-const failed = ref(false);
+/** 목록을 못 불러온 이유 — 입력 오류(400)는 서버 안내(예: 검색어 100자), 그 밖은 일반 안내 */
+const failed = ref<string | null>(null);
 
 const query = computed(() => ({
   board: typeof route.query.board === 'string' ? route.query.board : '',
@@ -50,7 +51,7 @@ const statusOptions = [
 
 const load = async () => {
   loading.value = true;
-  failed.value = false;
+  failed.value = null;
   try {
     if (!boards.value.length) boards.value = await adminApi.listBoards();
     result.value = await adminApi.listPosts({
@@ -60,8 +61,9 @@ const load = async () => {
       page: query.value.page,
       size: 20,
     });
-  } catch {
-    failed.value = true;
+  } catch (error) {
+    failed.value =
+      error instanceof ApiError && error.status === 400 ? error.message : '게시글 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
   } finally {
     loading.value = false;
   }
@@ -110,7 +112,7 @@ const newHref = computed(() => adminHref(query.value.board ? `/posts/new?board=$
         <Select v-model="form.status" :options="statusOptions" size="medium" />
       </FormField>
       <FormField label="제목" class="admin-filter-text">
-        <Input v-model="form.q" size="medium" />
+        <Input v-model="form.q" size="medium" maxlength="100" />
       </FormField>
       <Button type="submit" size="medium" variant="secondary">검색</Button>
     </form>
@@ -119,7 +121,7 @@ const newHref = computed(() => adminHref(query.value.board ? `/posts/new?board=$
     <div role="status" class="admin-list-status">
       <span v-if="loading && result" class="sr-only">목록을 새로 불러오는 중</span>
     </div>
-    <p v-if="failed" class="admin-alert" role="alert">게시글 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+    <p v-if="failed" class="admin-alert" role="alert">{{ failed }}</p>
     <Spinner v-else-if="!result" label="게시글 목록을 불러오는 중" />
     <template v-else>
       <p class="admin-total">총 <strong>{{ result.total }}</strong>건</p>

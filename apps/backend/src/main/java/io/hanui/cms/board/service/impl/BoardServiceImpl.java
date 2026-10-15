@@ -114,7 +114,7 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
         // 개발·시험용 예시 (mock과 같음)
         insertSample("notices", "공지사항", List.of("일반", "채용", "입찰"));
         insertSample("resources", "자료실", List.of());
-        egovLogger.warn("개발용 예시 게시판 notices·resources를 만들었습니다 (hanui.dev-accounts=true).");
+        egovLogger.warn("예시 게시판 notices·resources를 만들었습니다 (hanui.sample-content=true).");
     }
 
     private void insertSample(String key, String name, List<String> categories) {

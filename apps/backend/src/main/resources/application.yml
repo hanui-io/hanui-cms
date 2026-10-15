@@ -58,6 +58,17 @@ hanui:
   initial-admin-password: ${HANUI_INITIAL_ADMIN_PASSWORD:}
   # 개발·시험용 계정(admin/admin1234!, editor/editor1234!) — local·test 설정에서만 true (Secure 쿠키와 함께 켜면 기동 거부)
   dev-accounts: false
+  # 예시 구성(게시판 notices·resources, 기관 소개·오시는 길·사업 안내·정책 등 시작 페이지, 메뉴) — 비어 있을 때 처음 한 번 넣는다.
+  # 운영은 false(기관별 구성으로 납품). 시험·시연 설치에서 HANUI_SAMPLE_CONTENT=true (docs/install.md)
+  sample-content: ${HANUI_SAMPLE_CONTENT:false}
+  # 예시 구성 데이터 — 개발은 저장소의 공통 정답 파일, Docker 이미지는 /opt/hanui/sample (deploy/Dockerfile.backend)
+  dev-pages-file: ${HANUI_SAMPLE_PAGES_FILE:../../packages/api/fixtures/dev-pages.json}
+  dev-menu-file: ${HANUI_SAMPLE_MENU_FILE:../../packages/api/fixtures/dev-menu.json}
+  # 오래 접속하지 않은 계정을 사용 중지하는 날 수(0이면 끔)
+  dormant-days: ${HANUI_DORMANT_DAYS:90}
+  login:
+    # IP 하나에서 10분 동안 허용하는 로그인 시도 수
+    ip-max-attempts: ${HANUI_LOGIN_IP_MAX_ATTEMPTS:60}
   # 첫 관리자 임시 비밀번호 파일 등을 두는 곳
   data-dir: ${HANUI_DATA_DIR:./data}
   # 본문 규칙 도우미(Node, packages/api/src/rules/server.ts) — 같은 묶음 안 내부 주소. 토큰을 쓰면 도우미에도 같은 값(HANUI_RULES_TOKEN)
