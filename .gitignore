@@ -27,3 +27,6 @@ a11y/reports/
 
 # 배포판 묶음(release/build.sh 결과)
 dist/
+
+# 사용 설명서 결과물(manual:build)
+docs/manual/dist/

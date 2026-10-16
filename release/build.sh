@@ -35,7 +35,11 @@ grep -v '^    build: ' "$root/deploy/docker-compose.yml" > "$work/docker-compose
 cp "$root/deploy/install.sh" "$root/deploy/backup.sh" "$root/deploy/restore.sh" "$root/deploy/.env.example" "$work/"
 echo "$version" > "$work/VERSION"
 cp "$root/docs/install.md" "$work/docs/"
-[ -d "$root/docs/manual/dist" ] && cp -R "$root/docs/manual/dist/." "$work/docs/" || true
+# 사용 설명서(HTML·PDF)를 새로 만들어 넣는다
+if [ -f "$root/docs/manual/README.md" ]; then
+  node "$root/docs/manual/build.mjs"
+  cp -R "$root/docs/manual/dist/." "$work/docs/"
+fi
 [ -f "$root/LICENSE" ] && cp "$root/LICENSE" "$work/" || true
 cat > "$work/README.txt" <<EOF
 HANUI CMS $version (linux/$arch)
