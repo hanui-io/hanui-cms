@@ -76,7 +76,7 @@ const body = (lead) =>
 const existing = (await api('GET', '/api/admin/posts?board=notices')).data?.items ?? [];
 if (!existing.some((p) => p.title.includes('주민 교육'))) {
   const posts = [
-    ['2026년 하반기 주민 교육 프로그램 참여자 모집', '한울진흥원은 지역 주민의 역량을 높이기 위해 하반기 교육 프로그램 참여자를 모집합니다.', true, '일반'],
+    ['2026년 하반기 주민 교육 프로그램 참여자 모집', 'HANUI는 지역 주민의 역량을 높이기 위해 하반기 교육 프로그램 참여자를 모집합니다.', true, '일반'],
     ['누리집 개편 안내', '더 쉽고 편리한 이용을 위해 누리집을 새로 단장했습니다.', false, '일반'],
     ['11월 정기 시설 점검에 따른 휴관 안내', '안전한 시설 이용을 위해 정기 점검을 실시합니다.', false, '일반'],
     ['2026년 청년 인턴 채용 공고', '지역 산업을 이끌 청년 인턴을 채용합니다.', false, '채용'],
@@ -116,9 +116,9 @@ await shot('post-new', { full: true });
 await go(`/admin/posts/${published.id}/edit`);
 await shot('post-edit', { full: true });
 await page.getByRole('tab', { name: 'HTML 소스', exact: true }).click();
-await shot('post-html-source');
+await shot('post-html-source', { full: true });
 await page.getByRole('tab', { name: '텍스트 수정', exact: true }).click();
-await shot('post-text-edit');
+await shot('post-text-edit', { full: true });
 await go(`/admin/posts/${draft.id}/edit`);
 await page.getByRole('button', { name: '검사하기' }).click();
 await settle();

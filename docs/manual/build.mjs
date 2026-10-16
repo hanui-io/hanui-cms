@@ -44,6 +44,8 @@ const renderChapter = (file) => {
         // 장 사이 링크(02-posts.md, 02-posts.md#제목)는 한 장짜리 안의 위치로
         const m = href.match(/^(?:\.\/)?((?:README|\d{2}-[^#]+)\.md)(?:#(.+))?$/);
         if (m) href = m[2] ? `#${chapterId(m[1])}--${slug(decodeURIComponent(m[2]))}` : `#${chapterId(m[1])}`;
+        // 같은 장 안의 링크(#제목)도 한 장짜리의 id(장--제목)로
+        else if (href.startsWith('#')) href = `#${id}--${slug(decodeURIComponent(href.slice(1)))}`;
         const external = /^https?:/.test(href);
         return `<a href="${href}"${title ? ` title="${title}"` : ''}${external ? ' rel="noopener"' : ''}>${text}</a>`;
       },
