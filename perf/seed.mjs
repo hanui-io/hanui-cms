@@ -107,12 +107,19 @@ const menu = must(await admin.send('GET', '/api/admin/menu'), '메뉴');
 if (!menu.groups.some((g) => g.items.some((i) => i.target.kind === 'board' && i.target.key === BOARD))) {
   const groups = [
     ...menu.groups,
-    { id: 'perf-news', label: '알림마당', visible: true, items: [
-      { id: 'perf-notice', label: '공지사항', visible: true, target: { kind: 'board', key: 'notice' } },
+    { id: 'perf-news', label: '보도·공지', visible: true, items: [
+      // 설치마다 공지 게시판 주소가 다를 수 있어(notice·notices) 있는 것만 건다
+      ...['notice', 'notices']
+        .filter((key) => boards.some((b) => b.key === key))
+        .slice(0, 1)
+        .map((key) => ({ id: 'perf-notice', label: '공지사항', visible: true, target: { kind: 'board', key } })),
       { id: 'perf-press', label: '보도자료', visible: true, target: { kind: 'board', key: BOARD } },
     ] },
     { id: 'perf-about', label: '기관안내', visible: true, items: [{ id: 'perf-guide', label: '이용 안내', visible: true, target: { kind: 'page', path: PAGE_PATH } }] },
-  ].filter((g, i, all) => all.findIndex((o) => o.id === g.id) === i);
+  ]
+    .filter((g, i, all) => all.findIndex((o) => o.id === g.id) === i)
+    // 이미 메뉴에 걸린 게시판·페이지는 다시 걸지 않는다(같은 대상 두 번은 거부됨)
+    .map((g) => (menu.groups.some((m) => m.id === g.id) ? g : { ...g, items: g.items.filter((it) => !menu.groups.some((m) => m.items.some((o) => JSON.stringify(o.target) === JSON.stringify(it.target)))) }));
   must(await admin.send('PUT', '/api/admin/menu', { groups, version: menu.version }), '메뉴 저장');
   console.log('[seed] 메뉴에 알림마당·기관안내 추가');
 }

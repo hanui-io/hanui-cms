@@ -408,7 +408,8 @@
 }
 .cms-home-boards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(32rem, 1fr));
+  /* 좁은 화면(320px)에서는 한 칸이 화면보다 넓어지지 않게 (가로 넘침 방지, 확대·재배치) */
+  grid-template-columns: repeat(auto-fit, minmax(min(32rem, 100%), 1fr));
   column-gap: var(--krds-gap-9);
 }
 .cms-home-board-head {

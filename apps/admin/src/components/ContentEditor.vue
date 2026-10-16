@@ -263,7 +263,8 @@ defineExpose({ focus, focusIssue, flush: body.flush });
         />
       </div>
 
-      <section v-if="showPreview" ref="previewRef" class="admin-ce-preview" aria-label="본문 미리보기 (공개 화면 모양)">
+      <!-- 따로 스크롤되는 영역 — 키보드로도 초점을 받아 스크롤할 수 있게 tabindex -->
+      <section v-if="showPreview" ref="previewRef" class="admin-ce-preview" tabindex="0" aria-label="본문 미리보기 (공개 화면 모양)">
         <!-- 영역 이름은 aria-label로 화면낭독기에 알린다(보이는 제목은 두지 않음 — 점선 테두리·보기 전환으로 구분) -->
         <!-- 경로(path) 찾기용 정리 원본(숨김)과 보이는 미리보기 -->
         <div class="admin-preview-root" hidden v-html="body.sanitized.value.html"></div>

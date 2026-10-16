@@ -21,3 +21,6 @@ apps/backend/data
 # Docker 설치
 deploy/.env
 backups/
+
+# 접근성 점검 보고서(실행 결과)
+a11y/reports/

@@ -19,6 +19,7 @@
     "backend": "cd apps/backend && SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-local} ./mvnw -q spring-boot:run",
     "backend:test": "cd apps/backend && ./mvnw -q test",
     "contract:backend": "CONTRACT_BACKEND_URL=${CONTRACT_BACKEND_URL:-http://localhost:4020} pnpm --filter @hanui-cms/api exec vitest run src/backend-contract.test.ts",
+    "a11y": "node a11y/scan.mjs",
     "perf:seed": "node perf/seed.mjs",
     "perf:load": "k6 run perf/load.js",
     "contract:parity": "CONTRACT_BACKEND_URL=${CONTRACT_BACKEND_URL:-http://localhost:4020} pnpm --filter @hanui-cms/api exec vitest run src/backend-parity.test.ts",
@@ -28,6 +29,8 @@
     "dev:admin:backend": "ADMIN_API_PROXY=http://localhost:4020 VITE_API_BASE= pnpm --filter @hanui-cms/admin exec vite --port 3401 --strictPort"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "playwright": "1.64.1",
     "tsx": "^4.23.15"
   }
 }
