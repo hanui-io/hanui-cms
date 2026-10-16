@@ -220,7 +220,7 @@ const MENU: { name: string; groups: ReturnType<typeof grp>[] }[] = [
 
 // ---- 사이트 설정 (settings-validation) — 정리된 입력 → 오류 (실제 백엔드 SettingsPolicy와 비교). 정리(앞뒤 공백·도메인 소문자)는 서버 몫
 const SETTINGS_BASE: SiteSettingsInput = {
-  name: '한울진흥원', logo: null, address: '가상시 1', phone: '000-0000-0000', hours: '평일 09시~18시', fax: '', copyright: '© 한울',
+  name: 'HANUI', logo: null, address: '가상시 1', phone: '000-0000-0000', hours: '평일 09시~18시', fax: '', copyright: '© HANUI',
   identifier: '', sns: [], contentStyle: 'limited', imageImportDomains: ['seoul.go.kr'], passwordMaxAgeDays: 90, passwordExpiryAction: 'notice',
 };
 const SETTINGS: { name: string; input: Partial<SiteSettingsInput> & Record<string, unknown> }[] = [

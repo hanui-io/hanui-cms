@@ -7,12 +7,12 @@ const fmt = (html: string) => formatHtml(html, parse);
 describe('formatHtml — HTML 코드 정리', () => {
   it('블록은 줄을 나눠 들여쓰고, 글줄 안 요소는 같은 줄에 둔다', () => {
     const html =
-      '<div class="krds-section"><h2 class="sec-tit">설립 목적</h2><p>한울진흥원은 <strong>가상</strong> 기관이며 <a href="/a">안내</a>를 봅니다.</p><ul class="list"><li>산업</li><li>교육</li></ul><img src="/files/x" alt="전경"></div>';
+      '<div class="krds-section"><h2 class="sec-tit">설립 목적</h2><p>HANUI는 <strong>가상</strong> 기관이며 <a href="/a">안내</a>를 봅니다.</p><ul class="list"><li>산업</li><li>교육</li></ul><img src="/files/x" alt="전경"></div>';
     expect(fmt(html)).toBe(
       [
         '<div class="krds-section">',
         '  <h2 class="sec-tit">설립 목적</h2>',
-        '  <p>한울진흥원은 <strong>가상</strong> 기관이며 <a href="/a">안내</a>를 봅니다.</p>',
+        '  <p>HANUI는 <strong>가상</strong> 기관이며 <a href="/a">안내</a>를 봅니다.</p>',
         '  <ul class="list">',
         '    <li>산업</li>',
         '    <li>교육</li>',

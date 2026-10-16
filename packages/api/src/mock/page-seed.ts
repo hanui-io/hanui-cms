@@ -11,7 +11,7 @@ export const pageSeed: { path: string; template: PageTemplate; protected: boolea
     protected: true,
     title: '기관 소개',
     html:
-      '<h3>설립 목적</h3><p>한울진흥원(가상)은 지역 산업과 주민 생활의 질을 높이기 위해 설립된 가상의 공공기관입니다.</p>' +
+      '<h3>설립 목적</h3><p>HANUI(샘플 기관)는 지역 산업과 주민 생활의 질을 높이기 위해 설립된 가상의 공공기관입니다.</p>' +
       '<h3>주요 기능</h3><ul><li><p>지역 산업 육성 사업 운영</p></li><li><p>주민 교육·참여 프로그램 운영</p></li><li><p>정책 연구와 정보 제공</p></li></ul>',
   },
   {
@@ -19,7 +19,7 @@ export const pageSeed: { path: string; template: PageTemplate; protected: boolea
     template: 'location',
     protected: true,
     title: '오시는 길',
-    fields: { address: '(00000) 가상시 예시로 123 한울진흥원', phone: '000-0000-0000', mapUrl: 'https://map.example.com/place/hanul' },
+    fields: { address: '(00000) 가상시 예시로 123 HANUI', phone: '000-0000-0000', mapUrl: 'https://map.example.com/place/hanui' },
     html:
       '<h3>대중교통</h3><ul><li><p>버스: 가상시청 정류장 하차 후 도보 5분</p></li><li><p>지하철: 예시역 2번 출구에서 도보 10분</p></li></ul>' +
       '<h3>주차</h3><p>방문객 주차장은 본관 뒤편에 있습니다. 공간이 좁으니 대중교통 이용을 권장합니다.</p>',
@@ -29,7 +29,7 @@ export const pageSeed: { path: string; template: PageTemplate; protected: boolea
     template: 'business-index',
     protected: true,
     title: '사업 목록',
-    html: '<p>한울진흥원(가상)이 운영하는 사업입니다. 사업명을 누르면 자세한 안내를 볼 수 있습니다.</p>',
+    html: '<p>HANUI(샘플 기관)가 운영하는 사업입니다. 사업명을 누르면 자세한 안내를 볼 수 있습니다.</p>',
   },
   {
     path: 'business/startup',
@@ -60,7 +60,7 @@ export const pageSeed: { path: string; template: PageTemplate; protected: boolea
     title: '개인정보처리방침',
     html:
       '<p>이 내용은 시연용 예시입니다. 실제 납품 때는 기관이 제공하고 확인한 처리방침으로 바꿉니다.</p>' +
-      '<h3>개인정보의 처리 목적</h3><p>한울진흥원(가상)은 민원 처리를 위해 필요한 최소한의 개인정보를 처리합니다.</p>',
+      '<h3>개인정보의 처리 목적</h3><p>HANUI(샘플 기관)는 민원 처리를 위해 필요한 최소한의 개인정보를 처리합니다.</p>',
   },
   {
     path: 'policy/copyright',

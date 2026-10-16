@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkRows, classTags, cleanClasses, collectClasses, convertClasses, defaultRemoveClasses, groupRows, joinPath, partitionFiles, rewriteLinks, suggestPrefix, suggestTail, toBulkRow } from './bulkImport';
 
 /** 옛 누리집 퍼블리싱 모양(예시): 왼쪽 메뉴(.sec_nav h2 + .lnb) 아래에 고객센터 상자, 본문은 .contents */
-const page = (file: string, section: string, items: [string, string][], title: string, contents: string) => `<!doctype html><html><head><title>${title} : 한울진흥원</title></head><body>
+const page = (file: string, section: string, items: [string, string][], title: string, contents: string) => `<!doctype html><html><head><title>${title} : HANUI</title></head><body>
   <header><nav class="gnb"><a href="s101.html">센터소개</a><a href="s201.html">이용안내</a></nav></header>
   <main><div class="sec_nav"><h2>${section}</h2><div class="wrap_lnb"><nav class="lnb"><ul>
     ${items.map(([f, t]) => `<li><a href="${f}">${t}</a></li>`).join('')}

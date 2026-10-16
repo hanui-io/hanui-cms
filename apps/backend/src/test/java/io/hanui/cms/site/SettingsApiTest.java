@@ -86,7 +86,7 @@ class SettingsApiTest {
     @Test
     void 조회는_모든_칸_로고_null_담당자는_403() throws Exception {
         assertThat(original.has("logo")).isTrue();
-        assertThat(original.get("name").asText()).isEqualTo("한울진흥원(가상)");
+        assertThat(original.get("name").asText()).isEqualTo("HANUI");
         for (String k : new String[] {"address", "phone", "hours", "fax", "copyright", "identifier", "sns", "contentStyle", "imageImportDomains",
             "passwordMaxAgeDays", "passwordExpiryAction", "version", "updatedAt", "updatedBy"}) {
             assertThat(original.has(k)).as(k).isTrue();
@@ -135,7 +135,7 @@ class SettingsApiTest {
             .andExpect(jsonPath("$.fieldErrors['sns-0']").value("SNS 종류를 선택하세요."));
         // 올바른 버전 + NUL 글자(이름·SNS 주소·중첩 키) → 서버 오류 없이 400 (독립 검토 High)
         ObjectNode nul = input(original);
-        nul.put("name", "한울\u0000진흥원");
+        nul.put("name", "HAN\u0000UI");
         save(nul).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("요청 형식이 올바르지 않습니다."));
         ObjectNode nulKey = input(original);
         nulKey.putObject("logo").put("\u0000", "x");

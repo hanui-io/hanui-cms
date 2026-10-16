@@ -90,8 +90,8 @@ class PageApiTest {
         assertThat(location.get("template").asText()).isEqualTo("location");
         // 공개본의 템플릿 칸 (편집본은 다른 시험이 바꿀 수 있어 공개본으로 본다)
         JsonNode pub = body(mvc.perform(get("/api/public/pages?path=about/location")).andExpect(status().isOk()).andReturn());
-        assertThat(pub.get("fields").get("address").asText()).isEqualTo("(00000) 가상시 예시로 123 한울진흥원");
-        assertThat(pub.get("fields").get("mapUrl").asText()).isEqualTo("https://map.example.com/place/hanul");
+        assertThat(pub.get("fields").get("address").asText()).isEqualTo("(00000) 가상시 예시로 123 HANUI");
+        assertThat(pub.get("fields").get("mapUrl").asText()).isEqualTo("https://map.example.com/place/hanui");
         mvc.perform(get("/api/admin/pages?status=nope").session(admin)).andExpect(status().isBadRequest());
     }
 

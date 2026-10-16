@@ -4,13 +4,13 @@
     {
       "name": "정상",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",
@@ -99,13 +99,13 @@
     {
       "name": "전화·팩스 형식",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "02)123-4567",
         "hours": "평일 09시~18시",
         "fax": "abc",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",
@@ -123,13 +123,13 @@
     {
       "name": "팩스 빈 값은 됨",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",
@@ -144,13 +144,13 @@
     {
       "name": "본문 style 정책 모름",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "loose",
@@ -167,13 +167,13 @@
     {
       "name": "도메인 11개",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",
@@ -200,13 +200,13 @@
     {
       "name": "도메인 형식(주소)",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",
@@ -223,13 +223,13 @@
     {
       "name": "도메인 IPv4·빈 값",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",
@@ -247,13 +247,13 @@
     {
       "name": "SNS 6개",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [
           {
@@ -295,13 +295,13 @@
     {
       "name": "SNS 종류·주소",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [
           {
@@ -328,13 +328,13 @@
     {
       "name": "SNS 주소 2049자",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [
           {
@@ -356,13 +356,13 @@
     {
       "name": "비밀번호 주기 범위",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",
@@ -380,13 +380,13 @@
     {
       "name": "비밀번호 주기 소수",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",
@@ -403,13 +403,13 @@
     {
       "name": "비밀번호 0일(없음)",
       "input": {
-        "name": "한울진흥원",
+        "name": "HANUI",
         "logo": null,
         "address": "가상시 1",
         "phone": "000-0000-0000",
         "hours": "평일 09시~18시",
         "fax": "",
-        "copyright": "© 한울",
+        "copyright": "© HANUI",
         "identifier": "",
         "sns": [],
         "contentStyle": "limited",

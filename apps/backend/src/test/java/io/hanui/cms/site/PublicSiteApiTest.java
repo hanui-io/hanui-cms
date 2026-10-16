@@ -29,7 +29,7 @@ class PublicSiteApiTest {
         mvc.perform(get("/api/public/site"))
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-            .andExpect(jsonPath("$.name").value("한울진흥원(가상)"))
+            .andExpect(jsonPath("$.name").value("HANUI"))
             .andExpect(jsonPath("$.contacts[0].title").value("대표전화 000-0000-0000"))
             .andExpect(jsonPath("$.contacts[0].note").value("(평일 09시~18시)"))
             .andExpect(jsonPath("$.contacts[1].title").value("팩스 000-0000-0001"))

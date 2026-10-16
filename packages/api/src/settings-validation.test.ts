@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { validateSettings } from './settings-validation';
 
 const base = {
-  name: '한울진흥원(가상)',
+  name: 'HANUI',
   logo: null,
   address: '(00000) 가상시 예시로 123',
   phone: '000-0000-0000',
   hours: '',
   fax: '',
-  copyright: '© 한울진흥원(가상)',
+  copyright: '© HANUI',
   identifier: '',
   sns: [],
   contentStyle: 'limited' as const,

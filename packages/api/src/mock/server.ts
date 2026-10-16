@@ -423,13 +423,13 @@ const toPublicMenu = (): PublicMenuNode[] =>
 
 // ---- 사이트 설정 (M09). 가상 기관 — 실제 기관명·주소가 아니다
 const settings: AdminSiteSettings = {
-  name: '한울진흥원(가상)',
+  name: 'HANUI',
   logo: null,
-  address: '(00000) 가상시 예시로 123 한울진흥원',
+  address: '(00000) 가상시 예시로 123 HANUI',
   phone: '000-0000-0000',
   hours: '평일 09시~18시',
   fax: '000-0000-0001',
-  copyright: '© 한울진흥원(가상). All rights reserved.',
+  copyright: '© HANUI. All rights reserved.',
   identifier: '',
   sns: [],
   contentStyle: 'limited',

@@ -46,16 +46,16 @@ export interface ThemeConfig {
 }
 
 /**
- * 샘플 로고 — 가상 기관 "한울진흥원". 사이트 설정에 로고가 없고 테마에도 로고가 없을 때 쓴다(그누보드의 기본 로고처럼).
+ * 기본 로고 — HANUI 로고(처음 설치 값의 샘플 기관명도 HANUI). 사이트 설정에 로고가 없고 테마에도 로고가 없을 때 쓴다(그누보드의 기본 로고처럼).
  * 설치 후 관리자 > 환경설정 > 사이트 설정에서 기관 로고를 올리면 바뀐다. KRDS 로고(정부 상징)는 기본으로 쓰지 않는다.
  */
 export const SAMPLE_LOGO = sampleLogo;
 
 export const THEMES: Record<string, ThemeConfig> = {
   krds: { label: 'KRDS 기본', kind: 'krds' },
-  /** ② 예시 — 가상 기관 한울진흥원. 납품 때 이 항목을 복사해 기관 로고·푸터 링크·첫 화면 바로가기를 넣는다 */
+  /** ② 예시 — 샘플 기관 HANUI. 납품 때 이 항목을 복사해 기관 로고·푸터 링크·첫 화면 바로가기를 넣는다 */
   sample: {
-    label: '샘플 기관 — 한울진흥원(가상) (KRDS + 기관 로고·푸터 링크)',
+    label: '샘플 기관 — HANUI (KRDS + 기관 로고·푸터 링크)',
     kind: 'krds-brand',
     brand: {
       logoSrc: SAMPLE_LOGO,
