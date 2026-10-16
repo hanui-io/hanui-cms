@@ -27,6 +27,8 @@ export default defineNuxtConfig({
       siteUrl: 'http://localhost:3300',
       // 사이트 테마 — krds(기본 공통 틀) · sample(가상 기관 예시) 또는 납품 기관 테마. 운영에서는 NUXT_PUBLIC_THEME로 바꾼다
       theme: 'krds',
+      // 맨 위 "이 누리집은 대한민국 공식 전자정부 누리집입니다" 띠(KRDS Masthead) — 정부·공공기관 누리집만 켠다. NUXT_PUBLIC_GOV_MASTHEAD=false로 끈다
+      govMasthead: true,
     },
   },
   vite: {

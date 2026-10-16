@@ -70,13 +70,15 @@ const hasInPage = computed(() => inPageItems.value.length > 0);
 // ---- 기관 브랜드 (②) — 로고·푸터 링크만 (구조·색은 KRDS)
 const brand = useTheme().brand;
 // 사이트 설정 로고 → 테마 로고 → 샘플 로고(가상 기관, 설치 후 바꾼다)
+// 공식 전자정부 누리집 띠 — 설치 설정(HANUI_GOV_MASTHEAD). 정부·공공기관이 아니면 끈다(사실과 다른 표시 방지)
+const govMasthead = useRuntimeConfig().public.govMasthead !== false;
 const logoSrc = computed(() => site.logoSrc ?? brand?.logoSrc ?? SAMPLE_LOGO);
 </script>
 
 <template>
   <div id="wrap">
     <SkipLink />
-    <Masthead />
+    <Masthead v-if="govMasthead" />
     <Header logo-href="/" :logo-text="site.name" :logo-src="logoSrc">
       <template #actions>
         <button

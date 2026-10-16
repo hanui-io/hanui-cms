@@ -108,6 +108,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 | `HANUI_RULES_TOKEN` | 백엔드와 본문 규칙 도우미가 함께 쓰는 토큰 (필수) |
 | `HANUI_INITIAL_ADMIN_PASSWORD` | 첫 관리자(`admin`) 비밀번호. 비워 두면 임시 비밀번호를 만들어 파일에 남깁니다(4장). |
 | `HANUI_THEME` | 공개 사이트 테마. 기본값은 `krds`입니다. |
+| `HANUI_GOV_MASTHEAD` | 맨 위 "이 누리집은 대한민국 공식 전자정부 누리집입니다" 띠. 정부·공공기관 누리집만 `true`(기본값), 그 밖의 기관·단체·회사는 `false`. |
 | `HANUI_SAMPLE_CONTENT` | `true`면 처음 켤 때(비어 있을 때 한 번) 예시 구성을 넣습니다: 게시판(공지사항 `notices`·자료실 `resources`), 시작 페이지 8개(기관 소개·오시는 길·사업 목록과 사업 3개·개인정보처리방침·저작권 정책 — 이 중 사업 3개를 뺀 5개는 보호 페이지), 메뉴. **시험·시연 설치용**이며 운영은 `false`(기관별 구성으로 납품)입니다. |
 | `HANUI_SESSION_TIMEOUT` | 관리자 로그인이 아무 동작 없이 유지되는 시간. 기본 `30m`(30분). |
 | `HANUI_LOGIN_IP_MAX_ATTEMPTS` | IP 하나에서 10분 동안 허용하는 로그인 시도 수. 기본 `60`. |

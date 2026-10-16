@@ -41,6 +41,8 @@ else
   case "$site_url" in https://*) secure=true ;; esac
   sample="$(ask '시험·시연용 예시 구성(게시판·시작 페이지·메뉴)을 넣을까요? (y/N)' 'N')"
   case "$sample" in [yY]*) sample=true ;; *) sample=false ;; esac
+  gov="$(ask '정부·공공기관 누리집인가요? 맨 위에 "공식 전자정부 누리집" 띠를 보입니다 (Y/n)' 'Y')"
+  case "$gov" in [nN]*) gov=false ;; *) gov=true ;; esac
   echo "첫 관리자(admin) 비밀번호 — 영문·숫자·특수문자 중 3종류 8자 이상(또는 2종류 10자 이상), 아이디 포함 불가."
   echo "비워 두면 임시 비밀번호를 만들어 알려 줍니다(첫 로그인 때 변경)."
   read -r -s -p "첫 관리자 비밀번호: " admin_pw; echo
@@ -57,6 +59,7 @@ HANUI_DB_PASSWORD=$(openssl rand -hex 24)
 HANUI_RULES_TOKEN=$(openssl rand -hex 32)
 HANUI_INITIAL_ADMIN_PASSWORD='$admin_pw'
 HANUI_THEME=krds
+HANUI_GOV_MASTHEAD=$gov
 HANUI_SAMPLE_CONTENT=$sample
 HANUI_SESSION_TIMEOUT=30m
 HANUI_LOGIN_IP_MAX_ATTEMPTS=60

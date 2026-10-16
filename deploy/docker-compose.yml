@@ -65,6 +65,7 @@ services:
       NUXT_PUBLIC_SITE_URL: ${HANUI_SITE_URL}
       NUXT_API_BASE_SERVER: http://backend:4020
       NUXT_PUBLIC_THEME: ${HANUI_THEME:-krds}
+      NUXT_PUBLIC_GOV_MASTHEAD: ${HANUI_GOV_MASTHEAD:-true}
     networks: [web]
 
   proxy:
