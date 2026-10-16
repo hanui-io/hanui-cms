@@ -12,6 +12,20 @@ const typeInto = async (wrapper: ReturnType<typeof mount>, selector: string, tex
 };
 
 describe('TextOnlyEditor — 텍스트 수정', () => {
+  it('텍스트 수정에서도 class 없는 표에 KRDS 틀을 입혀 보이고(공개 화면과 같은 모양), 저장 HTML에는 넣지 않는다', async () => {
+    const html = '<table><tbody><tr><th>구분</th><th>일정</th></tr><tr><td>접수</td><td>11월</td></tr></tbody></table>';
+    let saved = '';
+    const wrapper = mount(TextOnlyEditor, { props: { modelValue: html, labelledby: 'x', 'onUpdate:modelValue': (v: string) => (saved = v) } });
+    expect(surfaceOf(wrapper).querySelector('.krds-table-wrap > table.tbl.col.data')).not.toBeNull();
+    const cell = surfaceOf(wrapper).querySelector('td')!;
+    cell.textContent = '접수 기간';
+    await surfaceOf(wrapper).dispatchEvent(new Event('input', { bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(saved).toContain('접수 기간');
+    expect(saved).not.toContain('krds-table-wrap');
+    expect(saved).not.toContain('class=');
+  });
+
   it('공개 모양(publicLook)으로 입힌 KRDS 표 틀은 내보낼 때 걷어낸다', async () => {
     const html = '<table><tbody><tr><th>구분</th><td>내용</td></tr></tbody></table>';
     const wrapper = mount(TextOnlyEditor, { props: { modelValue: html, labelledby: 'x', publicLook: true, getLatest: () => html } });

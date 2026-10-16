@@ -7,7 +7,7 @@
  * - 붙여넣기는 글자만 넣는다(서식·태그 제거).
  * - 이미지는 편집 영역에서 고를 수 없어(키보드 접근 불가) 아래 "이미지 대체텍스트" 목록에서 고친다(소스 미리보기에서는 소스에서).
  * - 한글 조합 입력(IME)은 막을 수 없는 입력이라 그대로 두고, 덩어리를 넘는 조합은 브라우저 동작에 맡긴다 — 실제 기기 확인 필요.
- * - publicLook: HTML 소스 탭의 미리보기로 쓸 때 공개 화면처럼 class 없는 표에 KRDS 틀을 입힌다.
+ * - class 없는 표에는 공개 화면처럼 KRDS 틀을 입혀 보인다(텍스트 수정·HTML 소스 미리보기 모두). publicLook은 소스 미리보기로 쓸 때 이미지 목록을 숨긴다.
  *   편집기가 입힌 틀에는 data-ce-added 표시를 해 두고, 내보낼 때 그것만 걷어낸다(소스에 섞이지 않게).
  */
 import { nextTick, onMounted, ref, useId, watch } from 'vue';
@@ -85,7 +85,8 @@ const render = (html: string) => {
   if (!surfaceRef.value) return;
   surfaceRef.value.innerHTML = html;
   renderedFrom = html;
-  if (props.publicLook) decorate(surfaceRef.value);
+  // 공개 화면처럼 표에 KRDS 틀을 입혀 보인다(텍스트 수정·소스 미리보기 모두) — 내보낼 때(undecorate) 걷어내 저장 HTML은 그대로
+  decorate(surfaceRef.value);
   // 편집 영역 안의 링크는 끌리지 않게 (원래 draggable이 있던 링크는 건드리지 않고, 붙인 것만 표시해 내보낼 때 뺀다)
   surfaceRef.value.querySelectorAll('a:not([draggable])').forEach((a) => {
     a.setAttribute('draggable', 'false');
