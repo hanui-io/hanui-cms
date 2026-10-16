@@ -1,6 +1,10 @@
-# hanui-cms
+# HANUI CMS
 
-KRDS·웹접근성 기반 **소규모 공공기관 대표 홈페이지 CMS**.
+KRDS·웹접근성 기반 **소규모 공공기관 대표 홈페이지 CMS**. 누구나 무료로 쓸 수 있는 오픈소스(MIT)입니다.
+
+- 기술: Vue 3(Nuxt·Vite) + 전자정부 표준프레임워크 5(Spring Boot) + PostgreSQL, Docker Compose로 설치
+- 화면 컴포넌트: [@hanui/vue](https://www.npmjs.com/package/@hanui/vue) (KRDS) · 문서: [hanui.io](https://hanui.io)
+- 설치: [docs/install.md](docs/install.md) · 사용 설명서: [docs/manual](docs/manual/README.md)
 
 | 위치 | 역할 | 기술 |
 | --- | --- | --- |
