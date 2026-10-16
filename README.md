@@ -15,6 +15,7 @@ UI 컴포넌트는 npm의 `@hanui/vue`(KRDS 리소스 기반, 소스는 옆 저�
 
 **설치(운영 서버)**: Docker Compose — [docs/install.md](docs/install.md) (`deploy/`).
 **성능 시험**: [docs/performance.md](docs/performance.md) (`perf/`, k6).
+**웹 접근성 점검**: [docs/a11y/checklist.md](docs/a11y/checklist.md) (`pnpm a11y` 자동 점검, `pnpm a11y:keyboard` 키보드 점검).
 
 ## 개발
 
