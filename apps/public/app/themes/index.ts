@@ -4,9 +4,10 @@
  *  ② krds-brand  KRDS 틀 그대로 + 기관 로고·푸터 링크만 — 공공 고객 권장 (본문 CSS는 테마와 상관없이 관리자 > 환경설정 > 본문 CSS 한 곳)
  *                 (이 CMS의 강점은 KRDS + 웹접근성 — 헤더·주메뉴·사이드 메뉴·푸터 구조와 색은 KRDS를 지킨다)
  *  ③ custom      기관 디자인 틀(layouts/theme-<이름>.vue) — KRDS 미준수, KRDS 대상이 아닌 고객·기존 디자인 이전용
- * 납품 설정 NUXT_PUBLIC_THEME=<이름>으로 고른다.
+ * 납품 설정 NUXT_PUBLIC_THEME=<이름>으로 고른다. ③은 기관 원본 디자인이라 공개 배포판에 넣지 않고 납품 저장소에서만 더한다.
  */
 import type { HomeQuickLink, HomeVisual } from '@hanui-cms/views';
+import sampleLogo from '@hanui-cms/site-config/sample-logo.svg?url';
 
 /**
  * 첫 화면 구성 — 납품 때 개발자가 정한다("페이지 디자인·배치는 개발자, 담당자는 내용만"). decisions.md 2026-10-13
@@ -44,42 +45,40 @@ export interface ThemeConfig {
   home?: HomeConfig;
 }
 
-const BASE_2000N = '/themes/2000n';
+/**
+ * 샘플 로고 — 가상 기관 "한울진흥원". 사이트 설정에 로고가 없고 테마에도 로고가 없을 때 쓴다(그누보드의 기본 로고처럼).
+ * 설치 후 관리자 > 환경설정 > 사이트 설정에서 기관 로고를 올리면 바뀐다. KRDS 로고(정부 상징)는 기본으로 쓰지 않는다.
+ */
+export const SAMPLE_LOGO = sampleLogo;
 
 export const THEMES: Record<string, ThemeConfig> = {
   krds: { label: 'KRDS 기본', kind: 'krds' },
-  '2000n': {
-    label: '이천시동행누리센터 (KRDS + 기관 로고·푸터 링크)',
+  /** ② 예시 — 가상 기관 한울진흥원. 납품 때 이 항목을 복사해 기관 로고·푸터 링크·첫 화면 바로가기를 넣는다 */
+  sample: {
+    label: '샘플 기관 — 한울진흥원(가상) (KRDS + 기관 로고·푸터 링크)',
     kind: 'krds-brand',
     brand: {
-      logoSrc: `${BASE_2000N}/images/comm/logo.png`,
+      logoSrc: SAMPLE_LOGO,
       footerLinks: [
-        { label: '찾아오시는 길', href: '/center/location' },
+        { label: '오시는 길', href: '/about/location' },
         { label: '사이트맵', href: '/sitemap' },
       ],
       policies: [
-        { label: '이용약관', href: '/policy/terms' },
         { label: '개인정보처리방침', href: '/policy/privacy', point: true },
-        { label: '저작권보호 및 정책', href: '/policy/copyright' },
-        { label: '이메일무단수집거부', href: '/policy/no-email' },
+        { label: '저작권 정책', href: '/policy/copyright' },
       ],
     },
     home: {
-      visual: {
-        imageSrc: `${BASE_2000N}/images/main/slide-top.jpg`,
-        imageAlt: '이천시 교통약자이동지원센터의 새 이름 이천시동행누리센터. 항상 사랑과 행복을 싣고 언제나 여러분의 날개가 되어드리겠습니다!',
-      },
       quickLinks: [
-        { label: '이용안내', href: '/guide/usage', description: '접수 안내, 이용 요금, 차량 운행 안내' },
-        { label: '인터넷예약 이용안내', href: '/guide/online-booking', description: '인터넷으로 예약하는 방법' },
-        { label: '고객앱 이용안내', href: '/guide/app', description: '앱 설치와 이용 방법' },
-        { label: '찾아오시는 길', href: '/center/location', description: '센터 위치와 교통편' },
+        { label: '기관 소개', href: '/about/overview', description: '설립 목적과 주요 기능' },
+        { label: '사업 안내', href: '/business', description: '진행 중인 사업 목록' },
+        { label: '자료실', href: '/board/resources', description: '서식과 안내 자료' },
+        { label: '오시는 길', href: '/about/location', description: '위치와 교통편' },
       ],
-      recentBoards: ['notices', 'press'],
+      recentBoards: ['notices', 'resources'],
       showContact: true,
     },
   },
-  '2000n-custom': { label: '이천시동행누리센터 (완전 기관 테마, KRDS 미준수)', kind: 'custom' },
 };
 
 export const themeOf = (name: string): ThemeConfig & { name: string } => {

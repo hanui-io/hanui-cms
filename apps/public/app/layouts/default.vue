@@ -26,6 +26,7 @@ import {
 } from '@hanui/vue';
 import { BODY_HEADING_TOP } from '@hanui-cms/api';
 import { toBreadcrumb, toMainMenu, toMobileMenu, toSideNav } from '@hanui-cms/site-config';
+import { SAMPLE_LOGO } from '~/themes';
 
 const site = useSite();
 const route = useRoute();
@@ -68,7 +69,8 @@ const hasInPage = computed(() => inPageItems.value.length > 0);
 
 // ---- 기관 브랜드 (②) — 로고·푸터 링크만 (구조·색은 KRDS)
 const brand = useTheme().brand;
-const logoSrc = computed(() => site.logoSrc ?? brand?.logoSrc);
+// 사이트 설정 로고 → 테마 로고 → 샘플 로고(가상 기관, 설치 후 바꾼다)
+const logoSrc = computed(() => site.logoSrc ?? brand?.logoSrc ?? SAMPLE_LOGO);
 </script>
 
 <template>

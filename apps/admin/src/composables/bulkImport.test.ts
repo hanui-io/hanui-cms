@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { checkRows, classTags, cleanClasses, collectClasses, convertClasses, defaultRemoveClasses, groupRows, joinPath, partitionFiles, rewriteLinks, suggestPrefix, suggestTail, toBulkRow } from './bulkImport';
 
-/** 2000n 모양: 왼쪽 메뉴(.sec_nav h2 + .lnb) 아래에 고객센터 상자, 본문은 .contents */
-const page = (file: string, section: string, items: [string, string][], title: string, contents: string) => `<!doctype html><html><head><title>${title} : 이천시동행누리센터</title></head><body>
+/** 옛 누리집 퍼블리싱 모양(예시): 왼쪽 메뉴(.sec_nav h2 + .lnb) 아래에 고객센터 상자, 본문은 .contents */
+const page = (file: string, section: string, items: [string, string][], title: string, contents: string) => `<!doctype html><html><head><title>${title} : 한울진흥원</title></head><body>
   <header><nav class="gnb"><a href="s101.html">센터소개</a><a href="s201.html">이용안내</a></nav></header>
   <main><div class="sec_nav"><h2>${section}</h2><div class="wrap_lnb"><nav class="lnb"><ul>
     ${items.map(([f, t]) => `<li><a href="${f}">${t}</a></li>`).join('')}
@@ -74,10 +74,10 @@ describe('사이트 가져오기', () => {
 
   it('폴더 구조가 곧 주소 — center/intro.html은 묶음 앞 경로 center, 뒷부분 intro', () => {
     const mk = (path: string) => toBulkRow(path.split('/').pop()!, path, page(path.split('/').pop()!, '센터소개', center, '센터소개', '<p>가</p>'));
-    const rows = [mk('2000n/center/intro.html'), mk('2000n/center/history.html')];
+    const rows = [mk('site/center/intro.html'), mk('site/center/history.html')];
     expect(rows.map((r) => [r.folder, r.tail])).toEqual([['center', 'intro'], ['center', 'history']]);
     expect(suggestPrefix(rows)).toBe('center');
-    expect(suggestPrefix([mk('2000n/center/a.html'), mk('2000n/service/b.html')])).toBe('');
+    expect(suggestPrefix([mk('site/center/a.html'), mk('site/service/b.html')])).toBe('');
     expect(suggestPrefix([mk('a.html')])).toBe('');
   });
 
@@ -127,7 +127,7 @@ describe('사이트 가져오기', () => {
     expect(count).toBe(2);
   });
 
-  it('원본 클래스 → 목록을 구역으로 — 항목 첫 글자는 제목, 나머지 내용은 그 아래로 (2000n lst_info)', () => {
+  it('원본 클래스 → 목록을 구역으로 — 항목 첫 글자는 제목, 나머지 내용은 그 아래로 (옛 퍼블리싱 lst_info)', () => {
     const html = '<ul class="lst_info"><li>\n  안드로이드폰앱이란?\n  <p class="font_basic">설명</p></li><li>설치방법<ul class="lst_sequence"><li>Step 01</li></ul></li><li><p>제목 없는 항목</p></li></ul>';
     const { html: out, count } = convertClasses(html, new Map([['lst_info', 'list-h3']]));
     const body = new DOMParser().parseFromString(out, 'text/html').body;

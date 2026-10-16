@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="48" viewBox="0 0 240 48">
+  <!-- HANUI CMS 샘플 로고 — 가상 기관 "한울진흥원". 실제 기관이 아니며, 설치 후 관리자 > 환경설정 > 사이트 설정에서 기관 로고로 바꾼다 -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M6 34a18 18 0 0 1 36 0" stroke="#256ef4" stroke-width="5"/>
+    <path d="M14 34a10 10 0 0 1 20 0" stroke="#0b9e88" stroke-width="5"/>
+    <path d="M4 40h40" stroke="#1d2737" stroke-width="3"/>
+  </g>
+  <text x="54" y="28" font-family="'Pretendard GOV','Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif" font-size="22" font-weight="700" fill="#1d2737" letter-spacing="-0.5">한울진흥원</text>
+  <text x="55" y="42" font-family="'Pretendard GOV','Pretendard','Apple SD Gothic Neo','Malgun Gothic',sans-serif" font-size="9.5" font-weight="500" fill="#58616a" letter-spacing="1.2">HANUL INSTITUTE · SAMPLE</text>
+</svg>

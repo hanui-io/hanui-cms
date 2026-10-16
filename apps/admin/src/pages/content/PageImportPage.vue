@@ -275,7 +275,7 @@ const publishAll = async () => {
   publishedRef.value?.focus();
 };
 
-const TERMINAL_EXAMPLE = 'pnpm cms:upload ~/github/2000n-site';
+const TERMINAL_EXAMPLE = 'pnpm cms:upload ~/퍼블리싱/site';
 </script>
 
 <template>

@@ -22,7 +22,7 @@ const CSS_JS_EXT = /\.(css|scss|js)$/i;
 
 export interface PickedEntry {
   file: File;
-  /** 폴더째 골랐으면 상대 경로 (예: 2000n-main/images/s1/a.png) */
+  /** 폴더째 골랐으면 상대 경로 (예: site/images/s1/a.png) */
   path: string;
 }
 
@@ -117,7 +117,7 @@ export interface BulkRow {
   fileOrder: number | null;
   /** 하위 폴더 이름 앞 번호 (01-center → 1) — 묶음 순서 */
   folderOrder: number | null;
-  /** 고른 폴더 안의 하위 폴더 (예: 2000n-main/center/intro.html → center). 폴더 구조가 곧 주소 앞부분 */
+  /** 고른 폴더 안의 하위 폴더 (예: site/center/intro.html → center). 폴더 구조가 곧 주소 앞부분 */
   folder: string;
   parsed: ParsedHtmlFile;
   section: string;

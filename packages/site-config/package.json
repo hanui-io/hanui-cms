@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./site.css": "./src/site.css"
+    "./site.css": "./src/site.css",
+    "./sample-logo.svg": "./assets/sample-logo.svg"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",

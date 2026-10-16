@@ -8,5 +8,6 @@ export const useTheme = () => themeOf(String(useRuntimeConfig().public.theme || 
 
 export const useThemeLayout = () => {
   const theme = useTheme();
-  return theme.kind === 'custom' ? (`theme-${theme.name}` as 'theme-2000n-custom') : ('default' as const);
+  // ③ 레이아웃(layouts/theme-<이름>.vue)은 납품 저장소에만 있어 이름을 미리 알 수 없다
+  return theme.kind === 'custom' ? (`theme-${theme.name}` as 'default') : ('default' as const);
 };

@@ -13,6 +13,8 @@ import { adminMenu, filterMenu, type AdminMenuItem } from '../composables/adminM
 import { useFlash } from '../composables/useFlash';
 import SessionTimeoutDialog from '../components/SessionTimeoutDialog.vue';
 import { PRODUCT_VERSION, PUBLIC_SITE, adminHref, routerPathOf } from '../config';
+// 사이트 설정에 로고가 없으면 샘플 로고(가상 기관 한울진흥원) — KRDS 로고(정부 상징)는 기본으로 쓰지 않는다
+import sampleLogo from '@hanui-cms/site-config/sample-logo.svg?url';
 
 const site = useSite();
 const route = useRoute();
@@ -84,7 +86,7 @@ const closeFlash = () => {
     <Header
       :logo-href="adminHref('/')"
       :logo-text="`${site.name} 관리자`"
-      :logo-src="site.logoSrc"
+      :logo-src="site.logoSrc ?? sampleLogo"
       :scroll-behavior="false"
       @click="onNavClick"
     >
