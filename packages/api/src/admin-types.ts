@@ -23,6 +23,8 @@ export interface AdminUser {
   passwordChangeRecommended?: boolean;
   /** 직전 접속 (계약 1.1.0) */
   previousLogin?: { at: string; ip?: string };
+  /** 아무 요청이 없을 때 로그인이 유지되는 시간(초) — 만료 전 안내·연장 (계약 1.2.0) */
+  sessionTimeoutSeconds?: number;
 }
 
 export interface LoginRequest {

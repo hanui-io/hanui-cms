@@ -10,11 +10,11 @@ public final class AccountDtos {
 
     /**
      * 현재 사용자 (계약 AdminUser) — mustChangePassword(임시 비밀번호·주기 강제)·passwordChangeRecommended(주기 안내)는 true일 때만,
-     * previousLogin은 직전 접속이 있을 때만.
+     * previousLogin은 직전 접속이 있을 때만. sessionTimeoutSeconds는 아무 요청이 없을 때 로그인이 유지되는 시간(화면의 만료 전 안내·연장, 계약 1.2.0).
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     public record AdminUser(long id, String username, String name, String role, Boolean mustChangePassword,
-                            Boolean passwordChangeRecommended, PreviousLogin previousLogin) {}
+                            Boolean passwordChangeRecommended, PreviousLogin previousLogin, Long sessionTimeoutSeconds) {}
 
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     public record PreviousLogin(OffsetDateTime at, String ip) {}

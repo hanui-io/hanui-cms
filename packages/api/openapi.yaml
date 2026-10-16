@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: HANUI CMS API
-  version: 1.1.1
+  version: 1.2.0
   description: |
     공개 홈페이지(Nuxt)와 관리자(Vite)가 쓰는 API 계약. 백엔드(전자정부 표준프레임워크 v5)는 이 계약을 구현한다.
     TypeScript 타입(`src/types.ts`, `src/admin-types.ts`)과 같은 내용이며, `src/contract.test.ts`가 mock 서버 응답을 이 문서로 검사한다.
@@ -1309,6 +1309,10 @@ components:
           properties:
             at: { type: string, format: date-time }
             ip: { type: string }
+        sessionTimeoutSeconds:
+          type: integer
+          minimum: 1
+          description: '아무 요청이 없을 때 로그인이 유지되는 시간(초). 화면은 만료 2분 전에 알리고 연장(아무 요청, 예: GET /auth/me)할 수 있게 한다 — KWCAG 2.2.1 응답시간 조절 (1.2.0)'
     LoginResponse:
       type: object
       required: [user]

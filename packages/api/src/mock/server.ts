@@ -155,12 +155,15 @@ const loginTries = new Map<string, { count: number; lockedUntil: number; lastAt:
 const DUMMY_USER = makeUser(0, '__dummy__', randomUUID(), '', 'editor');
 const LOCK_MINUTES = 10;
 
+/** 로그인 유지 시간(초) — 실제 백엔드 기본 30분과 같게. 만료 전 안내 화면을 빨리 보려면 MOCK_SESSION_TIMEOUT_SECONDS(예: 130) */
+const SESSION_TIMEOUT_SECONDS = Number(process.env.MOCK_SESSION_TIMEOUT_SECONDS) || 1800;
 const toSessionUser = (u: MockUser): AdminUser => ({
   id: u.id,
   username: u.username,
   name: u.name,
   role: u.role,
   ...(u.mustChangePassword ? { mustChangePassword: true } : {}),
+  sessionTimeoutSeconds: SESSION_TIMEOUT_SECONDS,
 });
 const toAccount = (u: MockUser): AdminAccount => ({
   id: u.id,

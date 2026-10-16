@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { createAdminApi } from '@hanui-cms/api';
 import type { AdminRole, AdminUser, LoginResponse } from '@hanui-cms/api';
 import { API_BASE } from '../config';
+import { useSessionTimer } from './useSessionTimer';
 
 /**
  * 관리자 로그인 상태.
@@ -29,8 +30,13 @@ const session = ref<Session | null>(readSession());
 /** 세션 만료 등으로 로그아웃된 이유 — 로그인 화면에 안내한다 */
 const logoutReason = ref<string | null>(null);
 
+const timer = useSessionTimer();
+
 const persist = (value: Session | null) => {
   session.value = value;
+  // 로그인 만료 시계 — 로그인하면 처음부터, 로그아웃하면 멈춤
+  if (value) timer.touch(value.user.sessionTimeoutSeconds);
+  else timer.stop();
   try {
     if (value) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value));
     else sessionStorage.removeItem(STORAGE_KEY);
@@ -41,6 +47,10 @@ const persist = (value: Session | null) => {
 
 export const adminApi = createAdminApi(API_BASE, {
   getToken: () => session.value?.token ?? null,
+  // 서버가 응답할 때마다 세션 유지 시간이 다시 시작된다 — 만료 안내 시계도 맞춘다
+  onActivity: () => {
+    if (session.value) timer.touch(session.value.user.sessionTimeoutSeconds);
+  },
   // 세션 만료·계정 사용 중지·비밀번호 변경 등 — 서버가 알려 준 이유를 로그인 화면에 보인다
   onUnauthorized: (message) => {
     if (session.value) {

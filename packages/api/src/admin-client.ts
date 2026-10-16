@@ -63,6 +63,8 @@ export const createAdminApi = (
   options: {
     getToken?: () => string | null;
     onUnauthorized?: (message: string) => void;
+    /** 서버가 응답했을 때(401 제외) — 세션 유지 시간이 다시 시작된다. 화면의 로그인 만료 안내 시계를 맞춘다 */
+    onActivity?: () => void;
     /** 403 — 역할 변경·임시 비밀번호 상태 등. code로 구분 */
     onForbidden?: (code?: string) => void;
     /** CSRF 토큰 읽기 (기본: 브라우저 쿠키 XSRF-TOKEN) */
@@ -110,6 +112,7 @@ export const createAdminApi = (
       // mock: 로그인 때 파일 열람용 쿠키를 받는다. 실제 백엔드는 세션 쿠키로 인증한다(G04)
       credentials: 'include',
     });
+    if (res.status !== 401) options.onActivity?.();
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as Partial<ValidationErrorBody>;
       const message = data.message ?? `요청 실패 (${res.status})`;

@@ -16,6 +16,20 @@ if (!PASSWORD) {
   process.exit(1);
 }
 
+/**
+ * 확인한 오탐 — 수동 점검으로 문제가 아님을 확인한 것만, 근거와 함께. 위반 수에서 빼되 보고서에는 따로 남긴다.
+ * (규칙 id + 대상 선택자 일부)
+ */
+const KNOWN_FALSE_POSITIVES = [
+  {
+    rule: 'scrollable-region-focusable',
+    target: '.cm-scroller',
+    reason:
+      'HTML 소스 편집기(CodeMirror)의 스크롤 영역. 안의 편집 칸(.cm-content, contenteditable·role=textbox·aria-labelledby)이 Tab으로 초점을 받고 방향키로 스크롤된다(2026-10-16 키보드 확인). axe가 contenteditable을 초점 가능 요소로 세지 않아 생기는 오탐.',
+  },
+];
+const isKnown = (rule, target) => KNOWN_FALSE_POSITIVES.find((k) => k.rule === rule && target.includes(k.target));
+
 const api = async (path) => (await fetch(`${BASE}${path}`)).json();
 
 /** 점검 대상 — 실제 데이터에서 글·페이지 번호를 찾는다 */
@@ -64,6 +78,44 @@ const adminTargets = (postId, pageId, userId) => [
   ['없는 관리자 화면', '/admin/no-such'],
 ];
 
+/** 브라우저 안에서 실행 — 선택자마다 글자색·배경색 대비(WCAG 상대 휘도). 큰 글자(24px, 굵게 18.66px 이상)는 3:1, 그 밖 4.5:1 */
+function measureContrast(selectors) {
+  const parse = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+  const lum = ([r, g, b]) => {
+    const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const bgOf = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      const [r, g, b, a = 1] = parse(getComputedStyle(e).backgroundColor);
+      if (a > 0) return [r, g, b];
+    }
+    return [255, 255, 255];
+  };
+  return selectors.map((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return { target: sel, ratio: null };
+    const cs = getComputedStyle(el);
+    const [r, g, b] = parse(cs.color);
+    const L1 = lum([r, g, b]);
+    const L2 = lum(bgOf(el));
+    const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    const size = parseFloat(cs.fontSize);
+    const large = size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700);
+    const need = large ? 3 : 4.5;
+    return { target: sel, ratio: Math.round(ratio * 100) / 100, need, pass: ratio >= need };
+  });
+}
+
+/** 자동으로 판단하지 못한 항목 — 위치와 이유(수동 확인용) */
+const incompleteOf = (result) =>
+  result.incomplete.map((v) => ({
+    id: v.id,
+    help: v.help,
+    count: v.nodes.length,
+    nodes: v.nodes.slice(0, 10).map((n) => ({ target: n.target.join(' '), reason: [...n.any, ...n.all, ...n.none].map((c) => c.message).filter(Boolean).join(' / ').slice(0, 200) })),
+  }));
+
 const settle = async (page) => {
   await page.waitForLoadState('networkidle').catch(() => {});
   await page.waitForTimeout(300);
@@ -74,6 +126,9 @@ const check = async (page, area, name, path, viewport) => {
   await page.goto(`${BASE}${path}`);
   await settle(page);
   const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  // axe가 배경을 정하지 못한 대비 항목(겹침·배경 그림)은 글자색과 실제 배경색(위로 올라가며 처음 칠해진 색)으로 직접 계산한다
+  const contrastTargets = result.incomplete.filter((v) => v.id === 'color-contrast').flatMap((v) => v.nodes.map((n) => n.target.join(' ')));
+  const contrast = contrastTargets.length ? await page.evaluate(measureContrast, contrastTargets) : [];
   // 320px에서 가로 스크롤이 생기면 확대·좁은 화면 재배치(KWCAG 재배치) 위반 후보
   const overflow = viewport === 'mobile' ? await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) : 0;
   return {
@@ -89,7 +144,8 @@ const check = async (page, area, name, path, viewport) => {
       tags: v.tags.filter((t) => t.startsWith('wcag')),
       nodes: v.nodes.map((n) => ({ target: n.target.join(' '), summary: n.failureSummary?.split('\n').slice(0, 3).join(' / ') })),
     })),
-    incomplete: result.incomplete.map((v) => ({ id: v.id, help: v.help, count: v.nodes.length })),
+    incomplete: incompleteOf(result),
+    contrast,
     overflow,
   };
 };
@@ -124,9 +180,24 @@ for (const tab of ['HTML 소스', '텍스트 수정']) {
   await page.getByRole('tab', { name: tab, exact: true }).click();
   await settle(page);
   const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  results.push({ area: '관리자', name: `글 수정 — ${tab}`, path: `/admin/posts/${postId}/edit`, viewport: 'pc', violations: r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, tags: v.tags.filter((t) => t.startsWith('wcag')), nodes: v.nodes.map((n) => ({ target: n.target.join(' '), summary: n.failureSummary?.split('\n').slice(0, 3).join(' / ') })) })), incomplete: r.incomplete.map((v) => ({ id: v.id, help: v.help, count: v.nodes.length })), overflow: 0 });
+  results.push({ area: '관리자', name: `글 수정 — ${tab}`, path: `/admin/posts/${postId}/edit`, viewport: 'pc', violations: r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, tags: v.tags.filter((t) => t.startsWith('wcag')), nodes: v.nodes.map((n) => ({ target: n.target.join(' '), summary: n.failureSummary?.split('\n').slice(0, 3).join(' / ') })) })), incomplete: incompleteOf(r), overflow: 0 });
 }
 await browser.close();
+
+// 확인한 오탐은 위반에서 빼서 따로 모은다
+const knownHits = [];
+for (const r of results) {
+  r.violations = r.violations
+    .map((v) => {
+      const kept = v.nodes.filter((n) => {
+        const k = isKnown(v.id, n.target);
+        if (k) knownHits.push({ screen: `${r.area} ${r.name}(${r.viewport})`, rule: v.id, target: n.target, reason: k.reason });
+        return !k;
+      });
+      return { ...v, nodes: kept };
+    })
+    .filter((v) => v.nodes.length);
+}
 
 // ---- 보고서
 const stamp = new Date().toISOString().slice(0, 10);
@@ -150,9 +221,22 @@ const lines = [
   '## 위반 규칙',
   '',
   ...(byRule.size ? [...byRule].flatMap(([id, e]) => [`### ${id} (${e.impact}) — ${e.help}`, '', `기준: ${e.tags.join(', ')}`, '', ...e.screens.map((s) => `- ${s}`), '']) : ['없음', '']),
+  '## 확인한 오탐 (위반 수에서 뺌)',
+  '',
+  ...(knownHits.length ? knownHits.map((h) => `- ${h.screen} — ${h.rule} \`${h.target}\`: ${h.reason}`) : ['없음']),
+  '',
   '## 320px 가로 넘침',
   '',
   ...(overflowed.length ? overflowed.map((r) => `- ${r.area} ${r.name}: ${r.overflow}px`) : ['없음']),
+  '',
+  '## 대비 직접 계산 (axe가 배경을 정하지 못한 글자)',
+  '',
+  (() => {
+    const all = results.flatMap((r) => (r.contrast ?? []).map((c) => ({ ...c, screen: `${r.area} ${r.name}(${r.viewport})` })));
+    const fail = all.filter((c) => c.ratio !== null && !c.pass);
+    const low = all.reduce((m, c) => (c.ratio !== null && c.ratio < m ? c.ratio : m), Infinity);
+    return `- ${all.length}곳 계산, 기준 미달 ${fail.length}곳, 가장 낮은 대비 ${low === Infinity ? '-' : low + ':1'}` + (fail.length ? '\n' + fail.map((c) => `  - ${c.screen} \`${c.target}\` ${c.ratio}:1 (기준 ${c.need}:1)`).join('\n') : '');
+  })(),
   '',
   '## 자동으로 판단하지 못한 항목(수동 확인 필요)',
   '',

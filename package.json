@@ -20,6 +20,7 @@
     "backend:test": "cd apps/backend && ./mvnw -q test",
     "contract:backend": "CONTRACT_BACKEND_URL=${CONTRACT_BACKEND_URL:-http://localhost:4020} pnpm --filter @hanui-cms/api exec vitest run src/backend-contract.test.ts",
     "a11y": "node a11y/scan.mjs",
+    "a11y:keyboard": "node a11y/keyboard.mjs",
     "perf:seed": "node perf/seed.mjs",
     "perf:load": "k6 run perf/load.js",
     "contract:parity": "CONTRACT_BACKEND_URL=${CONTRACT_BACKEND_URL:-http://localhost:4020} pnpm --filter @hanui-cms/api exec vitest run src/backend-parity.test.ts",

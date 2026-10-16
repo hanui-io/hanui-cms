@@ -19,7 +19,7 @@
     "@hanui-cms/api": "workspace:*"
   },
   "devDependencies": {
-    "@hanui/vue": "^0.3.0",
+    "@hanui/vue": "^0.3.1",
     "@vitejs/plugin-vue": "^6.0.0",
     "@vue/test-utils": "^2.4.6",
     "jsdom": "^25.0.0",

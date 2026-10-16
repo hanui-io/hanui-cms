@@ -11,6 +11,7 @@ import { useSite } from '../composables/useSite';
 import { ROLE_LABEL, useAuth } from '../composables/useAuth';
 import { adminMenu, filterMenu, type AdminMenuItem } from '../composables/adminMenu';
 import { useFlash } from '../composables/useFlash';
+import SessionTimeoutDialog from '../components/SessionTimeoutDialog.vue';
 import { PRODUCT_VERSION, PUBLIC_SITE, adminHref, routerPathOf } from '../config';
 
 const site = useSite();
@@ -127,5 +128,7 @@ const closeFlash = () => {
         <RouterView />
       </main>
     </div>
+    <!-- 로그인 만료 2분 전 안내·연장 (KWCAG 2.2.1) -->
+    <SessionTimeoutDialog />
   </div>
 </template>

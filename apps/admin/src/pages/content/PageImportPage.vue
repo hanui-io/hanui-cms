@@ -290,7 +290,7 @@ const TERMINAL_EXAMPLE = 'pnpm cms:upload ~/github/2000n-site';
     <div class="admin-import-terminal">
       <p><strong>터미널로도 올릴 수 있습니다</strong> (같은 규칙 · 개발자·퍼블리셔용, CMS 저장소 폴더에서):</p>
       <!-- 긴 명령은 가로로 스크롤된다 — 키보드로도 스크롤할 수 있게 -->
-      <pre tabindex="0" aria-label="터미널 명령 예"><code>{{ TERMINAL_EXAMPLE }}</code></pre>
+      <pre tabindex="0" role="region" aria-label="터미널 명령 예"><code>{{ TERMINAL_EXAMPLE }}</code></pre>
       <p class="admin-import-hint">
         관리자 아이디·비밀번호를 물어봅니다. <code>--publish</code> 검사 통과 페이지 게시 · <code>--no-menu</code> 메뉴 연결 안 함 ·
         <code>--dry-run</code> 올리지 않고 무엇을 할지만 보기 · <code>--help</code> 모든 옵션.

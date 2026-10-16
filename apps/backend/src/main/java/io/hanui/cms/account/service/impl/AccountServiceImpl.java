@@ -83,6 +83,9 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
     /** IP별 최근 시도 시각 — 크기·시간 제한(보안 검토 M3) */
     private final Cache<String, Deque<Instant>> ipAttempts = Caffeine.newBuilder()
         .maximumSize(100_000).expireAfterAccess(Duration.ofMinutes(LOCK_MINUTES)).build();
+    /** 아무 요청이 없을 때 로그인이 유지되는 시간(초) — 화면이 만료 전에 알리고 연장하게 한다(KWCAG 2.2.1 응답시간 조절) */
+    private final long sessionTimeoutSeconds;
+
     /** 인증 전 BCrypt 동시 계산 상한 — CPU 고갈 방지 (보안 검토 H1) */
     private final Semaphore hashing = new Semaphore(Math.max(2, Runtime.getRuntime().availableProcessors() * 2));
 
@@ -92,8 +95,10 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
                               @Value("${server.servlet.session.cookie.secure:true}") boolean cookieSecure,
                               @Value("${hanui.dormant-days:90}") int dormantDays,
                               SiteService siteService, AuditService auditService, PlatformTransactionManager transactionManager,
-                              @Value("${hanui.login.ip-max-attempts:60}") int ipMaxAttempts) {
+                              @Value("${hanui.login.ip-max-attempts:60}") int ipMaxAttempts,
+                              @Value("${server.servlet.session.timeout:30m}") java.time.Duration sessionTimeout) {
         this.ipMaxAttempts = ipMaxAttempts;
+        this.sessionTimeoutSeconds = sessionTimeout.toSeconds();
         this.accountDAO = accountDAO;
         this.passwordEncoder = passwordEncoder;
         this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
@@ -220,7 +225,8 @@ public class AccountServiceImpl extends EgovAbstractServiceImpl implements Accou
         return new AccountDtos.AdminUser(u.getId(), u.getUsername(), u.getName(), u.getRole(),
             mustChange ? Boolean.TRUE : null,
             expired && !mustChange ? Boolean.TRUE : null,
-            u.getPrevLoginAt() == null ? null : new AccountDtos.PreviousLogin(u.getPrevLoginAt(), blank(u.getPrevLoginIp()) ? null : u.getPrevLoginIp()));
+            u.getPrevLoginAt() == null ? null : new AccountDtos.PreviousLogin(u.getPrevLoginAt(), blank(u.getPrevLoginIp()) ? null : u.getPrevLoginIp()),
+            sessionTimeoutSeconds);
     }
 
     @Override
