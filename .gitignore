@@ -24,3 +24,6 @@ backups/
 
 # 접근성 점검 보고서(실행 결과)
 a11y/reports/
+
+# 배포판 묶음(release/build.sh 결과)
+dist/

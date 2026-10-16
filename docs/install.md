@@ -27,21 +27,76 @@
 - **설치 프로그램**
   - Docker Engine 24 이상
   - Docker Compose v2 (`docker compose` 명령)
-- **처음 설치할 때만 필요**
-  - 인터넷 연결: 기본 이미지와 라이브러리를 내려받습니다.
-  - 인터넷이 막힌 망에 설치할 때는 7장을 봅니다.
-- **소스 묶음**
-  - 이 저장소(hanui-cms) 하나. 화면 컴포넌트 `@hanui/vue` 등 라이브러리는 빌드할 때 잠금 파일(`pnpm-lock.yaml`)에 적힌 버전 그대로 내려받습니다.
+  - `openssl` (설치 스크립트가 비밀값을 만들 때 씀. 대부분의 Linux에 기본으로 있음)
+- **설치 파일** — 둘 중 하나
+  - **배포판 묶음 (권장):** `hanui-cms-<버전>-linux-<아키텍처>.tar.gz`. 빌드한 프로그램 이미지가 들어 있어 **인터넷 없이** 설치합니다(기관 폐쇄망 가능). 서버에 맞는 아키텍처(대부분 `amd64`)를 받습니다.
+  - **소스 저장소:** 이 저장소(hanui-cms). 서버에서 빌드하므로 인터넷이 필요합니다. 라이브러리는 잠금 파일(`pnpm-lock.yaml`)에 적힌 버전 그대로 내려받습니다.
+
+이 설명서의 명령에 나오는 `deploy/`는 소스 저장소의 폴더입니다. **배포판 묶음에서는 압축을 푼 폴더**(`./install.sh`, `./backup.sh`, `docker-compose.yml`, `.env`)로 바꿔 읽습니다.
 
 ## 3. 설치
 
-### 3-1. 설정 값 채우기
+### 3-1. 배포판 묶음으로 설치 (권장)
 
 ```bash
-cp deploy/.env.example deploy/.env
+sha256sum -c hanui-cms-1.0.0-linux-amd64.tar.gz.sha256   # 내려받은 파일이 온전한지 확인 (macOS: shasum -a 256 -c)
+tar -xzf hanui-cms-1.0.0-linux-amd64.tar.gz
+cd hanui-cms-1.0.0-linux-amd64
+./install.sh
 ```
 
-`deploy/.env`를 열어 아래 값을 채웁니다. 이 파일에는 비밀값이 들어가므로 저장소에 올리지 않습니다(`.gitignore`에 들어 있음).
+설치 스크립트는 다음 값만 묻습니다. 나머지 비밀값(DB 비밀번호, 본문 규칙 도우미 토큰)은 무작위로 만듭니다.
+
+| 질문 | 예 |
+| --- | --- |
+| 공개 주소 | `https://www.example.go.kr` (HTTPS 주소면 로그인 쿠키에 Secure를 붙임) |
+| 밖에 여는 HTTP 포트 | `80` |
+| 예시 구성을 넣을지 | 시험·시연은 `y`, 운영은 `N` (아래 3-4의 `HANUI_SAMPLE_CONTENT`) |
+| 첫 관리자 비밀번호 | 비워 두면 임시 비밀번호를 만들어 설치 끝에 알려 줌 |
+
+스크립트는 다음 순서로 진행합니다.
+
+1. 설정 파일 `.env`를 만듭니다(본인만 읽기).
+2. 묶음의 이미지를 불러옵니다.
+3. 서비스를 켜고, 모두 켜질 때까지 기다립니다.
+4. 공개 주소, 관리자 주소, 임시 비밀번호(비워 둔 경우)를 알려 줍니다.
+
+### 3-2. 소스에서 설치
+
+```bash
+git clone <저장소 주소> hanui-cms && cd hanui-cms
+./deploy/install.sh        # 묻는 값은 3-1과 같고, 이미지를 서버에서 빌드한다(처음 몇 분)
+```
+
+설정 파일을 직접 쓰려면 `cp deploy/.env.example deploy/.env`로 견본을 복사해 값을 채운 뒤 아래를 실행합니다. 비밀값은 `openssl rand -base64 32`처럼 길고 무작위로 만듭니다.
+
+```bash
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+```
+
+서비스는 아래 순서로 켜집니다. `ps`에서 모든 서비스가 `healthy`(proxy는 `running`)가 되면 켜진 것입니다.
+
+1. DB
+2. 본문 규칙 도우미
+3. 백엔드: 켜질 때 DB 표를 자동으로 만들거나 고칩니다(Flyway).
+4. 공개 사이트
+5. proxy
+
+### 3-3. 설치 확인
+
+아래 다섯 가지가 모두 맞으면 정상 설치입니다(`dc` = `docker compose -f deploy/docker-compose.yml --env-file deploy/.env`).
+
+| 확인 | 방법 | 정상 |
+| --- | --- | --- |
+| 서비스 상태 | `dc ps` | `db`·`rules`·`backend`·`public`은 `healthy`, `proxy`는 `running` |
+| 백엔드 상태 | `dc exec backend curl -s localhost:4020/actuator/health` | `{"status":"UP"}` (본문 규칙 도우미가 꺼져 있으면 `DEGRADED`) |
+| 공개 사이트 | 브라우저로 `HANUI_SITE_URL` 열기 | 홈 화면이 열림 |
+| 관리자 화면 | 브라우저로 `HANUI_SITE_URL/admin/` 열기 | 로그인 화면이 열림 |
+| 관리 기능 차단 | `curl -s -o /dev/null -w "%{http_code}" HANUI_SITE_URL/actuator/health` | `404` (밖에서는 상태 확인 주소가 열리지 않음) |
+
+### 3-4. 설정 값 (나중에 바꾸기)
+
+설정은 `.env` 파일에 있습니다. 바꾼 뒤 `docker compose -f <폴더>/docker-compose.yml --env-file <폴더>/.env up -d`를 실행하면 반영됩니다. 이 파일에는 비밀값이 들어 있으므로 다른 사람이 읽지 못하게 두고 저장소에 올리지 않습니다.
 
 | 이름 | 설명 |
 | --- | --- |
@@ -58,40 +113,6 @@ cp deploy/.env.example deploy/.env
 | `HANUI_LOGIN_IP_MAX_ATTEMPTS` | IP 하나에서 10분 동안 허용하는 로그인 시도 수. 기본 `60`. |
 | `HANUI_DORMANT_DAYS` | 이 날 수 동안 접속하지 않은 계정은 사용 중지. 기본 `90`, `0`이면 끕니다. |
 
-비밀값은 길고 무작위로 만듭니다.
-
-```bash
-openssl rand -base64 32
-```
-
-### 3-2. 빌드하고 실행
-
-```bash
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
-```
-
-처음 빌드는 몇 분 걸립니다. 서비스는 아래 순서로 켜집니다.
-
-1. DB
-2. 본문 규칙 도우미
-3. 백엔드: 켜질 때 DB 표를 자동으로 만들거나 고칩니다(Flyway).
-4. 공개 사이트
-5. proxy
-
-`ps`에서 모든 서비스가 `healthy`(proxy는 `running`)가 되면 설치가 끝난 것입니다.
-
-### 3-3. 설치 확인
-
-아래 다섯 가지가 모두 맞으면 정상 설치입니다(`dc` = `docker compose -f deploy/docker-compose.yml --env-file deploy/.env`).
-
-| 확인 | 방법 | 정상 |
-| --- | --- | --- |
-| 서비스 상태 | `dc ps` | `db`·`rules`·`backend`·`public`은 `healthy`, `proxy`는 `running` |
-| 백엔드 상태 | `dc exec backend curl -s localhost:4020/actuator/health` | `{"status":"UP"}` (본문 규칙 도우미가 꺼져 있으면 `DEGRADED`) |
-| 공개 사이트 | 브라우저로 `HANUI_SITE_URL` 열기 | 홈 화면이 열림 |
-| 관리자 화면 | 브라우저로 `HANUI_SITE_URL/admin/` 열기 | 로그인 화면이 열림 |
-| 관리 기능 차단 | `curl -s -o /dev/null -w "%{http_code}" HANUI_SITE_URL/actuator/health` | `404` (밖에서는 상태 확인 주소가 열리지 않음) |
 
 ## 4. 첫 로그인
 
@@ -164,20 +185,19 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 
 ## 7. 인터넷이 막힌 망에 설치하기
 
-1. 인터넷이 되는 PC에서 3-2의 빌드까지 마칩니다.
-2. 이미지를 파일로 저장합니다.
+**배포판 묶음**(3-1)은 이미지가 들어 있어 그대로 옮겨 설치하면 됩니다. 인터넷이 필요 없습니다.
+
+소스로 직접 빌드한 이미지를 옮길 때만 아래처럼 합니다.
+
+1. 인터넷이 되는 PC에서 3-2의 빌드까지 마칩니다. 또는 `./release/build.sh linux/amd64`로 배포판 묶음을 직접 만듭니다(대상 서버의 아키텍처로).
+2. 이미지를 파일로 저장해 대상 서버로 옮긴 뒤 불러옵니다.
 
    ```bash
-   docker save hanui-cms-backend hanui-cms-rules hanui-cms-public hanui-cms-proxy postgres:16-alpine | gzip > hanui-cms-images.tar.gz
+   docker save hanui-cms-backend:1.0.0 hanui-cms-rules:1.0.0 hanui-cms-public:1.0.0 hanui-cms-proxy:1.0.0 postgres:16-alpine | gzip > hanui-cms-images.tar.gz
+   gunzip -c hanui-cms-images.tar.gz | docker load      # 대상 서버에서
    ```
 
-3. 대상 서버로 파일을 옮겨 불러옵니다.
-
-   ```bash
-   gunzip -c hanui-cms-images.tar.gz | docker load
-   ```
-
-4. 대상 서버에서는 빌드 없이 실행합니다.
+3. 대상 서버에서는 빌드 없이 실행합니다(`.env`의 `HANUI_VERSION`이 불러온 이미지의 버전과 같아야 함).
 
    ```bash
    docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --no-build
@@ -191,7 +211,7 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
 | 로그 보기 | `dc logs -f backend` (서비스 이름: `proxy`, `public`, `backend`, `rules`, `db`) |
 | 백엔드 파일 로그 | `dc exec backend ls /data/logs` (변경 기록은 관리자 화면 → 변경 기록) |
 | 멈추기 / 켜기 | `dc stop` / `dc up -d` |
-| 새 버전으로 바꾸기 | 소스를 받고 `./deploy/backup.sh` → `dc up -d --build`. DB 변경은 백엔드가 켜질 때 자동으로 적용됩니다. 문제가 생기면 이전 버전 소스로 되돌린 뒤 업그레이드 전 백업으로 복구합니다. |
+| 새 버전으로 바꾸기 | **배포판 묶음:** 새 묶음을 풀고, 이전 폴더의 `.env`를 새 폴더로 복사한 뒤 `./install.sh`(먼저 백업할지 묻고, 이미지를 바꾸고, 다시 켬). **소스:** 소스를 받고 `./deploy/install.sh`. 데이터는 Docker 볼륨에 있어 폴더를 바꿔도 그대로입니다. DB 변경은 백엔드가 켜질 때 자동으로 적용됩니다. 문제가 생기면 이전 버전 묶음으로 다시 `./install.sh`를 실행한 뒤 업그레이드 전 백업으로 복구합니다(6장). |
 | DB 비밀번호 바꾸기 | `.env`만 바꾸면 적용되지 않습니다(처음 켤 때 DB에 저장됨). `dc exec db psql -U hanui -d hanui_cms -c "ALTER USER hanui PASSWORD '새 비밀번호'"` 실행 뒤 `.env`를 바꾸고 `dc up -d`. |
 | 모두 지우기 (데이터 포함) | `dc down -v`. **되돌릴 수 없으므로** 먼저 백업합니다. |
 
@@ -225,7 +245,7 @@ HANUI CMS를 서버에서 완전히 지우는 절차입니다. **데이터(DB·�
 2. 빌드한 이미지를 지웁니다.
 
    ```bash
-   docker image rm hanui-cms-backend hanui-cms-rules hanui-cms-public hanui-cms-proxy
+   docker image rm $(docker image ls "hanui-cms-*" -q)
    docker image rm postgres:16-alpine     # 다른 곳에서 쓰지 않을 때만
    ```
 

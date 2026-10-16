@@ -1,4 +1,5 @@
 # HANUI CMS 설치 묶음 — 설치 방법: docs/install.md
+# 소스에서 설치: ./deploy/install.sh (빌드함). 배포판 묶음에는 build 줄을 뺀 같은 파일이 들어간다(release/build.sh)
 #   cp deploy/.env.example deploy/.env  (값 채우기)
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 name: hanui-cms
@@ -21,6 +22,7 @@ services:
       retries: 10
 
   rules:
+    image: hanui-cms-rules:${HANUI_VERSION:-latest}
     build: { context: .., dockerfile: deploy/Dockerfile.rules }
     restart: unless-stopped
     environment:
@@ -28,6 +30,7 @@ services:
     networks: [internal]
 
   backend:
+    image: hanui-cms-backend:${HANUI_VERSION:-latest}
     build: { context: .., dockerfile: deploy/Dockerfile.backend }
     restart: unless-stopped
     depends_on:
@@ -52,6 +55,7 @@ services:
     networks: [web, internal]
 
   public:
+    image: hanui-cms-public:${HANUI_VERSION:-latest}
     build: { context: .., dockerfile: deploy/Dockerfile.web, target: public }
     restart: unless-stopped
     depends_on:
@@ -64,6 +68,7 @@ services:
     networks: [web]
 
   proxy:
+    image: hanui-cms-proxy:${HANUI_VERSION:-latest}
     build: { context: .., dockerfile: deploy/Dockerfile.web, target: proxy }
     restart: unless-stopped
     depends_on:

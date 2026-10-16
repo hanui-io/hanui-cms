@@ -18,7 +18,7 @@ read -r -p "지금 DB와 파일을 백업 내용으로 바꿉니다. 계속할�
 [ "$answer" = "yes" ] || { echo "취소했습니다."; exit 1; }
 
 step="시작 전"
-trap 'echo "[restore] 실패: $step 단계. 원인을 고친 뒤 다시 복구하세요. 서비스는 멈춰 있습니다(켜기: docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d)." >&2' ERR
+trap 'echo "[restore] 실패: $step 단계. 원인을 고친 뒤 다시 복구하세요. 서비스는 멈춰 있습니다(켜기: docker compose -f $here/docker-compose.yml --env-file $here/.env up -d)." >&2' ERR
 
 step="서비스 멈춤"
 echo "[restore] 백엔드·공개 사이트 멈춤"
