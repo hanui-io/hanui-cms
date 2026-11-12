@@ -77,3 +77,17 @@
     padding-bottom: var(--krds-mobile-gap-layout-contents-footer);
   }
 }
+
+/*
+ * KRDS 원본 보완 — 푸터가 본문보다 좌우로 24px 넓게 나오는 것 (2026-11-12)
+ * vendor scss/component/_footer.scss: `> .inner`에 size-large-more(1024px 이상)로 `padding: … 0 …`을 주고,
+ * size-large-to-xlarge(1024~1279px)에서만 좌우 여백을 되살린다. 그래서 1280px 이상에서만 푸터 안쪽 여백이 0이 되어
+ * 본문 `.inner`(좌우 var(--krds-contents-padding-x))와 로고·주소 줄이 어긋난다.
+ * 본문과 같은 기준으로 맞춘다. 원본 파일은 고치지 않는다.
+ */
+@media (min-width: 1280px) {
+  #krds-footer > .inner {
+    padding-left: var(--krds-contents-padding-x);
+    padding-right: var(--krds-contents-padding-x);
+  }
+}
