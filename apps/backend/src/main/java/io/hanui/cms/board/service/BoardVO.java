@@ -8,7 +8,11 @@ public class BoardVO {
     private String key;
     private String name;
     private int listSize;
-    private String listType;
+    /**
+     * 목록 형태. INSERT가 이 칼럼을 명시하므로 DB의 DEFAULT 'list'는 적용되지 않는다
+     * (명시한 NULL은 기본값을 덮는다). 값을 안 넣는 경로가 NOT NULL에 걸리지 않게 여기서 기본값을 둔다.
+     */
+    private String listType = BoardPolicy.DEFAULT_LIST_TYPE;
     private String categoriesJson;
     private OffsetDateTime createdAt;
     private int postCount;

@@ -115,17 +115,20 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
     @Transactional
     public void bootstrapIfEmpty(boolean devData) {
         if (!devData || boardDAO.countAll() > 0) return;
-        // 개발·시험용 예시 (mock과 같음)
-        insertSample("notices", "공지사항", List.of("일반", "채용", "입찰"));
-        insertSample("resources", "자료실", List.of());
+        // 개발·시험용 예시 — mock의 notices·resources와 같다.
+        // mock에는 갤러리 예시(photos)가 하나 더 있지만, 백엔드는 예시 글을 만들지 않아
+        // 빈 갤러리만 생기므로 두지 않았다.
+        insertSample("notices", "공지사항", "list", List.of("일반", "채용", "입찰"));
+        insertSample("resources", "자료실", "list", List.of());
         egovLogger.warn("예시 게시판 notices·resources를 만들었습니다 (hanui.sample-content=true).");
     }
 
-    private void insertSample(String key, String name, List<String> categories) {
+    private void insertSample(String key, String name, String listType, List<String> categories) {
         BoardVO b = new BoardVO();
         b.setKey(key);
         b.setName(name);
         b.setListSize(10);
+        b.setListType(listType);
         b.setCategoriesJson(write(categories));
         if (boardDAO.insertBoard(b) == 0) egovLogger.warn("예시 게시판이 이미 있습니다.");
     }
