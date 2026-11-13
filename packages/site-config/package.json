@@ -16,7 +16,7 @@
     "@hanui/vue": "*"
   },
   "devDependencies": {
-    "@hanui/vue": "^0.4.0",
+    "@hanui/vue": "^0.4.1",
     "typescript": "^5.7.3",
     "vitest": "^4.0.14",
     "vue": "^3.5.13",
