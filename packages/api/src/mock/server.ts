@@ -179,8 +179,10 @@ const toAccount = (u: MockUser): AdminAccount => ({
 const tokenOf = (u: MockUser) => `mock-${u.id}-${u.sessionVersion}`;
 
 const boards: Omit<AdminBoard, 'postCount'>[] = [
-  { key: 'notices', name: '공지사항', listSize: 10, categories: ['일반', '채용', '입찰'], createdAt: '2026-09-01T00:00:00.000Z' },
-  { key: 'resources', name: '자료실', listSize: 10, categories: [], createdAt: '2026-09-01T00:00:00.000Z' },
+  { key: 'notices', name: '공지사항', listSize: 10, listType: 'list', categories: ['일반', '채용', '입찰'], createdAt: '2026-09-01T00:00:00.000Z' },
+  { key: 'resources', name: '자료실', listSize: 10, listType: 'list', categories: [], createdAt: '2026-09-01T00:00:00.000Z' },
+  // 갤러리형 목록 확인용 — 글마다 이미지 첨부가 있어 썸네일이 보인다
+  { key: 'photos', name: '사진으로 보는 소식', listSize: 15, listType: 'gallery', categories: [], createdAt: '2026-09-01T00:00:00.000Z' },
 ];
 
 const titles: Record<string, string[]> = {
@@ -195,6 +197,7 @@ const titles: Record<string, string[]> = {
     '채용 서류전형 합격자 발표',
   ],
   resources: ['2026 사업 안내서', '민원 서식 모음', '연간 업무계획', '기관 소개 자료'],
+  photos: ['가을 문화한마당', '어린이 도서관 개관식', '청사 주변 환경정비', '겨울철 제설 대비 훈련', '주민 간담회'],
 };
 
 // ---- 파일 저장소 (메모리)
@@ -236,6 +239,26 @@ const makeAttachments = (id: number): Attachment[] =>
       ]
     : [];
 
+// 갤러리 썸네일 확인용 16×16 단색 PNG — 실제 사진을 담지 않고도 비율·잘림·빈 자리를 볼 수 있다
+const THUMB_PNG = [
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mNQzftCEmIY1TCqYfhqAAAPGocQigfm7AAAAABJRU5ErkJggg==',
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFUlEQVR42mNg6EokDY1qGNUwfDUAAI8Z6wF14UlAAAAAAElFTkSuQmCC',
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mPIrWgiCTGMahjVMHw1AADGO2cQCQYltwAAAABJRU5ErkJggg==',
+];
+
+/**
+ * 갤러리 게시판 첨부 — 넷 중 셋에만 이미지를 둔다.
+ * 이미지가 없는 글은 썸네일 자리를 빈 칸으로 두는 동작을 개발 중에도 보게 하려는 것이다.
+ * 첫 번째가 pdf인 글을 섞어, 썸네일이 "첨부 첫 장"이 아니라 "첫 이미지"임을 확인한다.
+ */
+const makePhotoAttachments = (id: number, index: number): Attachment[] => {
+  if (index % 4 === 3) return [storeFile(`g${id}-1`, `행사계획_${id}.pdf`, Buffer.from('mock pdf'), 120 * 1024)];
+  const image = storeFile(`g${id}-img`, `사진_${id}.png`, Buffer.from(THUMB_PNG[index % THUMB_PNG.length]!, 'base64'));
+  return index % 4 === 1
+    ? [storeFile(`g${id}-doc`, `참가안내_${id}.pdf`, Buffer.from('mock pdf'), 80 * 1024), image]
+    : [image];
+};
+
 const sampleHtml = (title: string) =>
   `<h3>안내 개요</h3><p>${title}에 관한 내용을 알려드립니다. 자세한 사항은 아래를 확인해 주시기 바랍니다.</p>` +
   `<ul><li><p>대상: 기관 누리집 이용자</p></li><li><p>기간: 2026년 10월 1일 ~ 10월 31일</p></li></ul>` +
@@ -254,7 +277,7 @@ for (const board of Object.keys(titles)) {
       category: board === 'notices' ? ['일반', '채용', '입찰'][i % 3] : undefined,
       pinned: board === 'notices' && i === 4, // "2026 사업 안내"를 상단고정 예시로
       bodyHtml: sampleHtml(base),
-      attachments: makeAttachments(seq),
+      attachments: board === 'photos' ? makePhotoAttachments(seq, i) : makeAttachments(seq),
     };
     posts.push({
       id: seq,
@@ -1039,7 +1062,7 @@ const handle = async (req: IncomingMessage, res: ServerResponse) => {
   const pubDetail = path.match(/^\/api\/public\/boards\/([\w-]+)\/posts\/(\d+)$/);
 
   if (method === 'GET' && path === '/api/public/boards') {
-    return send(res, 200, boards.map(({ key, name, listSize, categories }) => ({ key, name, listSize, categories })));
+    return send(res, 200, boards.map(({ key, name, listSize, listType, categories }) => ({ key, name, listSize, listType, categories })));
   }
 
   if (method === 'GET' && pubList) {
@@ -1063,6 +1086,12 @@ const handle = async (req: IncomingMessage, res: ServerResponse) => {
       title: p.published!.title,
       publishedAt: p.published!.publishedAt,
       hasAttachment: p.published!.attachments.length > 0,
+      // 갤러리 썸네일 — 첨부 순서대로 보고 첫 이미지를 쓴다 (대표 이미지 지정 칸을 두지 않는다).
+      // 이미지가 없으면 칸을 아예 빼서 백엔드(record @JsonInclude NON_ABSENT)와 같은 모양을 만든다.
+      ...(() => {
+        const thumb = p.published!.attachments.find((a) => a.mimeType.startsWith('image/'));
+        return thumb ? { thumbUrl: thumb.url } : {};
+      })(),
       category: p.published!.category,
       pinned: p.published!.pinned,
     });
@@ -1383,7 +1412,7 @@ const handle = async (req: IncomingMessage, res: ServerResponse) => {
     if (!board) return send(res, 404, { message: '게시판을 찾을 수 없습니다.' });
     const fieldErrors = validateBoardInput(input, { checkKey: false });
     if (Object.keys(fieldErrors).length) return send(res, 400, { message: '입력 내용을 확인하세요.', fieldErrors });
-    Object.assign(board, { name: input.name, listSize: input.listSize, categories: input.categories });
+    Object.assign(board, { name: input.name, listSize: input.listSize, listType: input.listType, categories: input.categories });
     return send(res, 200, withCount(board));
   }
 

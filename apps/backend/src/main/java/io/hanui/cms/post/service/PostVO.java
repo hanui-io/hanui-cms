@@ -32,6 +32,8 @@ public class PostVO {
     private boolean bodyChanged;
     private boolean attachmentsChanged;
     private boolean pubHasAttachment;
+    /** 갤러리 썸네일 주소 — 공개 목록 질의(selectPublic·selectPinnedPublic)에서만 채운다. 이미지 첨부가 없으면 null */
+    private String pubThumbUrl;
 
     public long getId() { return id; }
     public void setId(long id) { this.id = id; }
@@ -83,4 +85,6 @@ public class PostVO {
     public void setAttachmentsChanged(boolean attachmentsChanged) { this.attachmentsChanged = attachmentsChanged; }
     public boolean isPubHasAttachment() { return pubHasAttachment; }
     public void setPubHasAttachment(boolean pubHasAttachment) { this.pubHasAttachment = pubHasAttachment; }
+    public String getPubThumbUrl() { return pubThumbUrl; }
+    public void setPubThumbUrl(String pubThumbUrl) { this.pubThumbUrl = pubThumbUrl; }
 }

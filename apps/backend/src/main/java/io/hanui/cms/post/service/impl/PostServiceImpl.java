@@ -307,7 +307,7 @@ public class PostServiceImpl extends EgovAbstractServiceImpl implements PostServ
 
     private PublicPostSummary publicRow(PostVO p, long number) {
         return new PublicPostSummary(p.getId(), number, p.getPubTitle(), p.getPublishedAt(), p.isPubHasAttachment(),
-            p.getPubCategory(), Boolean.TRUE.equals(p.getPubPinned()));
+            p.getPubThumbUrl(), p.getPubCategory(), Boolean.TRUE.equals(p.getPubPinned()));
     }
 
     // ----------------------------------------------------------------

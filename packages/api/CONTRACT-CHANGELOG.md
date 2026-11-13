@@ -18,6 +18,17 @@
 
 ## 기록
 
+### 1.3.0 (2026-11-13) — 게시판 목록 형태(갤러리) (추가만)
+
+- `BoardListType`(`list`·`gallery`) 추가. `AdminBoard`·`PublicBoard` 응답에 `listType`(필수), `AdminBoardInput`·`AdminBoardUpdateInput`에 `listType`(**선택**).
+  - 입력에서 선택으로 둔 이유: 이 칸을 보내지 않는 기존 화면이 그대로 동작해야 한다. 서버가 빠진 값을 `list`로 채운 뒤 검사한다(`normalizeBoardInput`·`BoardPolicy.normalizeListType`). 보냈는데 값이 틀리면 `fieldErrors.listType`.
+  - `fieldErrors` 키에 `listType`("목록 형태를 선택하세요.") 추가.
+- `PublicPostSummary.thumbUrl`(선택): 갤러리 목록 썸네일 — 글에 붙은 **첫 이미지 첨부**의 `/files/{id}`. 첨부 첫 장이 아니라 첫 이미지다(pdf가 먼저 붙어도 이미지를 쓴다).
+  - 이미지 첨부가 없으면 **칸을 보내지 않는다**(null이 아니라 생략). 백엔드 record가 `@JsonInclude(NON_ABSENT)`라서이고, mock도 같은 모양으로 맞췄다.
+  - 대표 이미지 지정 칸도, 파일 대체텍스트 칸도 두지 않았다 — 목록 카드 전체가 제목을 이름으로 갖는 하나의 링크이므로 썸네일은 장식(`alt=""`)이다. 경위는 `docs/worklog/2026-11.md`(2026-11-13).
+  - 관리자 목록 응답에는 넣지 않았다. 공개 목록 질의에만 붙여 관리자 화면이 파일을 보지 않게 했다.
+- DB: `V13__board_list_type.sql` (`boards.list_type`, 기본값 `'list'`).
+
 ### 1.2.0 (2026-10-16) — 로그인 만료 전 안내 (추가만)
 
 - `AdminUser.sessionTimeoutSeconds`(선택): 아무 요청이 없을 때 로그인이 유지되는 시간(초). 관리자 화면은 만료 2분 전에 알림 창(연장·로그아웃)을 띄운다 — KWCAG 2.2.1 응답시간 조절. 실제 백엔드는 `HANUI_SESSION_TIMEOUT`(기본 30분), mock은 30분.

@@ -137,6 +137,10 @@ const BOARD: { name: string; body: Record<string, unknown> }[] = [
   { name: '분류 21자', body: { key: 'ok', name: '가', listSize: 10, categories: ['가'.repeat(21)] } },
   { name: '분류 중복(공백 정리 뒤)', body: { key: 'ok', name: '가', listSize: 10, categories: ['일반', ' 일반 '] } },
   { name: '분류 51개', body: { key: 'ok', name: '가', listSize: 10, categories: Array.from({ length: 51 }, (_, i) => `분류${i}`) } },
+  { name: '목록 형태 갤러리', body: { key: 'gallery', name: '갤러리', listSize: 15, listType: 'gallery', categories: [] } },
+  { name: '목록 형태 없음(기본 list)', body: { key: 'ok', name: '가', listSize: 10, categories: [] } },
+  { name: '목록 형태 밖', body: { key: 'ok', name: '가', listSize: 10, listType: 'card', categories: [] } },
+  { name: '목록 형태 빈 글자', body: { key: 'ok', name: '가', listSize: 10, listType: '', categories: [] } },
 ];
 
 // ---- 업로드 파일 (file-policy) — 이름·크기·허용 종류 → 안내 문구, 이름·머리 바이트 → 안내 문구 (실제 백엔드 FilePolicy와 비교)

@@ -1,4 +1,4 @@
-import type { Attachment } from './types';
+import type { Attachment, BoardListType } from './types';
 import type { ContentIssue } from './content-check';
 import type { PageTemplate } from './page-templates';
 import type { SnsKind } from './settings-validation';
@@ -45,6 +45,8 @@ export interface AdminBoard {
   name: string;
   /** 목록 한 페이지 글 수 */
   listSize: number;
+  /** 목록 형태 (일반 목록 / 갤러리 카드) */
+  listType: BoardListType;
   /** 분류 (없으면 빈 배열) */
   categories: string[];
   postCount: number;
@@ -55,6 +57,8 @@ export interface AdminBoardInput {
   key: string;
   name: string;
   listSize: number;
+  /** 목록 형태 — 계약 1.3.0에서 더한 선택 칸. 보내지 않으면 서버가 'list'로 채운다 */
+  listType?: BoardListType;
   categories: string[];
 }
 

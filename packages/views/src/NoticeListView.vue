@@ -7,9 +7,9 @@
  * 기준: docs/project-notes/notice-wireframes.md §3
  */
 import { computed } from 'vue';
-import { Badge, Button, FormField, Input, Pagination, Select, Table } from '@hanui/vue';
-import type { TableColumn, TableRow } from '@hanui/vue';
-import type { PageResult, PublicPostSummary } from '@hanui-cms/api';
+import { Badge, Button, CardList, FormField, Input, Pagination, Select, Table } from '@hanui/vue';
+import type { CardListItem, TableColumn, TableRow } from '@hanui/vue';
+import type { BoardListType, PageResult, PublicPostSummary } from '@hanui-cms/api';
 import { formatDate } from './format';
 
 export interface NoticeListViewProps {
@@ -22,6 +22,11 @@ export interface NoticeListViewProps {
   categories?: string[];
   /** 현재 분류 */
   category?: string;
+  /**
+   * 목록 형태 (게시판 설정 AdminBoard.listType).
+   * list는 표, gallery는 썸네일 카드 — 검색·건수·쪽수는 둘이 같으므로 목록 부분만 갈라진다.
+   */
+  listType?: BoardListType;
   /** 검색 폼 action (현재 목록 경로) */
   searchAction: string;
   detailHref: (id: number) => string;
@@ -32,7 +37,10 @@ const props = withDefaults(defineProps<NoticeListViewProps>(), {
   query: '',
   categories: () => [],
   category: '',
+  listType: 'list',
 });
+
+const isGallery = computed(() => props.listType === 'gallery');
 
 const hasCategories = computed(() => props.categories.length > 0);
 const categoryOptions = computed(() => [
@@ -49,6 +57,24 @@ const columns = computed<TableColumn[]>(() => [
 
 const rows = computed<TableRow[]>(() =>
   props.result.items.map((item) => ({ ...item, publishedAt: formatDate(item.publishedAt) }))
+);
+
+/**
+ * 갤러리 카드 — 카드 하나가 글 하나이고, 카드 전체가 제목을 이름으로 갖는 하나의 링크다.
+ * 썸네일은 그래서 장식이며(CardList가 alt=""로 둔다) 이미지 첨부가 없는 글은 빈 자리를 남긴다.
+ * 상단고정 글은 맨 위와 원래 자리에 모두 나오므로 표와 같은 방식으로 key를 만든다(번호-id).
+ */
+const cards = computed<CardListItem[]>(() =>
+  props.result.items.map((item) => ({
+    key: `${item.number}-${item.id}`,
+    title: item.title,
+    href: props.detailHref(item.id),
+    thumbSrc: item.thumbUrl,
+    badge: item.pinned && item.number === 0 ? '공지' : item.category,
+    badgeColor: item.pinned && item.number === 0 ? 'primary' : 'secondary',
+    meta: [{ key: '등록일', value: formatDate(item.publishedAt) }],
+    tags: item.hasAttachment ? ['첨부파일 있음'] : undefined,
+  }))
 );
 
 const caption = computed(
@@ -87,8 +113,16 @@ const emptyText = computed(() =>
       <strong>{{ result.total }}</strong>건
     </p>
 
+    <CardList
+      v-if="isGallery"
+      :items="cards"
+      :label="`${title} 목록`"
+      :empty-text="emptyText"
+    />
+
     <!-- 상단고정 글은 맨 위와 원래 자리에 두 번 나오므로 번호와 함께 key를 만든다 -->
     <Table
+      v-else
       :caption="caption"
       :columns="columns"
       :rows="rows"

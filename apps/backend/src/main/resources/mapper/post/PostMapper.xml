@@ -11,6 +11,19 @@
         (COALESCE(jsonb_array_length(p.pub_attachments), 0) &gt; 0) AS pub_has_attachment
     </sql>
 
+    <!--
+      갤러리 썸네일 — 첨부 순서대로 보고 첫 이미지의 /files/{id}. 대표 이미지 지정 칸을 두지 않으므로 순서가 기준이다.
+      공개 목록에만 붙인다(관리자 목록은 파일을 보지 않는다). files.id가 기본키라 행마다 한 번의 색인 조회다.
+    -->
+    <sql id="thumb">
+        (SELECT '/files/' || f.id
+           FROM jsonb_array_elements_text(COALESCE(p.pub_attachments, '[]'::jsonb)) WITH ORDINALITY AS a(file_id, ord)
+           JOIN files f ON f.id = a.file_id
+          WHERE f.mime_type LIKE 'image/%'
+          ORDER BY a.ord
+          LIMIT 1) AS pub_thumb_url
+    </sql>
+
     <!-- 한 건 — 본문·첨부까지 -->
     <sql id="columns">
         <include refid="summary"/>,
@@ -93,12 +106,12 @@
     </select>
 
     <select id="selectPublic" parameterType="map" resultType="io.hanui.cms.post.service.PostVO">
-        SELECT <include refid="summary"/> FROM posts p <include refid="publicWhere"/>
+        SELECT <include refid="summary"/>, <include refid="thumb"/> FROM posts p <include refid="publicWhere"/>
          ORDER BY p.published_at DESC, p.id DESC LIMIT #{size} OFFSET #{offset}
     </select>
 
     <select id="selectPinnedPublic" parameterType="string" resultType="io.hanui.cms.post.service.PostVO">
-        SELECT <include refid="summary"/> FROM posts p
+        SELECT <include refid="summary"/>, <include refid="thumb"/> FROM posts p
          WHERE p.board_key = #{board} AND p.status = 'published' AND p.pub_pinned
          ORDER BY p.published_at DESC, p.id DESC
     </select>

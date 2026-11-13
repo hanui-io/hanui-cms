@@ -33,7 +33,7 @@ public final class PostDtos {
 
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     public record PublicPostSummary(long id, long number, String title, OffsetDateTime publishedAt, boolean hasAttachment,
-                                    String category, Boolean pinned) {}
+                                    String thumbUrl, String category, Boolean pinned) {}
 
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     public record PublicPostDetail(long id, String title, OffsetDateTime publishedAt, String bodyHtml, List<Attachment> attachments,

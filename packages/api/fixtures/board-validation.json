@@ -16,6 +16,7 @@
         "key": "notices",
         "name": "공지사항",
         "listSize": 10,
+        "listType": "list",
         "categories": [
           "일반",
           "채용"
@@ -41,6 +42,7 @@
         "key": "press",
         "name": "보도자료",
         "listSize": 15,
+        "listType": "list",
         "categories": [
           "보도",
           "해명"
@@ -61,6 +63,7 @@
         "key": "",
         "name": "",
         "listSize": 0,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {
@@ -85,6 +88,7 @@
         "key": "Press",
         "name": "가",
         "listSize": 20,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {
@@ -104,6 +108,7 @@
         "key": "1news",
         "name": "가",
         "listSize": 30,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {
@@ -123,6 +128,7 @@
         "key": "a",
         "name": "가",
         "listSize": 10,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {
@@ -142,6 +148,7 @@
         "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "name": "가",
         "listSize": 10,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {
@@ -161,6 +168,7 @@
         "key": "news-2026",
         "name": "가",
         "listSize": 10,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {},
@@ -178,6 +186,7 @@
         "key": "ok",
         "name": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
         "listSize": 10,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {
@@ -199,6 +208,7 @@
         "key": "ok",
         "name": "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
         "listSize": 10,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {},
@@ -216,6 +226,7 @@
         "key": "ok",
         "name": "가",
         "listSize": 25,
+        "listType": "list",
         "categories": []
       },
       "createErrors": {
@@ -239,6 +250,7 @@
         "key": "ok",
         "name": "가",
         "listSize": 10,
+        "listType": "list",
         "categories": [
           "가가가가가가가가가가가가가가가가가가가가가"
         ]
@@ -265,6 +277,7 @@
         "key": "ok",
         "name": "가",
         "listSize": 10,
+        "listType": "list",
         "categories": [
           "일반",
           "일반"
@@ -341,6 +354,7 @@
         "key": "ok",
         "name": "가",
         "listSize": 10,
+        "listType": "list",
         "categories": [
           "분류0",
           "분류1",
@@ -400,6 +414,89 @@
       },
       "updateErrors": {
         "categories": "분류는 50개까지 만들 수 있습니다."
+      }
+    },
+    {
+      "name": "목록 형태 갤러리",
+      "body": {
+        "key": "gallery",
+        "name": "갤러리",
+        "listSize": 15,
+        "listType": "gallery",
+        "categories": []
+      },
+      "input": {
+        "key": "gallery",
+        "name": "갤러리",
+        "listSize": 15,
+        "listType": "gallery",
+        "categories": []
+      },
+      "createErrors": {},
+      "updateErrors": {}
+    },
+    {
+      "name": "목록 형태 없음(기본 list)",
+      "body": {
+        "key": "ok",
+        "name": "가",
+        "listSize": 10,
+        "categories": []
+      },
+      "input": {
+        "key": "ok",
+        "name": "가",
+        "listSize": 10,
+        "listType": "list",
+        "categories": []
+      },
+      "createErrors": {},
+      "updateErrors": {}
+    },
+    {
+      "name": "목록 형태 밖",
+      "body": {
+        "key": "ok",
+        "name": "가",
+        "listSize": 10,
+        "listType": "card",
+        "categories": []
+      },
+      "input": {
+        "key": "ok",
+        "name": "가",
+        "listSize": 10,
+        "listType": "card",
+        "categories": []
+      },
+      "createErrors": {
+        "listType": "목록 형태를 선택하세요."
+      },
+      "updateErrors": {
+        "listType": "목록 형태를 선택하세요."
+      }
+    },
+    {
+      "name": "목록 형태 빈 글자",
+      "body": {
+        "key": "ok",
+        "name": "가",
+        "listSize": 10,
+        "listType": "",
+        "categories": []
+      },
+      "input": {
+        "key": "ok",
+        "name": "가",
+        "listSize": 10,
+        "listType": "",
+        "categories": []
+      },
+      "createErrors": {
+        "listType": "목록 형태를 선택하세요."
+      },
+      "updateErrors": {
+        "listType": "목록 형태를 선택하세요."
       }
     }
   ]

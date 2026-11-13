@@ -4,7 +4,7 @@
 
     <!-- postCount: 휴지통이 아닌 게시글 수 (mock withCount와 같음) -->
     <sql id="columns">
-        b.key, b.name, b.list_size, b.categories::text AS categories_json, b.created_at,
+        b.key, b.name, b.list_size, b.list_type, b.categories::text AS categories_json, b.created_at,
         (SELECT count(*) FROM posts p WHERE p.board_key = b.key AND p.status &lt;&gt; 'trashed') AS post_count
     </sql>
 
@@ -27,13 +27,13 @@
 
     <!-- 같은 주소를 동시에 만들면 한쪽은 0행 (409 duplicate) -->
     <insert id="insertBoard" parameterType="io.hanui.cms.board.service.BoardVO">
-        INSERT INTO boards (key, name, list_size, categories)
-        VALUES (#{key}, #{name}, #{listSize}, CAST(#{categoriesJson} AS jsonb))
+        INSERT INTO boards (key, name, list_size, list_type, categories)
+        VALUES (#{key}, #{name}, #{listSize}, #{listType}, CAST(#{categoriesJson} AS jsonb))
         ON CONFLICT (key) DO NOTHING
     </insert>
 
     <update id="updateBoard" parameterType="io.hanui.cms.board.service.BoardVO">
-        UPDATE boards SET name = #{name}, list_size = #{listSize}, categories = CAST(#{categoriesJson} AS jsonb)
+        UPDATE boards SET name = #{name}, list_size = #{listSize}, list_type = #{listType}, categories = CAST(#{categoriesJson} AS jsonb)
          WHERE key = #{key}
     </update>
 

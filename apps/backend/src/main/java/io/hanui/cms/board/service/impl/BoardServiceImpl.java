@@ -69,12 +69,14 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
         String key = Texts.trim(input.key());
         String name = Texts.trim(input.name());
         List<String> categories = BoardPolicy.normalizeCategories(input.categories());
-        Map<String, String> errors = BoardPolicy.validate(key, name, input.listSize(), categories, true);
+        String listType = BoardPolicy.normalizeListType(input.listType());
+        Map<String, String> errors = BoardPolicy.validate(key, name, input.listSize(), listType, categories, true);
         if (!errors.isEmpty()) throw ApiException.invalid(errors);
         BoardVO board = new BoardVO();
         board.setKey(key);
         board.setName(name);
         board.setListSize(input.listSize());
+        board.setListType(listType);
         board.setCategoriesJson(write(categories));
         if (boardDAO.insertBoard(board) == 0) throw duplicate();
         BoardVO created = boardDAO.selectByKey(key);
@@ -88,12 +90,14 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
         BoardVO before = load(key);
         String name = Texts.trim(input.name());
         List<String> categories = BoardPolicy.normalizeCategories(input.categories());
-        Map<String, String> errors = BoardPolicy.validate(null, name, input.listSize(), categories, false);
+        String listType = BoardPolicy.normalizeListType(input.listType());
+        Map<String, String> errors = BoardPolicy.validate(null, name, input.listSize(), listType, categories, false);
         if (!errors.isEmpty()) throw ApiException.invalid(errors);
         BoardVO board = new BoardVO();
         board.setKey(before.getKey());
         board.setName(name);
         board.setListSize(input.listSize());
+        board.setListType(listType);
         board.setCategoriesJson(write(categories));
         if (boardDAO.updateBoard(board) == 0) throw ApiException.notFound(NOT_FOUND);
         BoardVO updated = boardDAO.selectByKey(before.getKey());
@@ -104,7 +108,7 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
     @Override
     public List<PublicBoard> listPublicBoards() {
         return boardDAO.selectAll().stream()
-            .map(b -> new PublicBoard(b.getKey(), b.getName(), b.getListSize(), read(b.getCategoriesJson()))).toList();
+            .map(b -> new PublicBoard(b.getKey(), b.getName(), b.getListSize(), b.getListType(), read(b.getCategoriesJson()))).toList();
     }
 
     @Override
@@ -135,7 +139,7 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
     }
 
     private AdminBoard toAdmin(BoardVO b) {
-        return new AdminBoard(b.getKey(), b.getName(), b.getListSize(), read(b.getCategoriesJson()), b.getPostCount(), b.getCreatedAt());
+        return new AdminBoard(b.getKey(), b.getName(), b.getListSize(), b.getListType(), read(b.getCategoriesJson()), b.getPostCount(), b.getCreatedAt());
     }
 
     private static Target target(BoardVO b) {
@@ -147,6 +151,7 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
         List<String> list = new ArrayList<>();
         if (!before.getName().equals(after.getName())) list.add("이름: " + before.getName() + " → " + after.getName());
         if (before.getListSize() != after.getListSize()) list.add("목록 수: " + before.getListSize() + " → " + after.getListSize());
+        if (!before.getListType().equals(after.getListType())) list.add("목록 형태: " + listTypeLabel(before.getListType()) + " → " + listTypeLabel(after.getListType()));
         List<String> oldCats = read(before.getCategoriesJson());
         List<String> newCats = read(after.getCategoriesJson());
         if (!oldCats.equals(newCats)) list.add("분류: " + label(oldCats) + " → " + label(newCats));
@@ -155,6 +160,11 @@ public class BoardServiceImpl extends EgovAbstractServiceImpl implements BoardSe
 
     private static String label(List<String> cats) {
         return cats.isEmpty() ? "(없음)" : String.join("·", cats);
+    }
+
+    /** 변경 기록은 담당자가 읽는 글이므로 코드 대신 화면과 같은 말로 적는다 */
+    private static String listTypeLabel(String listType) {
+        return "gallery".equals(listType) ? "갤러리" : "일반 목록";
     }
 
     private static ApiException duplicate() {

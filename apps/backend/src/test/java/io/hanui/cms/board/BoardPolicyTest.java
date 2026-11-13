@@ -27,17 +27,19 @@ class BoardPolicyTest {
             String key = body.get("key").asText().strip();
             String name = body.get("name").asText().strip();
             Integer listSize = body.get("listSize").asInt();
+            String listType = BoardPolicy.normalizeListType(body.has("listType") ? body.get("listType").asText() : null);
             List<String> categories = BoardPolicy.normalizeCategories(raw);
 
             JsonNode input = c.get("input");
             assertThat(key).as(c.get("name").asText()).isEqualTo(input.get("key").asText());
             assertThat(name).as(c.get("name").asText()).isEqualTo(input.get("name").asText());
             assertThat(categories).as(c.get("name").asText()).isEqualTo(json.convertValue(input.get("categories"), List.class));
+            assertThat(listType).as(c.get("name").asText()).isEqualTo(input.get("listType").asText());
 
             Map<?, ?> create = json.convertValue(c.get("createErrors"), Map.class);
             Map<?, ?> update = json.convertValue(c.get("updateErrors"), Map.class);
-            assertThat(BoardPolicy.validate(key, name, listSize, categories, true)).as("추가: " + c.get("name").asText()).isEqualTo(create);
-            assertThat(BoardPolicy.validate(null, name, listSize, categories, false)).as("수정: " + c.get("name").asText()).isEqualTo(update);
+            assertThat(BoardPolicy.validate(key, name, listSize, listType, categories, true)).as("추가: " + c.get("name").asText()).isEqualTo(create);
+            assertThat(BoardPolicy.validate(null, name, listSize, listType, categories, false)).as("수정: " + c.get("name").asText()).isEqualTo(update);
         }
     }
 }

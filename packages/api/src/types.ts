@@ -9,11 +9,19 @@ import type { PageTemplate } from './page-templates';
 /** 게시판 주소 (관리자가 만든 게시판의 key, 예: notices) */
 export type BoardKey = string;
 
-/** 공개 게시판 정보 — 존재 확인·제목·목록 수·분류 */
+/**
+ * 목록 형태 — `list`는 제목 줄 목록, `gallery`는 썸네일 카드 목록.
+ * 갤러리 썸네일은 글에 붙은 첫 이미지 첨부를 쓰고, 없으면 빈 자리를 둔다.
+ * 카드 전체가 제목을 이름으로 갖는 하나의 링크이므로 썸네일은 장식이다(파일에 대체텍스트 칸을 두지 않는다).
+ */
+export type BoardListType = 'list' | 'gallery';
+
+/** 공개 게시판 정보 — 존재 확인·제목·목록 수·목록 형태·분류 */
 export interface PublicBoard {
   key: BoardKey;
   name: string;
   listSize: number;
+  listType: BoardListType;
   /** 분류 (없으면 빈 배열) */
   categories: string[];
 }
@@ -38,6 +46,13 @@ export interface PublicPostSummary {
   /** 공개용 게시일 (ISO 8601). 관리자 수정일이 아니다 */
   publishedAt: string;
   hasAttachment: boolean;
+  /**
+   * 갤러리 목록 썸네일 주소 — 글에 붙은 첫 이미지 첨부(`/files/{id}`).
+   * 이미지 첨부가 없으면 이 칸이 없다(백엔드 record가 NON_ABSENT라 null을 보내지 않는다 — mock도 같게 맞췄다).
+   * 목록 카드 전체가 제목을 이름으로 갖는 하나의 링크이므로 이 이미지는 장식(`alt=""`)이다.
+   * 일반 목록(listType='list')은 쓰지 않는다.
+   */
+  thumbUrl?: string;
   /** 분류 (분류를 쓰는 게시판만) */
   category?: string;
   /** 상단고정 글. 첫 페이지 맨 위에 따로 오며 number는 0 */

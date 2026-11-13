@@ -60,6 +60,7 @@ const pageHref = (p: number) => `${board.basePath}${withQuery(p > 1 ? { page: p 
       :query="q"
       :categories="board.categories"
       :category="category"
+      :list-type="board.listType"
       :search-action="board.basePath"
       :detail-href="detailHref"
       :page-href="pageHref"

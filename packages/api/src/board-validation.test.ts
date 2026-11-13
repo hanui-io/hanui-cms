@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseCategories, validateBoardInput } from './board-validation';
 
-const valid = { key: 'press', name: '보도자료', listSize: 10, categories: ['정책', '행사'] };
+const valid = { key: 'press', name: '보도자료', listSize: 10, listType: 'list' as const, categories: ['정책', '행사'] };
 
 describe('validateBoardInput', () => {
   it('올바른 입력은 오류가 없다', () => {
@@ -24,6 +24,12 @@ describe('validateBoardInput', () => {
   it('목록 수: 10·15·20·30 중 하나', () => {
     expect(validateBoardInput({ ...valid, listSize: 12 }).listSize).toBe('목록 수를 선택하세요.');
     expect(validateBoardInput({ ...valid, listSize: 30 }).listSize).toBeUndefined();
+  });
+  it('목록 형태: list·gallery 중 하나', () => {
+    expect(validateBoardInput({ ...valid, listType: 'gallery' }).listType).toBeUndefined();
+    expect(validateBoardInput({ ...valid, listType: 'card' as 'list' }).listType).toBe('목록 형태를 선택하세요.');
+    // 빠진 입력도 오류다 — 서버는 normalizeBoardInput에서 'list'를 채워 넣고 나서 검사한다
+    expect(validateBoardInput({ ...valid, listType: undefined }).listType).toBe('목록 형태를 선택하세요.');
   });
   it('분류: 20자 이하, 중복 불가', () => {
     expect(validateBoardInput({ ...valid, categories: ['가'.repeat(21)] }).categories).toContain('20자');

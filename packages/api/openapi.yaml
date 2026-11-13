@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: HANUI CMS API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     공개 홈페이지(Nuxt)와 관리자(Vite)가 쓰는 API 계약. 백엔드(전자정부 표준프레임워크 v5)는 이 계약을 구현한다.
     TypeScript 타입(`src/types.ts`, `src/admin-types.ts`)과 같은 내용이며, `src/contract.test.ts`가 mock 서버 응답을 이 문서로 검사한다.
@@ -113,7 +113,7 @@ info:
     화면이 이 키로 입력 칸을 찾는다(칸 이름과 다른 것에 주의).
     - 게시글: `title`, `body`(본문 — `bodyHtml`이 아님), `category`, `attachments`, `boardKey`
     - 페이지: `title`, `body`, `attachments`, 템플릿 칸 키(`address`·`phone`·`mapUrl` 등, `page-templates.ts`), 추가 시 `path`·`template`
-    - 게시판: `key`, `name`, `listSize`, `categories`
+    - 게시판: `key`, `name`, `listSize`, `listType`, `categories`
     - 메뉴: `groups`, `group-{i}`(분류 i의 이름), `item-{i}-{j}`(분류 i 항목 j)
     - 사이트 설정: `name`, `logo`, `address`, `phone`, `hours`, `fax`, `copyright`, `identifier`, `sns`, `sns-{i}`, `contentStyle`, `imageImportDomains`
     - 계정: `username`, `name`, `role` / 내 비밀번호: `currentPassword`, `newPassword`
@@ -1197,11 +1197,12 @@ components:
     # ---------------- 공개
     PublicBoard:
       type: object
-      required: [key, name, listSize, categories]
+      required: [key, name, listSize, listType, categories]
       properties:
         key: { type: string }
         name: { type: string }
         listSize: { type: integer }
+        listType: { $ref: '#/components/schemas/BoardListType' }
         categories: { type: array, items: { type: string } }
     PublicPostSummary:
       type: object
@@ -1210,6 +1211,12 @@ components:
         id: { type: integer }
         number: { type: integer, minimum: 0, description: 화면 번호. 상단고정 줄은 0 }
         title: { type: string }
+        thumbUrl:
+          type: string
+          description: >-
+            갤러리 목록 썸네일 — 글에 붙은 첫 이미지 첨부(`/files/{id}`).
+            이미지 첨부가 없으면 **이 칸을 보내지 않는다**(null이 아니라 생략).
+            카드 전체가 제목을 이름으로 갖는 하나의 링크이므로 장식(`alt=""`)으로 쓴다.
         publishedAt: { type: string, format: date-time }
         hasAttachment: { type: boolean }
         category: { type: string }
@@ -1361,13 +1368,22 @@ components:
         temporaryPassword: { type: string, description: 이 응답에서만 볼 수 있다. 서버는 해시만 저장 }
 
     # ---------------- 게시판
+    BoardListType:
+      type: string
+      enum: [list, gallery]
+      default: list
+      description: >-
+        목록 형태. `list`는 제목 줄 목록, `gallery`는 썸네일 카드 목록.
+        썸네일은 글에 붙은 첫 이미지 첨부를 쓰고, 이미지 첨부가 없으면 빈 자리를 둔다.
+        목록 카드 전체가 글 제목을 이름으로 갖는 하나의 링크이므로 썸네일은 장식(`alt=""`)이다.
     AdminBoard:
       type: object
-      required: [key, name, listSize, categories, postCount, createdAt]
+      required: [key, name, listSize, listType, categories, postCount, createdAt]
       properties:
         key: { type: string }
         name: { type: string }
         listSize: { type: integer, enum: [10, 15, 20, 30] }
+        listType: { $ref: '#/components/schemas/BoardListType' }
         categories: { type: array, items: { type: string } }
         postCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }
@@ -1378,6 +1394,7 @@ components:
         key: { type: string, pattern: '^[a-z][a-z0-9-]{1,29}$' }
         name: { type: string, maxLength: 30, description: 앞뒤 공백 뺀 1~30자 }
         listSize: { type: integer, enum: [10, 15, 20, 30] }
+        listType: { $ref: '#/components/schemas/BoardListType' }
         categories: { type: array, uniqueItems: true, items: { type: string, maxLength: 20 } }
     AdminBoardUpdateInput:
       type: object
@@ -1385,6 +1402,7 @@ components:
       properties:
         name: { type: string, maxLength: 30 }
         listSize: { type: integer, enum: [10, 15, 20, 30] }
+        listType: { $ref: '#/components/schemas/BoardListType' }
         categories: { type: array, uniqueItems: true, items: { type: string, maxLength: 20 } }
     AdminRecentPost:
       type: object
