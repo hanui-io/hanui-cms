@@ -33,6 +33,38 @@ export const nestingDepth = (html: string) => {
   return max;
 };
 
+/**
+ * CSS 블록 겹침 한계. 진짜 CSS는 `@layer > @supports > @media` 정도로 서너 겹이면
+ * 충분하고, 중첩 문법(`&`)을 써도 열 겹을 넘기 어렵다. 64는 넉넉하게 잡은 값이다.
+ */
+export const MAX_CSS_DEPTH = 64;
+
+/**
+ * CSS 블록(`{}`) 겹침 깊이(보수적 추정) — 주석과 문자열 안의 중괄호는 세지 않는다.
+ * (`content: "{"` 같은 값 때문에 멀쩡한 CSS를 거부하면 안 된다.)
+ */
+export const cssNestingDepth = (css: string) => {
+  let depth = 0;
+  let max = 0;
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (c === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      i = end === -1 ? css.length : end + 1;
+    } else if (c === '"' || c === "'") {
+      for (i++; i < css.length; i++) {
+        if (css[i] === '\\') i++;
+        else if (css[i] === c) break;
+      }
+    } else if (c === '{') {
+      if (++depth > max) max = depth;
+    } else if (c === '}') {
+      depth = Math.max(0, depth - 1);
+    }
+  }
+  return max;
+};
+
 export class RuleInputError extends Error {}
 
 const parseDoc = (html: string) => parseHTML(html).document as unknown as Document;
@@ -78,11 +110,25 @@ export const checkJob = (html: string, uploadedFileIds: string[]) => {
  * 결과 images(CSS가 쓰는 이미지 이름)로 백엔드가 쓰지 않는 짝을 지운다.
  */
 export const siteCssJob = (sources: { name: string; css: string }[], remBase: number, textBase: number | undefined, wrapper: string, assets: Record<string, string>) => {
+  // 파싱 전에 깊이를 본다 — HTML 쪽 guard()와 같은 방식.
+  //
+  // 전에는 변환하다 스택이 넘쳐 나는 RangeError를 잡아 422로 바꿨는데, **스택이
+  // 언제 넘치는지는 기계와 실행마다 다르다.** 같은 CI에서 같은 코드가 두 번
+  // 통과하고 한 번 실패했다(2026-12-01). 운영에서도 같은 CSS가 어떤 날은
+  // 422로 안내되고 어떤 날은 그냥 통과하는 셈이라 한계를 명시한다.
+  for (const s of sources) {
+    if (cssNestingDepth(s.css) > MAX_CSS_DEPTH) {
+      throw new RuleInputError(
+        `CSS 안의 @규칙(@media 등)이 너무 깊게 겹쳐 있습니다(${MAX_CSS_DEPTH}단계까지). CSS 구조를 정리해 주세요.`
+      );
+    }
+  }
+
   let r: ReturnType<typeof convertSiteCss>;
   try {
     r = convertSiteCss(sources, { remBase, textBase, wrapper, assetUrl: (name) => (Object.hasOwn(assets, name) ? assets[name]! : null) });
   } catch (e) {
-    // @media 등을 아주 깊게 겹친 CSS — 사용자가 고칠 입력 오류(422)로
+    // 위 한계를 지나왔는데도 스택이 넘치면(깊이가 아닌 다른 재귀) 남겨 둔 그물.
     if (e instanceof RangeError) throw new RuleInputError('CSS 안의 @규칙(@media 등)이 너무 깊게 겹쳐 있습니다. CSS 구조를 정리해 주세요.');
     throw e;
   }

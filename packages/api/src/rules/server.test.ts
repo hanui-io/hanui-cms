@@ -96,9 +96,21 @@ describe('본문 규칙 도우미', () => {
         .toEqual({ css: o.css, rules: o.rules, rem: o.rem, images: o.images, missingImages: o.missingImages, removed: o.removed, classes: o.classes });
     }
     expect((await post('/site-css', { sources: 'x', remBase: 16 })).status).toBe(400);
-    const deep = await post('/site-css', { sources: [{ name: 'a.css', css: '@media screen{'.repeat(5000) + 'p{color:red}' + '}'.repeat(5000) }], remBase: 16, wrapper: '', assets: {} });
+
+    // 한계(MAX_CSS_DEPTH=64)를 **넘으면** 거부한다. 전에는 5000겹을 보내
+    // "변환하다 스택이 넘치는 것"에 기댔는데, 스택이 언제 넘치는지는 기계와
+    // 실행마다 달라 같은 CI에서 두 번 통과하고 한 번 실패했다(2026-12-01).
+    // 이제 한계값으로 판정하므로 어디서 돌려도 결과가 같다.
+    const nest = (n: number) => '@media screen{'.repeat(n) + 'p{color:red}' + '}'.repeat(n);
+    const deep = await post('/site-css', { sources: [{ name: 'a.css', css: nest(5000) }], remBase: 16, wrapper: '', assets: {} });
     expect(deep.status).toBe(422);
     expect(deep.data.message).toContain('너무 깊게');
+
+    // 한계 바로 위/아래 — 경계에서 뒤집히는지 본다.
+    const over = await post('/site-css', { sources: [{ name: 'a.css', css: nest(64) }], remBase: 16, wrapper: '', assets: {} });
+    expect(over.status, '64겹 + 안쪽 규칙 = 65단계라 거부').toBe(422);
+    const under = await post('/site-css', { sources: [{ name: 'a.css', css: nest(63) }], remBase: 16, wrapper: '', assets: {} });
+    expect(under.status, '63겹 + 안쪽 규칙 = 64단계라 통과').toBe(200);
   });
 
   it('형식 오류 400, 너무 큰 요청 413, 없는 주소 404', async () => {
