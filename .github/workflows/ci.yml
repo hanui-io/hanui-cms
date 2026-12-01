@@ -69,10 +69,18 @@ jobs:
           distribution: temurin
           cache: maven
 
-      # 규칙 도우미를 테스트가 빈 포트에 직접 띄운다 — node가 있어야 한다.
+      # 규칙 도우미(packages/api/src/rules)를 테스트가 빈 포트에 직접 띄운다.
+      # node만으로는 모자라다 — 그 스크립트가 linkedom 등을 import하므로
+      # 의존성까지 설치해야 한다. 처음 CI에서 ERR_MODULE_NOT_FOUND로 걸렸다.
+      - uses: pnpm/action-setup@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'pnpm'
+
+      - name: 규칙 도우미 의존성 설치
+        run: pnpm install --frozen-lockfile
 
       - name: 테스트
         working-directory: apps/backend
