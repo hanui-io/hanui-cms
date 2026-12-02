@@ -115,9 +115,14 @@ pnpm -C hanui-cms typecheck
 pnpm -C hanui-cms test
 pnpm -C hanui-cms backend:test
 pnpm -C hanui-cms backend:check       # SpotBugs — 경고 0이어야 한다
-pnpm -C hanui-cms a11y                # 접근성 점검
+pnpm -C hanui-cms a11y                # 접근성 점검 — 아래 주의 참고(그냥 돌리면 실패한다)
 pnpm -C hanui-cms contract:backend    # mock과 실제 백엔드 응답 대조
 ```
+
+> **`a11y`는 운영 배치를 본다.** `/admin/` 접두사로 서비스되는 주소(기본 `localhost:8080`)를 전제하므로
+> 개발 서버(3400)로는 로그인 뒤 주소를 기다리다 멈춘다. 비밀번호도 환경 변수로 줘야 한다:
+> `A11Y_BASE=<배치 주소> A11Y_ADMIN_PASSWORD=<비밀번호> pnpm -C hanui-cms a11y`
+> (결과는 `a11y/reports/<날짜>.json`·`.md`)
 
 > 로컬 `@hanui/vue`를 물려 쓰려면 `HANUI_VUE_LOCAL=1`을 앞에 붙인다.
 > 다른 위치면 `HANUI_VUE_LOCAL=/경로/packages/vue`.
