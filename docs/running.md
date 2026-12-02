@@ -124,6 +124,21 @@ pnpm -C hanui-cms contract:backend    # mock과 실제 백엔드 응답 대조
 > `A11Y_BASE=<배치 주소> A11Y_ADMIN_PASSWORD=<비밀번호> pnpm -C hanui-cms a11y`
 > (결과는 `a11y/reports/<날짜>.json`·`.md`)
 
+### 쇼케이스 그림 다시 찍기
+
+hanui 문서 사이트의 `/showcase`는 **이 저장소의 실제 화면을 찍은 그림**을 싣는다.
+모의 화면이 아니라서, 화면을 고치면 다시 찍어야 그림이 맞는다.
+
+```bash
+pnpm -C hanui-cms mock         # 4010
+pnpm -C hanui-cms dev:public   # 3300
+node hanui-cms/scripts/showcase-shots.mjs   # → hanui/apps/docs/public/showcase-screens/*.png
+```
+
+찍은 뒤 **hanui 저장소에 커밋한다**(그림이 그쪽에 산다). 화면을 더하거나 빼면
+스크립트의 `SHOTS`와 `hanui/apps/docs/src/app/showcase/page.tsx`의 `SCREENS`를
+**둘 다** 고친다 — 어긋나면 hanui의 `component-links.test.mjs`가 잡는다.
+
 > 로컬 `@hanui/vue`를 물려 쓰려면 `HANUI_VUE_LOCAL=1`을 앞에 붙인다.
 > 다른 위치면 `HANUI_VUE_LOCAL=/경로/packages/vue`.
 
