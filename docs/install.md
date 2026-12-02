@@ -146,7 +146,9 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
   - `HANUI_FRONT_PROXY`에 앞단 장비의 주소를 넣습니다. 이 주소에서 온 헤더만 믿습니다.
   - 넣지 않으면 모든 방문자가 앞단 장비 주소 하나로 보입니다. 그러면 로그인 제한(같은 주소에서 10분 동안 60번)을 모든 사용자가 함께 쓰게 되고, 변경 기록에도 실제 주소가 남지 않습니다.
 - **이 서버의 nginx에 인증서를 넣기**
-  - [deploy/nginx/default.conf](../deploy/nginx/default.conf.template)에 `listen 443 ssl;`과 인증서 경로를 추가합니다.
+  - [deploy/nginx/default.conf.template](../deploy/nginx/default.conf.template)에 `listen 443 ssl;`과 인증서 경로를 추가합니다.
+    (실제 파일은 `.template` 하나뿐입니다. [deploy/Dockerfile.web](../deploy/Dockerfile.web)이 이것을
+    nginx 이미지의 `/etc/nginx/templates/`에 넣고, nginx 진입 스크립트가 환경 변수를 채워 설정을 만듭니다.)
   - compose의 proxy 서비스에 인증서 볼륨과 `443` 포트를 추가합니다.
 
 두 방법 모두 `HANUI_COOKIE_SECURE=true`로 둡니다.
