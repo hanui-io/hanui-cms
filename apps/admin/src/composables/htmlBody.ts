@@ -23,6 +23,14 @@ const SIMPLE_ATTRS: Record<string, Set<string>> = {
   ol: new Set(['start']),
 };
 
+/**
+ * 간편 편집기가 스스로 붙이고 스스로 다시 읽는 표 너비 style.
+ * 공개 화면 변환(views/format.ts)이 colgroup과 함께 지우므로 본문 구조가 아니다.
+ * 이것을 막으면 표 넣기 버튼이 만든 표가 곧바로 간편 편집을 잠갔다(2026-12-02 수정).
+ */
+const WIDTH_STYLE_TAGS = new Set(['table', 'colgroup', 'col']);
+const WIDTH_ONLY_STYLE = /^(?:\s*min-width\s*:\s*[\d.]+px\s*;?)+$/;
+
 export const simpleBlockers = (body: Element): string[] => {
   const found = new Set<string>();
   for (const el of Array.from(body.querySelectorAll('*'))) {
@@ -32,7 +40,9 @@ export const simpleBlockers = (body: Element): string[] => {
       continue;
     }
     for (const attr of Array.from(el.attributes)) {
-      if (!SIMPLE_ATTRS[tag]?.has(attr.name)) found.add(`${attr.name} 속성`);
+      if (SIMPLE_ATTRS[tag]?.has(attr.name)) continue;
+      if (attr.name === 'style' && WIDTH_STYLE_TAGS.has(tag) && WIDTH_ONLY_STYLE.test(attr.value)) continue;
+      found.add(`${attr.name} 속성`);
     }
   }
   return [...found];
