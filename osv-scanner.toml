@@ -1,10 +1,32 @@
-# 해당 없음으로 판단한 취약점 (화면 쪽 pnpm-lock.yaml) — 근거: docs/backend/dependency-security.md. 기한이 지나면 다시 검토한다.
+# 화면 쪽(pnpm-lock.yaml)에서 조치하지 않는 항목. 근거는 docs/backend/dependency-security.md.
+# 기한이 지나면 다시 검토한다.
+#
+# 2026-12-02: `pnpm update -r`로 락파일을 갱신하면서 이전에 여기 있던 두 항목
+# (braces 3.0.3 GHSA-vfj7-8cjw-p6xm, node-forge 1.4.0 GHSA-86w9-cpqp-85rv)은
+# 패치 버전이 설치돼 해당 없음이 되었으므로 지웠다.
+
+# --- osv-scanner의 오탐 (위험 수용이 아니다) ---
+# 아래 4건은 OSV 데이터에 nuxt affected 항목이 둘 있는 데서 온다:
+#   ① {introduced 4.0.0, fixed 4.6.4}   ② {introduced 3.0.0}  ← 닫히지 않은 범위
+# ②는 영구 미수정인 3.x 대역을 뜻하는데, osv-scanner가 4.x에도 적용해 버린다.
+# 우리는 nuxt 4.7.1 — ①의 수정판보다 위다. GitHub Dependabot은 같은 권고를 해결로 본다.
+# nuxt가 3.x 대역을 EOL로 정리하거나 osv-scanner가 대역을 구분하면 지운다.
 [[IgnoredVulns]]
-id = "GHSA-vfj7-8cjw-p6xm"
-ignoreUntil = 2027-01-31
-reason = "braces 3.0.3 — nuxt 빌드 때 개발자가 정한 파일 패턴에만 쓰임. 배포 결과물(.output)에 없음. 공개 수정판 없음"
+id = "GHSA-f3x9-2chm-73c8"
+ignoreUntil = 2027-06-30
+reason = "%2F 경로 규칙 우회 — 4.6.4에서 고쳐졌고 우리는 4.7.1. OSV의 열린 3.x 범위 때문에 잡히는 오탐"
 
 [[IgnoredVulns]]
-id = "GHSA-86w9-cpqp-85rv"
-ignoreUntil = 2027-01-31
-reason = "node-forge 1.4.0 — nuxt 개발 서버(listhen)의 자체 인증서 만들기에만 쓰임, 서명 검증 안 씀. 배포 결과물(.output)에 없음. 공개 수정판 없음"
+id = "GHSA-hf59-9xwc-2g4p"
+ignoreUntil = 2027-06-30
+reason = "island props 해시 충돌 — 4.6.4에서 고쳐졌고 우리는 4.7.1. 같은 오탐"
+
+[[IgnoredVulns]]
+id = "GHSA-vjh5-4x84-xrqp"
+ignoreUntil = 2027-06-30
+reason = "대소문자 변형 경로에서 route rules 누락 — 4.6.2에서 고쳐졌고 우리는 4.7.1. 같은 오탐"
+
+[[IgnoredVulns]]
+id = "GHSA-96x6-fvhx-49hg"
+ignoreUntil = 2027-06-30
+reason = "서버 렌더링 중 미처리 오류의 message·data 노출 — 4.6.4에서 고쳐졌고 우리는 4.7.1. 같은 오탐"

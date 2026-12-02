@@ -2,6 +2,17 @@ packages:
   - apps/*
   - packages/*
 
-# 알려진 취약점 패치 (근거 docs/backend/dependency-security.md) — nuxt 개발 도구(@nuxt/devtools, 설정에서 꺼 둠)가 가져오는 simple-git
+# 알려진 취약점 패치 (근거 docs/backend/dependency-security.md)
+# 여기 있는 것은 "범위 내 갱신(`pnpm update -r`)으로는 따라 올라오지 않는 것"뿐이다.
+# 상위 패키지가 고친 버전을 받아들이면 해당 줄을 지운다.
 overrides:
+  # nuxt 개발 도구(@nuxt/devtools, 설정에서 꺼 둠)가 가져온다
   simple-git: ^4.0.1
+  # @vercel/nft → @mapbox/node-pre-gyp 가 tar ^7.4.0을 선언해 7.x에 머문다.
+  # 7.5.24에 high 16건(경로 탈출·심볼릭 링크)이 있고 8.0.2에서 고쳐졌다.
+  # tar 8은 CJS require 진입점을 함께 싣는다(exports["."].require) — 형식은 호환된다.
+  tar: ^8.0.2
+  # @vue/language-core(9.0.9), editorconfig·readdir-glob(10.2.6)이 낡은 대역에 머문다.
+  minimatch: ^11.0.8
+  # glob 13.0.7에 GHSA-qxr8-q827-836c. 14에서 고쳐졌고 minimatch 11과 짝이 맞는다.
+  glob: ^14.0.6
