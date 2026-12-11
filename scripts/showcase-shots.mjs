@@ -2,7 +2,7 @@
  * 공개 사이트 화면을 찍어 hanui 문서 사이트의 쇼케이스 갤러리로 보낸다.
  *
  *   pnpm mock & pnpm dev:public          # 4010 + 3300을 먼저 띄운다
- *   node scripts/showcase-shots.mjs      # 기본 출력: ../hanui/apps/docs/public/showcase
+ *   node scripts/showcase-shots.mjs      # 기본 출력: ../hanui/apps/docs/public/showcase-screens
  *   SHOTS_OUT=/어디/든 node scripts/showcase-shots.mjs
  *   SHOTS_BASE=http://localhost:8080 ...  # 운영 배치를 찍을 때
  *
@@ -81,7 +81,15 @@ const main = async () => {
     await page.evaluate(() => document.fonts.ready);
 
     const file = resolve(OUT, `${shot.slug}.png`);
-    const buf = await page.screenshot({ fullPage: true });
+    // animations: 'disabled' — 없으면 '이 페이지의 구성'이 왼쪽 메뉴를 덮은 채 찍힌다
+    // (공지 상세·CMS 페이지). fullPage 캡처가 찍는 동안 화면 크기를 잠깐 바꾸는데,
+    // KRDS가 그 영역(position:fixed)에 transition을 걸어 두어 움직이는 도중의
+    // 프레임이 담긴다. 실제 방문 화면의 결함이 아니라 캡처 방식의 문제다 — 보통
+    // 창 크기 조절로는 재현되지 않았다(2026-12-11 확인).
+    const buf = await page.screenshot({
+      fullPage: true,
+      animations: 'disabled',
+    });
     writeFileSync(file, buf);
     // body는 높이가 묶여 있어 뷰포트 값(900)을 돌려준다 — 문서 전체 높이를 봐야
     // fullPage로 무엇이 담겼는지 알 수 있다.
