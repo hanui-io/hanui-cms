@@ -24,6 +24,15 @@ Vue 컴포넌트(`@hanui/vue`)는 KRDS 리소스를 vendor로 그대로 쓰며, 
 - [x] 기존 테스트 실행 시도 결과 기록
   - React·Vue 테스트가 출력 없이 지연돼 중단함. 통과·실패 결과는 미확인.
 
+## 2026-12-11 · 저장소 상태 점검
+
+- [x] CI와 같은 검사(클라우드 세션, Node 22.23·pnpm 10.17): `install --frozen-lockfile`·`typecheck` 통과, `test` 테스트 파일 35개 통과·2개 건너뜀(테스트 265개 통과·15개 건너뜀), `build` 통과
+- [ ] 백엔드 테스트 — **이 세션에서는 미측정.** `maven.egovframe.go.kr`가 네트워크 허용 목록에 없어 POM을 못 읽었다. GitHub CI(`8b9231e`)에서는 93개 모두 통과했다
+- [x] Dependabot 열린 경보 0건. 12-02 실패 실행(`verification/vue-2026-09-21`)은 락파일 이름을 바꾸기(`20b176c`) 전의 것이라 해결된 상태다
+- [x] 쇼케이스 스크립트 결함 수정: 공지 상세·CMS 페이지에서 '이 페이지의 구성'이 왼쪽 메뉴를 덮은 채 찍혔다. 원인은 fullPage 캡처 중 KRDS transition이 움직이는 도중의 프레임 → `animations: 'disabled'`. 6장을 다시 찍어 확인했다. 보통 창 크기 조절로는 재현되지 않아 방문 화면의 결함은 아니다. **hanui에 이미 커밋된 그림이 같은 상태인지는 미확인**(이 세션은 hanui 저장소를 못 읽음)
+- [ ] 글꼴 미적재 → [hanui-io/hanui-cms#7](https://github.com/hanui-io/hanui-cms/issues/7): Pretendard GOV `@font-face`와 대체 글꼴이 모두 없다. 설치하지 않은 방문자는 영문·숫자를 바탕체로 본다. 제품 동작 변경이라 승인 대기
+- 열린 이슈: [#3](https://github.com/hanui-io/hanui-cms/issues/3) 백엔드 테스트 순서 의존(CI 가림막), [#6](https://github.com/hanui-io/hanui-cms/issues/6) 공개 사이트 favicon, [#7](https://github.com/hanui-io/hanui-cms/issues/7) 글꼴
+
 ## 첫 납품 제품 · 현재 우선 작업
 
 ### 오픈소스 공개 준비 (2026-10-16, 다음 주 이어서)
