@@ -31,7 +31,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <mybatis.spring.boot.version>3.0.5</mybatis.spring.boot.version>
         <!-- 취약점 패치 (위 dependencyManagement와 함께) -->
-        <tomcat.version>10.1.61</tomcat.version>
+        <tomcat.version>10.1.62</tomcat.version>
         <postgresql.version>42.7.12</postgresql.version>
         <commons-lang3.version>3.18.0</commons-lang3.version>
         <jackson-bom.version>2.21.7</jackson-bom.version>
